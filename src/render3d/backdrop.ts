@@ -4,7 +4,11 @@
 import * as THREE from 'three';
 import { Rng } from '../sim/rng.ts';
 import type { StageTheme } from '../sim/stage.ts';
+import { solidMat } from './flat.ts';
 import { STAGE_LOOKS } from './stage-mesh.ts';
+
+/** How much farther the scenery sits than it was first laid out, to suit the narrow camera. */
+const SPREAD = 1.73;
 
 export interface Backdrop {
   root: THREE.Group;
@@ -39,8 +43,9 @@ function skyTexture(stops: [number, string][]): THREE.CanvasTexture {
   return tex;
 }
 
-function flat(color: THREE.ColorRepresentation): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({ color, roughness: 1, metalness: 0, flatShading: true });
+/** Far scenery has no light at all: each shape is one solid color, faded by the haze. */
+function flat(color: THREE.ColorRepresentation): THREE.MeshBasicMaterial {
+  return solidMat(color);
 }
 
 /** A tower: a square or round shaft, a band, and a dome or pointed roof. */
@@ -143,6 +148,13 @@ export function buildBackdrop(theme: StageTheme, scene: THREE.Scene): Backdrop {
     drift.push({ o, y, k: r.range(0, 6.28) });
   }
 
+  // The camera's view is narrow, which makes far things fill more of the screen. Move every
+  // piece farther away (without making it bigger), so it keeps its size on screen.
+  // Only the depth changes: the same sideways place at a greater depth keeps the same spot on screen.
+  for (const c of root.children) {
+    if (c instanceof THREE.Points) c.geometry.scale(1, 1, SPREAD);
+    else c.position.z *= SPREAD;
+  }
   return {
     root,
     update(t: number): void {

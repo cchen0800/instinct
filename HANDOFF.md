@@ -47,6 +47,16 @@ WRAITH is a new fighter with Snake's Ultimate numbers (`src/characters/wraith.ts
 - **Checks on this version:** recovery tests and the ledge test 20 of 20; round robin at 12 games: KESTREL 127, BLAZE 70, WRAITH 67, TALOS 24, no timeouts, no WRAITH self-KOs.
 - **Guesses, marked (approx) in the file:** the missile's speed and fuel, the rotor pack's flight path, and the throw speeds of the grenade. The sources give none.
 
+## HARRIER replaces TALOS (2026-10-01, not committed yet)
+
+HARRIER is a hound with a bird on its head. It uses Duck Hunt's Ultimate numbers (`src/characters/harrier.ts`, sources in `docs/smash-reference.md` sections 2 and 3.7). It takes TALOS's roster slot. `talos.ts` stays on disk. The 3D body is `src/render3d/harrier-body.ts`. There is no gun anywhere: the shots come from off screen and show only as flashes.
+
+- **Its specials:** the hound kicks a gourd, and each special press shoots it along (it blows up on a foe or after the 8th shot). A clay disc that a second press shoots, and a slow disc bursts into shards. The bird carries the hound up about 77 units and across about 98, then the duo falls helpless. A ghost archer appears in front and fires one arrow after a delay (five kinds, picked by the match's seeded Rng).
+- **Shared changes:** the CPU no longer starts an air projectile with no jump left unless it lands over the stage (`cpu.ts`, the projectile part of `search`). This stopped a WRAITH grenade self-KO. The updraft has its own `cpuSteer` that holds the duo outside the stage edge, so it never climbs into the underside.
+- **Checks on this version:** recovery tests and the ledge test 20 of 20; round robin at 12 games: KESTREL 126, WRAITH 70, BLAZE 65, HARRIER 27, no timeouts, no HARRIER self-KOs.
+- **Still open:** one KESTREL self-KO (forge, against WRAITH, game 4). She falls too deep after a back air and her up special hits the underside. It happened before HARRIER existed. HARRIER deals as much damage as BLAZE but gets fewer KOs, like Duck Hunt.
+- **Guesses, marked (approx) in the file:** gourd and disc speeds and lifetimes, the updraft's flight path, the archer's arrow speed and place. The header lists every simplification.
+
 ## What worked
 
 - **Characters as data.** A fighter is body sizes, speeds, and a list of moves with frame timings and hit circles. One builder agent can make a whole fighter alone in one file.
@@ -88,6 +98,8 @@ done
   - Dodging or hitting back while coming back to the stage, and mixing high and low aim when the ledge is guarded. GRANITE's failed returns fell from 39 to 25, but KESTREL rose to 135, because she uses the same brain.
   - Lesson: any change to the shared CPU also makes KESTREL better, so her lead stays near 90%. The diff is saved at `out/smarter-cpu-experiment-2026-09-30.patch`.
   - Key finding: VOLT and GRANITE lose most stocks to hits that land while they are off the stage (VOLT 51 of 71 deaths, GRANITE 52 of 67). `ko-causes` now marks these "(hit while off the stage)".
+- **Realistic 3D models (2026-10-01, removed).** Quaternius human models in armor, with shiny metal and a 24 degree camera. Chris said it looked "a little too 3D" and chose simple-shape fighters in flat colors. The old code (looks.ts, models.ts, retarget.ts, the .glb files, tools/pack-models.sh) is in git history before this change. A first try at the simple shapes had big round eyes, white gloves and a large head; it read as a cartoon kid, which Chris dislikes, so the bodies use slit eyes, a smaller head and darker gloves.
+- **Narrow camera and far scenery.** A narrower camera makes far things fill more of the screen. Push far scenery back in depth only (`SPREAD` in backdrop.ts). Scaling sideways too pushes it off screen, and scaling its size makes it huge.
 - **The preview tool's config.** `preview_start` reads `~/.claude/launch.json`, not the repo's `.claude/launch.json`. The `instinct` dev server entry (port 5199) lives there.
 
 ## Next steps

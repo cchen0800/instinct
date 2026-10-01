@@ -28,7 +28,8 @@ Angles are in degrees. 0 = straight ahead of the attacker, 90 = up, 180 = back t
 "(approx)" = I could not confirm it from a source I read. "?" = missing.
 
 Source tags: [SW] SmashWiki, [UFD] ultimateframedata.com, [KH] kuroganehammer.com, [CALC] rubendal SSBU-Calculator
-(datamined fighter files and decompiled formulas, last commit 2026-09-06), [DD] dragdown.wiki, [LM] libmelee (Magus420 data).
+(datamined fighter files and decompiled formulas, last commit 2026-09-06), [DD] dragdown.wiki, [LM] libmelee (Magus420 data),
+[SCR] the game's own move scripts, dumped and posted on GitHub (used for Duck Hunt's projectiles).
 Full links are at the end.
 
 Data quality notes:
@@ -296,37 +297,37 @@ Ultimate, fresh (not stale). Intangible frames are inclusive. Totals come from U
 
 Units: u/f for speeds, u/f^2 for accelerations, u for heights.
 
-| Attribute | Mario | Fox | Bowser | Marth | Jigglypuff | Captain Falcon | R.O.B. | Snake |
-|---|---|---|---|---|---|---|---|---|
-| Weight | 98 | 77 | 135 | 90 | 68 | 104 | 106 | 106 |
-| Walk speed | 1.155 | 1.523 | 0.901 | 1.575 | 0.735 | 0.987 | 1.178 | 0.882 |
-| Initial dash speed | 1.936 | 2.09 | 2.255 | 2.255 | 1.65 | 1.98 | 2.002 | 1.76 |
-| Run speed | 1.76 | 2.402 | 1.971 | 1.964 | 1.271 | 2.552 | 1.725 | 1.595 |
-| Run accel base + additional | 0.044 + 0.10978 | 0.044 + 0.12221 | 0.044 + 0.07128 | 0.044 + 0.0902 | 0.044 + 0.09119 | 0.11 + 0.066 | 0.044 + 0.12408 | 0.044 + 0.12694 |
-| Initial dash length (frames) / pivot dash | 10 / 12 | 10 / 12 | 13 / 15 | 10 / 12 | 13 / 15 | 15 / 17 | ? | ? |
-| Traction (ground friction) | 0.102 | 0.115 | 0.104 | 0.114 | 0.087 | 0.105 | 0.105 | 0.116 |
-| Air speed (max sideways) | 1.208 | 1.11 | 1.155 | 1.071 | 1.332 | 1.218 | 1.134 | 0.987 |
-| Air accel base / additional (sum) | 0.01 / 0.07 (0.08) | 0.01 / 0.08 (0.09) | 0.01 / 0.04 (0.05) | 0.01 / 0.07 (0.08) | 0.05 / 0.08 (0.13) | 0.01 / 0.065 (0.075) | 0.04 / 0.045 (0.085) | 0.01 / 0.02 (0.03) |
-| Air friction | 0.015 | 0.015 | 0.0075 | 0.00375 | 0.0375 | 0.0075 | 0.015 | 0.005 |
-| Gravity | 0.087 | 0.23 | 0.125 | 0.075 | 0.053 | 0.12 | 0.09 | 0.08 |
-| Fall speed | 1.5 | 2.1 | 1.77 | 1.58 | 0.98 | 1.865 | 1.6 | 1.73 |
-| Fast fall speed | 2.4 | 3.36 | 2.832 | 2.528 | 1.568 | 2.984 | 2.56 | 2.768 |
-| Gravity during vertical launch (max fall 1.8 for all) | 0.074928 | 0.067872 | 0.08736 | 0.07224 | 0.064848 | 0.076944 | 0.077616 | 0.077616 |
-| Jumpsquat (frames) | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 |
-| Full hop height | 36.33 | 35.0 | 33.0 | 33.66 | 19.79 | 37.31 | 38.0 | 21.62 |
-| Full hop: height covered in first 4 frames | 19.98 | 19.25 | 18.15 | 18.51 | 10.88 | 20.52 | ? | ? |
-| Short hop height | 17.54 | 16.4 | 15.7 | 16.26 | 11.26 | 17.98 | 18.38 | 13.69 |
-| Midair jump height | 36.33 | 37.0 | 32.61 | 33.66 | 19.79 ([SW] says 24.87, conflict) | 37.31 | 38.0 | 34.07 |
-| Midair jumps | 1 | 1 | 1 | 1 | 5 | 1 | 1 | 1 |
-| Air time SH / FH / SH-fast-fall / FH-fast-fall (frames) [UFD] | 40 / 56 / 28 / 39 | 24 / 36 / 17 / 27 | 31 / 45 / 22 / 31 | 41 / 55 / 28 / 38 | 41 / 51 / 29 / 35 | 34 / 48 / 24 / 34 | 40 / 56 / 28 / 38 | 37 / 42 / 23 / 28 |
-| Soft / hard landing lag (frames) | 2 / 4 | 2 / 4 | 2 / 6 | 2 / 4 | 2 / 4 | 2 / 4 | 2 / 4 | 2 / 4 |
-| Aerial landing lag N / F / B / U / D | 6 / 17 / 6 / 6 / 15 | 7 / 18 / 9 / 13 / 17 | 15 / 14 / 24 / 17 / 34 | 7 / 10 / 10 / 8 / 14 | 9 / 9 / 8 / 9 / 12 | 7 / 18 / 10 / 10 / 12 | 7 / 9 / 13 / 13 / 13 | 16 / 19 / 19 / 15 / 20 |
-| Wall jump / crawl | yes / no | yes / no | no / yes | no / no | no / no | yes / no | no / no | no / yes |
-| Wall jump height, first jump (u) [SW] | 31.563 | 25.35 | n/a | n/a | n/a | 41.6 | n/a | n/a |
-| Crawl speed forward / back (u/f) [SW] | n/a | n/a | 0.7 / 0.5 | n/a | n/a | n/a | n/a | ? |
-| Body size multiplier | 1.0 | 1.08 | 0.82 | 0.95 | 1.0 | 1.03 | 1.0 | 0.97 |
-| Shield radius at full HP (u) | 9.7 | 9.2 | 18.5 | 11.9 | 9.6 | 11.1 | 13.4 | 12.3 |
-| Shield break launch height (u) | 44.1 | 58.0 | 39.61 | 38.0 | 936.84 | 45.3 | 41.0 | 39.0 |
+| Attribute | Mario | Fox | Bowser | Marth | Jigglypuff | Captain Falcon | R.O.B. | Snake | Duck Hunt |
+|---|---|---|---|---|---|---|---|---|---|
+| Weight | 98 | 77 | 135 | 90 | 68 | 104 | 106 | 106 | 86 |
+| Walk speed | 1.155 | 1.523 | 0.901 | 1.575 | 0.735 | 0.987 | 1.178 | 0.882 | 1.213 |
+| Initial dash speed | 1.936 | 2.09 | 2.255 | 2.255 | 1.65 | 1.98 | 2.002 | 1.76 | 1.76 |
+| Run speed | 1.76 | 2.402 | 1.971 | 1.964 | 1.271 | 2.552 | 1.725 | 1.595 | 1.793 |
+| Run accel base + additional | 0.044 + 0.10978 | 0.044 + 0.12221 | 0.044 + 0.07128 | 0.044 + 0.0902 | 0.044 + 0.09119 | 0.11 + 0.066 | 0.044 + 0.12408 | 0.044 + 0.12694 | 0.044 + 0.10978 |
+| Initial dash length (frames) / pivot dash | 10 / 12 | 10 / 12 | 13 / 15 | 10 / 12 | 13 / 15 | 15 / 17 | ? | ? | 10 / 12 [SW] |
+| Traction (ground friction) | 0.102 | 0.115 | 0.104 | 0.114 | 0.087 | 0.105 | 0.105 | 0.116 | 0.09 |
+| Air speed (max sideways) | 1.208 | 1.11 | 1.155 | 1.071 | 1.332 | 1.218 | 1.134 | 0.987 | 1.155 |
+| Air accel base / additional (sum) | 0.01 / 0.07 (0.08) | 0.01 / 0.08 (0.09) | 0.01 / 0.04 (0.05) | 0.01 / 0.07 (0.08) | 0.05 / 0.08 (0.13) | 0.01 / 0.065 (0.075) | 0.04 / 0.045 (0.085) | 0.01 / 0.02 (0.03) | 0.01 / 0.07 (0.08) |
+| Air friction | 0.015 | 0.015 | 0.0075 | 0.00375 | 0.0375 | 0.0075 | 0.015 | 0.005 | 0.015 |
+| Gravity | 0.087 | 0.23 | 0.125 | 0.075 | 0.053 | 0.12 | 0.09 | 0.08 | 0.076 |
+| Fall speed | 1.5 | 2.1 | 1.77 | 1.58 | 0.98 | 1.865 | 1.6 | 1.73 | 1.65 |
+| Fast fall speed | 2.4 | 3.36 | 2.832 | 2.528 | 1.568 | 2.984 | 2.56 | 2.768 | 2.64 |
+| Gravity during vertical launch (max fall 1.8 for all) | 0.074928 | 0.067872 | 0.08736 | 0.07224 | 0.064848 | 0.076944 | 0.077616 | 0.077616 | 0.070896 |
+| Jumpsquat (frames) | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 |
+| Full hop height | 36.33 | 35.0 | 33.0 | 33.66 | 19.79 | 37.31 | 38.0 | 21.62 | 34.0 |
+| Full hop: height covered in first 4 frames | 19.98 | 19.25 | 18.15 | 18.51 | 10.88 | 20.52 | ? | ? | 18.7 |
+| Short hop height | 17.54 | 16.4 | 15.7 | 16.26 | 11.26 | 17.98 | 18.38 | 13.69 | 16.48 |
+| Midair jump height | 36.33 | 37.0 | 32.61 | 33.66 | 19.79 ([SW] says 24.87, conflict) | 37.31 | 38.0 | 34.07 | 33.8 |
+| Midair jumps | 1 | 1 | 1 | 1 | 5 | 1 | 1 | 1 | 1 |
+| Air time SH / FH / SH-fast-fall / FH-fast-fall (frames) [UFD] | 40 / 56 / 28 / 39 | 24 / 36 / 17 / 27 | 31 / 45 / 22 / 31 | 41 / 55 / 28 / 38 | 41 / 51 / 29 / 35 | 34 / 48 / 24 / 34 | 40 / 56 / 28 / 38 | 37 / 42 / 23 / 28 | 46 / 56 / 31 / 38 |
+| Soft / hard landing lag (frames) | 2 / 4 | 2 / 4 | 2 / 6 | 2 / 4 | 2 / 4 | 2 / 4 | 2 / 4 | 2 / 4 | 2 / 4 |
+| Aerial landing lag N / F / B / U / D | 6 / 17 / 6 / 6 / 15 | 7 / 18 / 9 / 13 / 17 | 15 / 14 / 24 / 17 / 34 | 7 / 10 / 10 / 8 / 14 | 9 / 9 / 8 / 9 / 12 | 7 / 18 / 10 / 10 / 12 | 7 / 9 / 13 / 13 / 13 | 16 / 19 / 19 / 15 / 20 | 10 / 9 / 14 / 11 / 15 |
+| Wall jump / crawl | yes / no | yes / no | no / yes | no / no | no / no | yes / no | no / no | no / yes | yes / yes |
+| Wall jump height, first jump (u) [SW] | 31.563 | 25.35 | n/a | n/a | n/a | 41.6 | n/a | n/a | 30.072 |
+| Crawl speed forward / back (u/f) [SW] | n/a | n/a | 0.7 / 0.5 | n/a | n/a | n/a | n/a | ? | 0.7 / 0.5 (the default) |
+| Body size multiplier | 1.0 | 1.08 | 0.82 | 0.95 | 1.0 | 1.03 | 1.0 | 0.97 | 1.0 |
+| Shield radius at full HP (u) | 9.7 | 9.2 | 18.5 | 11.9 | 9.6 | 11.1 | 13.4 | 12.3 | 9.7 |
+| Shield break launch height (u) | 44.1 | 58.0 | 39.61 | 38.0 | 936.84 | 45.3 | 41.0 | 39.0 | 40.0 |
 
 Melee, same six fighters (for comparison; from the SmashWiki ranking tables):
 
@@ -667,6 +668,115 @@ Specials
 
 Ledge attack 10%, angle 45, BKB 90, KBG 20, active 25-27, FAF 56 [SW]. Getup attacks: ?
 
+### 3.7 Duck Hunt
+
+Timing (start, active, FAF, landing lag, auto-cancel) from [UFD], checked against the SmashWiki timing tables [SW]; the two agree on every normal move except the rapid jab finisher (UFD 5, SW 4). Damage, angle, BKB, KBG, set knockback and hitbox places from [CALC] `Data/duckhunt/data.json`, which for Duck Hunt holds the full move data, not only fighter parameters. These match the SmashWiki hitbox tables [SW] (pages "Duck Hunt (SSBU)/<move>"). Attributes in section 2 come from the same file. The projectiles (the can, the clay pigeon, the shots at them, the gunman bullets) come from the game's move scripts [SCR] (folder `lua2cpp_duckhunt`), checked against [CALC] and [DD]. Special-move behavior from [SW] (Trick_Shot, Clay_Shooting, Duck_Jump, Wild_Gunman pages), [UFD] and [DD]. [KH] has no Ultimate page for Duck Hunt (the link answers "not found"), so no KH numbers appear here. Where UFD and CALC differ on FAF I used UFD. [CALC] lists each last hitbox frame 1 higher than UFD and SW (its end frame is not part of the hitbox), and gives the smash attacks' start as the frame the target mark appears. "air only" and "ground only" mark hitboxes that hit only aerial or only grounded targets. Places are (forward, up) from the feet in units; "a to b" is a capsule (a circle swept from point a to point b). A hitbox fixed to a body part (the duck's head, a knee) moves with the animation, so only its radius is given.
+
+Who does what: the dog is the body on the ground. The duck rides on the dog's back and does most pecks. An unseen shooter with a light gun fires the smash attacks and the shots in the specials. A target mark appears on the spot 5 frames before each shot, and the hitbox exists only on the shot frames [SW]. Duck Hunt lands hard (4 frames) only after 7 frames at max fall speed (most fighters need 4) [CALC].
+
+Ground
+
+| Move | Start | Active | FAF | Dmg | Angle | BKB | KBG | Notes |
+|---|---|---|---|---|---|---|---|---|
+| Jab 1 | 4 | 4 | 26 | 1.5 | * / * / 180 | 20 | 30 / 30 / 20 | the dog swipes a paw; jab 2 from frame 7; hitlag x1.6; places (6, 4) r1.8, (8.5, 4) r1.8, tip (11.5, 4) r2.0; the 180 tip hits fighters only (other targets get angle * there) |
+| Jab 2 | 5 | 5-6 | 28 | 1.5 | * | 30 / 25 | 30 / 25 | the dog headbutts; jab 3 from frame 8, rapid jab from frame 7; hitlag x1.2; places (2, 3.5) r3, (5.5, 7.5) r5 |
+| Jab 3 | 6 | 6-7 | 34 | 5.0 | 60 | 50 | 125 | the dog kicks with both hind feet from a headstand; hitlag x2; (1.5 to 8.5, 4.5 to 5.5) r5 |
+| Rapid jab | 5, 7, 9 ... 19, then the loop restarts [SW] | 1 frame each | n/a | 0.4 | * | 16 / 12 | 15 / 10 | the duck pecks fast; hitlag x0.5; +2 hitstun frames; SDI x0.4; shieldstun x5; places (4.5, 7.5) r4.5 and (14 to 6.5, 7.5) r6.5; it starts if attack was pressed 3 times and released 2 times since jab 1 began [SW] |
+| Rapid jab finisher | 5 | 5 | 46 | 3.0 | 74 | 70 | 140 | the duck thrusts wings and beak forward; hitlag x2; places (7, 6.5), (12, 6.5), (17, 6.5) r5.5; SW lists the hit on frame 4; CALC FAF 42 |
+| Ftilt | 8 | 8-11 | 32 | 8.0 | * (48 angled up, 30 angled down) | 35 | 100 | the dog pushes his rear forward and the duck pecks; r3.5 capsule on the duck's head |
+| Utilt | 7 | 7-11 | 28 | 7.0 | 93 | 95 | 40 | the duck headbutts upward; (0, 15 to 11) r5, straight above the dog, so it often misses grounded foes beside him [SW]; the launch side follows the target's side |
+| Dtilt | 6 | 6-7 | 28 | 8.0 | 25 | 50 | 60 | the duck pecks low in front; (13 to 7, 2) r3.5; CALC FAF 35 |
+| Dash attack | 10 | 10-13 clean, 14-19 late | 44 | 10.0 / 7.0 | 60 / 110 | 100 | 40 | the dog slides and the duck pecks; clean (9 to 2, 7) r4, late (8 to 2, 7) r3; 110 sends the target over and behind Duck Hunt |
+| Fsmash | 17 / 23 / 29 | 17-18 / 23-24 / 29-30 | 67 | 4.0 / 4.0 / 9.0 | 45 / 30 / * | FKB 66 / FKB 60 / 50 | 100 / 100 / 125 | three shots in front at (10, 6) r4.7, (18, 6) r6.9, (26, 6) r7.8; hitlag x0.75 / x0.5 / x1; charge hold frame 5; target marks appear on 12, 18, 24; charging moves the marks up to 1.3x farther; each mark's height shifts at random by up to 4 u (up to 6 u between marks, no shift after a shot hits); can be angled |
+| Usmash | 12 / 20 / 28 | 12-13 / 20-21 / 28-29 | 58 | 2.5 / 2.5 / 10.0 | 368 / 368 / 85 | 0 / 0 / 45 | 100 / 100 / 120 | three shots above at (9, 11) r5.3, (-8, 15) r6.3, (0, 21) r7.8; 368 pulls the target for 8 frames toward a set point from Duck Hunt, hit 1 to (-7, 10), hit 2 to (0, 17), so it meets the next shot [SW]; charge hold frame 5 |
+| Dsmash | 12 / 20 / 28 | 12-13 / 20-21 / 28-29 | 58 | 5.0 / 5.0 / 6.0 | 368 / 368 / 150 | 0 / 0 / 37 | 100 / 100 / 155 | three low shots: in front (10, 4) r4.5, behind (-10, 5) r6.1, in front (14, 7) r7.8; pulls: hit 1 to (-9, 2), hit 2 to (12, 3); the last shot launches behind Duck Hunt; charge hold frame 2 |
+
+Aerials
+
+| Move | Start | Active | FAF | LL | AC | Dmg | Angle | BKB | KBG | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Nair | 6 | 6-8 clean, 9-37 late | 56 | 10 | 1-3, 44+ | 11.0 / 5.0 | * | 30 / 22 | 86 / 90 | the dog does a cartwheel; clean (1, 10) r7 covers the whole body; late r2.5 on both knees and both arms |
+| Fair | 7 | 7 body only; 8-9 body and beak; 10-11 beak only (late) | 45 | 9 | 1-5, 46+ | body 6.5; beak 10.0, late 7.5 | 48 | body 40; beak 30 | 80 | the duck corkscrews forward and pecks; body (9, 8) r4; beak (16 to 19, 8) r3.9, hitlag x1.2; there is a gap close to the duo late in the move [SW] |
+| Bair | 7 | 7-8 clean, 9-10 late | 42 | 14 | 1-3, 35+ | body 10.0 / beak 12.5; late: beak 12.5 only | * | 40 / 30 | 90 | the duck pecks behind; body (-4, 6) r4, beak (-13 to -10, 6) r3.9, hitlag x1.2; always launches away behind Duck Hunt |
+| Uair | 6 / 12 / 20 | 6-7 / 12-13 / 20-21 | 40 | 11 | 1, 32+ | 3.0 / 3.0 / 6.0 | 95 / 363 / 91 | FKB 50 / FKB 50 / 50 | 100 / 100 / 120 | the duck pecks up three times and carries the dog; hit 1 (5 to -2, 18.5) r6, hit 2 (4 to -5, 21.5) r6, hit 3 (-3 to 3, 22.5) r8.5; hitlag x0.5 on hits 1-2; 363 sends the target the way Duck Hunt moves, with no speed change [SW]; UFD lists AC 32+ only |
+| Dair | 14 / 20 | 14-15 / 20-21 | 50 | 15 | 1-3, 45+ | 5.0 / 10.0 | hit 1: 130 and 255; hit 2: 270 air only, 70 ground only | 20 / 10 | 20 / 80 (90 ground only) | the dog flips and headbutts down, then the duck flips and pecks down; hit 1 (0, -4) r4 at 130 and (0, -2) r5.5 at 255; hit 2 (0, -8 to -5) r6.5, a meteor on aerial targets; the two hits do not always link [SW] |
+
+Grabs and throws
+
+| Move | Start | Active | FAF | Dmg | Angle | BKB | KBG | Notes |
+|---|---|---|---|---|---|---|---|---|
+| Standing grab | 6 | 6-7 | 35 | | | | | the dog bites; box (4 to 11.2, 6.6) r3.3 for grounded targets, (2.35 to 12.85, 6.6) r1.65 for aerial targets |
+| Dash grab | 9 | 9-10 | 43 | | | | | (4 to 12.9, 6.6) r2.6 grounded; (2.7 to 14.2, 6.6) r1.3 aerial |
+| Pivot grab | 10 | 10-11 | 38 | | | | | (-4 to -18.5, 6.6) r3.3 grounded; (-2.35 to -20.15, 6.6) r1.65 aerial |
+| Pummel | 1 | | 20 | 1.3 | * | FKB 30 | 100 | the duck headbutts; hitlag x2.1; UFD total 19 includes 13 hitlag frames; (10, 8) r5 |
+| Fthrow | release 18 | | 30 | 8.0 | 45 | 60 | 65 | the dog swings his head forward |
+| Bthrow | release 15 | | 40 | 9.0 | 45 | 62 | 50 | the dog spins and throws behind; he turns around on frame 15 |
+| Uthrow | release 18 | | 48 | 6.0 | 88 | 70 | 80 | the dog kicks up from a handstand; frame 17 adds 6 hitlag frames that UFD and SW do not count |
+| Dthrow | release 24 | | 50 | 5.0 | 80 | 70 | 50 | the dog slams the foe down with his head; frame 23: a 4.0 hit at (12, 4) r7 (angle 50, BKB 50, KBG 70) for bystanders only; frame 23 adds 8 hitlag frames that UFD and SW do not count |
+
+Specials (summary; details follow)
+
+| Move | Start | Active | FAF | Dmg | Angle | BKB | KBG | Notes |
+|---|---|---|---|---|---|---|---|---|
+| Trick Shot (neutral B) | can appears on frame 1; the dog kicks it on 16 | the can stays until it explodes | 42 | flying can 2.0; explosion 10.0 | 80; explosion 60 | 50; explosion 40 | 40; explosion 100 | FAF 46 before patch 2.0.0 [SW] |
+| Trick Shot, each later press | ? | ? | | 1.8 | 60 | 30 | 100 | the shot at the can, r6; one shot per 12 frames at most; 8 shots per can |
+| Clay Shooting (side B) | 17 | the pigeon flies from 17 | 65 | pigeon 2.0 | 75 | 20 | 50 | UFD total 64; the [SW] update list says FAF 64 |
+| Clay Shooting, each later press | shot lands 4 frames after the press | ? | | 1.8 | 60 | 10 | 10 | the shot at the pigeon, r4.3; it misses while the pigeon flies fast |
+| Clay pigeon break | hits 5, 14, 23 frames after the press [UFD] | | | 2.5 / 2.5 / 3.0 | 60 / 100 / 60 | FKB 20 / FKB 20 / 30 | 100 | three waves, see below |
+| Duck Jump (up B) | | | attack or air dodge from 51 | | | | | no hitbox; helpless landing lag 30 [UFD, DD] |
+| Wild Gunman (down B) | the gunman appears on frame 6 | | 42 | 8.0 to 11.0 | 50 to 70 | 30 | 105 or 112 | five gunmen, table below |
+
+Trick Shot (neutral B) in detail:
+- **Can**: appears on frame 1 next to the dog, so the move works as a combo escape [SW, UFD]. The dog kicks it forward in an arc on frame 16 [SCR, UFD]. Ultimate cans fly farther than Smash 4 cans [SW].
+- **Can speed and gravity**: ?. The game reads them from Duck Hunt's special-move file (values named initial_speed_x, initial_speed_y, fall_accel_y, fall_max_speed_y) [SCR]; no source I found prints the values.
+- **Each later press**: the unseen shooter hits the can. The shot pops the can up and a short way forward, in the direction it was kicked [SW, DD]. No source says the stick steers it. A hit from the other side (anyone's attack) turns the remaining shots around [SW].
+- **Shot rules**: at most one shot per 12 frames [UFD, DD]; 8 shots per can. Each shot makes the can fall faster and arc lower [SW]. Shot hitbox at the can: 1.8%, angle 60, BKB 30, KBG 100, r6, shield damage -0.9. It hurts foes near the can, never Duck Hunt [SCR, SW].
+- **After the 8th shot**: the can smokes and flashes, its contact radius grows from 2.8 to 3.5, and it explodes 76 frames later; it can still be moved until then [UFD, SCR]. [SW] counts this as 9 presses (1 to make the can, then 8 shots).
+- **Flying can contact**: 2.0%, angle 80, BKB 50, KBG 40, r2.8, shield damage -1; it cannot hit the same foe again for 50 frames [SCR, CALC]. It explodes on the frame after it touches a foe [UFD]. [SW] lists contact damage of 1.8 to 4.4%, so it may grow with the can's speed (approx).
+- **Explosion**: 10.0%, angle 60, BKB 40, KBG 100, r13, lasts 2 frames, fire, shield damage -5, then a short push of wind. It also hurts Duck Hunt [SCR, CALC, SW]. The scripts set 10.0 every time. [SW]'s Trick Shot page says 9 to 12% by number of shots and the in-game tip says shots boost its power; any rise per shot: ? (that page text may date from Smash 4).
+- **Resting can**: on the floor it carries a 0% hitbox that causes no flinch, r1.0 [SCR]. Any attack from either fighter hits it like a fighter and sends it flying; projectiles push it too [SW, DD]. Tilts are the usual way to aim it [SW].
+- **Lifetime if never shot**: ? frames; it explodes after a time [SW], and the file holds a "life" value [SCR].
+- **Duck Hunt while the can is out**: free to act from frame 42. The special button still shoots the can while Duck Hunt grabs, is grabbed, or uses Duck Jump [SW, DD]. One can at a time: a press with a can out fires a shot instead (approx). If a clay pigeon is also out, the shot goes to the pigeon [SW]. In the air the move can grab the ledge from frame 40 [SCR].
+- **Opponents**: they can hit the can (also in midair) and reflect it [SW, CALC].
+
+Clay Shooting (side B) in detail:
+- **Throw**: the dog throws a clay pigeon on frame 17 [UFD]. Two paths [SW]: moving during the input gives a slower, higher arc; standing still gives a faster, flatter path. Gravity starts on the pigeon 10 frames after the throw [SCR]. It can land and sit on the floor until shot or hit [SW]. Speed, arc height and range: ?
+- **Pigeon contact**: 2.0%, angle 75, BKB 20, KBG 50, r1.0, hitlag x2, no SDI, passes through other attacks without clanking, shield damage -1 [SCR, DD]. A hit slows the pigeon down [SW].
+- **Each later press**: the unseen shooter fires one shot, which lands 4 frames after the press [UFD]. Shot hitbox: 1.8%, angle 60, BKB 10, KBG 10, r4.3, hitlag x2, shield damage -0.9 [SCR]. A shot misses while the pigeon flies fast; it hits once the pigeon is still or bouncing after a hit [UFD]. [DD] says the third shot always hits.
+- **Break wave 1** (frame 1 of the break): 2.5%, angle 60, FKB 20, KBG 100, r6, hitlag x0.5, shield damage -1.3; it can hit the same foe again after 7 frames [SCR].
+- **Break wave 2** (frame 6): 2.5%, angle 100 (60 if the pigeon was reflected), FKB 20, KBG 100, r10, hitlag x0.5, shield damage -1.3, rehit after 7 frames [SCR].
+- **Break wave 3** (frame 12): 3.0%, angle 60, BKB 30, KBG 100, hitlag x0.2, shield damage -1.5; three shards r3 around the pigeon: (-6, 9) to (6, -9), (-11, 0.5) to (11, -1.1), (-8, -8) to (8, 8) [SCR].
+- **Break timing conflict**: [UFD] times the hits 5, 14, 23 frames after the press (9 frames apart); the script waves start 5 and 6 frames apart. [SW] lists the string as 1.8, then 2.5 three times, then 3.0.
+- **Other breaks**: hitting a wall gives the same burst [SCR]. If a foe breaks the pigeon, the shards can hurt Duck Hunt [SW].
+- **Limits**: FAF 65 (UFD total 64; [SW] update list: 64; it was 61 before patch 2.0.0). One pigeon at a time: a press with a pigeon out shoots it (approx). In the air the move can grab the ledge from frame 40 [SCR].
+
+Duck Jump (up B) in detail:
+- **Look**: the duck flies up and carries the dog. No hitbox [SW].
+- **Steering**: the pair keeps flying the way it faces; turning around changes direction but costs speed and distance [SW] (text from the Smash 4 era (approx)). Top sideways speed, rise height and flight time: ?. The flap sound in the script loops 13 times, 12 frames apart (156 frames), which hints at the flight time (approx) [SCR].
+- **Acting out**: attack, air dodge or wall jump from frame 51 [UFD, DD]. [SW] says "after 50 frames"; the script raises the cancel flag on frame 45 of the flying part [SCR].
+- **Helpless**: with no cancel, the duck tires and the pair falls helpless [SW]. Helpless landing lag 30 [UFD, DD]. After a cancel the sources disagree: [SW] says Duck Hunt becomes helpless; [UFD] says the cancel mostly avoids the helpless fall and its landing lag; [DD] says it delays the helpless fall.
+- **Ledge grab**: Smash 4 allowed it from frame 40 [SW, Smash 4 page]; Ultimate: ?
+- **Other specials during it**: the special button still shoots a can or pigeon that is out, and Duck Jump goes on; a side-special input throws a new pigeon and ends Duck Jump [DD].
+
+Wild Gunman (down B) in detail:
+- **Call**: the dog calls one flat pixel-art gunman [SW]. The gunman appears on frame 6; Duck Hunt can act from frame 42, before any shot [UFD, SW]. Where the gunman stands (distance from the dog): ?
+- **Order**: random, but each of the five appears once before any repeats [SW].
+- **Shot**: each gunman waits, his eyes flash, then he fires one bullet forward, the way the dog faced [SW]. Bullet hitlag x1.5, SDI x0.5, can be reflected [SCR]. Bullet speed and range: ? (the tall cowboy reaches farthest, the sombrero gunman least [SW]).
+- **Hits on the gunman**: 5% or more knocks him down and he does not fire [SW]. Smaller hits stun him for a moment [SW, DD] (the SW text dates from Smash 4 (approx)). A downed gunman keeps a hurtbox, so he still blocks attacks [SW].
+- **Limits**: after a gunman falls, Duck Hunt waits a short time before calling the next one [SW]. One gunman at a time (approx).
+
+| Gunman | Fires on frame | Gone on frame | Dmg | Angle | BKB | KBG | Bullet radius | Notes |
+|---|---|---|---|---|---|---|---|---|
+| Leader (brown coat) | 55 | 151 | 10.0 | 65 | 30 | 105 | 4.0 | fastest |
+| Black suit | 67 | 163 | 9.0 | 50 | 30 | 105 | 1.2 | the shot flies too high to hit a can resting on the floor [SW] |
+| Sombrero | 73 | 170 | 11.0 | 70 | 30 | 105 | 4.0 | fire effect; shortest range [SW] |
+| Short cowboy (big head) | 79 | 175 | 8.0 | 65 | 30 | 105 | 1.2 | |
+| Tall cowboy (white shirt) | 91 | 187 | 8.0 | 65 | 30 | 112 | 1.2 | longest range [SW] |
+
+Frames count from the start of the move [UFD]. Damage, angle, BKB, KBG and radius from [CALC] and [SCR]; the Smash 4 hitbox table [SW] names which gunman uses which hitbox.
+
+Ledge attack 9.0%, angle 45, BKB 90, KBG 20, active 18-20, FAF 56, (12 to 0, 5) r5; the dog climbs up and the duck pecks; intangible 1-20 on the first ledge grab, 1-16 on the second, 1-10 on the third [SW, CALC]. Getup attacks (lying face up or face down): 7.0%, angle 48, BKB 80, KBG 48, behind on 16-17 then in front on 22-23, (-15.2 to -5, 5) and (15.2 to 5, 5) r5, FAF 46, intangible 1-23. Trip getup attack: 5.0%, angle *, BKB 60, KBG 50, behind on 18-19 then in front on 30-31, (-11.5 to -4, 4.5) and (11.5 to 4, 4.5) r4.5, FAF 50, intangible 1-7. The duck pecks in all three getup attacks [SW, CALC].
+
 ---
 
 ## 4. Stages
@@ -698,12 +808,13 @@ Coordinates are in game units. x = 0 is the center. y = 0 is the main platform t
 
 ## Sources
 
-- SmashWiki: https://www.ssbwiki.com/ pages Knockback, Hitlag, Hitstun, Rage, Directional_influence, Smash_directional_influence, Sakurai_angle, Shield, Shieldstun, Stun, Perfect_shield, Stale_Moves, Jump, Lag, L-canceling, Crouch_cancel, Air_dodge, Spot_dodge, Roll, Ledge, Grab, Tech, Meteor_smash, Blast_line, Revival_platform, Initial_dash, Weight, Traction, Gravity, Falling_speed, Air_speed, Air_acceleration, Walk_speed, Wall_jump, Crawl, Landing_lag, Mario_(SSBU), Fox_(SSBU), Bowser_(SSBU), R.O.B._(SSBU), Robo_Burner, Robo_Beam, Gyro, Arm_Rotor, Snake_(SSBU) and its move subpages (Snake_(SSBU)/Neutral_attack/Hit_1 to Down_special), Hand_Grenade, Remote_Missile, Cypher, C4.
-- Ultimate Frame Data: https://ultimateframedata.com/ (mario, fox, bowser, marth, captain_falcon, jigglypuff, rob, snake)
-- Kurogane Hammer: https://kuroganehammer.com/Ultimate/Fox, /Bowser, /Marth, /R.O.B, /Snake, /Stages (use the host without "www"; the www host has a bad certificate)
-- SSBU-Calculator (datamined fighter parameters, hitboxes, stage level files, decompiled formulas): https://github.com/rubendal/SSBU-Calculator (Data/<fighter>/data.json, including Data/robot/data.json for R.O.B. and Data/snake/data.json for Snake, Data/Stages/ssbustagedata.json, js/formulas.js, js/knockback.js)
-- Dragdown: https://dragdown.wiki/wiki/SSBU/System_Mechanics/Ledge, /Knockdown, /Defense, /Attacks
+- SmashWiki: https://www.ssbwiki.com/ pages Knockback, Hitlag, Hitstun, Rage, Directional_influence, Smash_directional_influence, Sakurai_angle, Shield, Shieldstun, Stun, Perfect_shield, Stale_Moves, Jump, Lag, L-canceling, Crouch_cancel, Air_dodge, Spot_dodge, Roll, Ledge, Grab, Tech, Meteor_smash, Blast_line, Revival_platform, Initial_dash, Weight, Traction, Gravity, Falling_speed, Air_speed, Air_acceleration, Walk_speed, Wall_jump, Crawl, Landing_lag, Mario_(SSBU), Fox_(SSBU), Bowser_(SSBU), R.O.B._(SSBU), Robo_Burner, Robo_Beam, Gyro, Arm_Rotor, Snake_(SSBU) and its move subpages (Snake_(SSBU)/Neutral_attack/Hit_1 to Down_special), Hand_Grenade, Remote_Missile, Cypher, C4, Duck_Hunt_(SSBU) and its move subpages (Duck_Hunt_(SSBU)/Neutral_attack/Hit_1, Hit_2, Hit_3, Infinite, Forward_tilt, Up_tilt, Down_tilt, Dash_attack, Forward_smash, Up_smash, Down_smash, Neutral_aerial, Forward_aerial, Back_aerial, Up_aerial, Down_aerial, Grab, Pummel, Forward_throw, Back_throw, Up_throw, Down_throw, Edge_attack, Floor_attack_(front), Floor_attack_(back), Floor_attack_(trip); it has no Ultimate special-move subpages), Trick_Shot, Clay_Shooting, Duck_Jump, Wild_Gunman, Duck_Hunt_(SSB4)/Neutral_special/Default, Side_special/Default, Up_special, Down_special/Default (Smash 4 data, used only to name the gunmen and the Smash 4 ledge frame), Dash, Crawling, Autolink_angle.
+- Ultimate Frame Data: https://ultimateframedata.com/ (mario, fox, bowser, marth, captain_falcon, jigglypuff, rob, snake, duck_hunt). Its hitbox pages (https://ultimateframedata.com/hitboxes/duck_hunt/...) are images only, with no numbers.
+- Kurogane Hammer: https://kuroganehammer.com/Ultimate/Fox, /Bowser, /Marth, /R.O.B, /Snake, /Stages (use the host without "www"; the www host has a bad certificate). /Ultimate/Duck%20Hunt answers "not found" (checked 2026-10-01; the web archive holds only error answers for it, 2018 to 2025).
+- SSBU-Calculator (datamined fighter parameters, hitboxes, stage level files, decompiled formulas): https://github.com/rubendal/SSBU-Calculator (Data/<fighter>/data.json, including Data/robot/data.json for R.O.B., Data/snake/data.json for Snake and Data/duckhunt/data.json for Duck Hunt (full move data), Data/Stages/ssbustagedata.json, js/formulas.js, js/knockback.js)
+- Dumped game scripts [SCR]: https://github.com/WuBoytH/SSBU-Dumped-Scripts (smashline/lua2cpp_duckhunt: duckhunt_can, duckhunt_clay, duckhunt_reticle, duckhunt_gunmanbullet, duckhunt_gunman, and duckhunt/Special*.txt); https://github.com/Coolsonickirby/SSBU-Dumped-Status-Scripts (lua2cpp_duckhunt.nro/duckhunt/can/status); https://github.com/ultimate-research/param-labels (ParamLabels.csv, to read the names of the can's parameters)
+- Dragdown: https://dragdown.wiki/wiki/SSBU/System_Mechanics/Ledge, /Knockdown, /Defense, /Attacks, https://dragdown.wiki/wiki/SSBU/Duck_Hunt
 - libmelee: https://github.com/altf4/libmelee/blob/master/melee/stages.py (Melee stage numbers, originally from Magus420 on Smashboards)
 - Smashboards (search snippet only, not opened): Melee tech frames, https://smashboards.com/threads/techs-missed-techs-everything-you-need-to-know.286855/
 
-Gaps: Ultimate tech-in-place, tech-roll and getup frame counts; per-fighter ledge grab box sizes and ledge getup intangibility counts; Smashville platform path; Bowser and Jigglypuff have no current-patch hitbox file (Bowser uses KH 3.0.0, Jigglypuff has attributes only); Town and City blast zones differ between sources; surface bounce speed loss conflicts between sources; Melee frame data for specific moves (not requested).
+Gaps: Ultimate tech-in-place, tech-roll and getup frame counts; per-fighter ledge grab box sizes and ledge getup intangibility counts; Smashville platform path; Bowser and Jigglypuff have no current-patch hitbox file (Bowser uses KH 3.0.0, Jigglypuff has attributes only); Town and City blast zones differ between sources; surface bounce speed loss conflicts between sources; Melee frame data for specific moves (not requested); Duck Hunt's projectile physics (can and clay pigeon speeds, gravity, unshot can lifetime, bullet speed and range, gunman spawn distance) and Duck Jump's speed, height, duration and ledge-grab frame, because no source prints the special-move parameter file.

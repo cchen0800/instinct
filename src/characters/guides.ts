@@ -81,4 +81,18 @@ export const GUIDES: Record<string, Guide> = {
       'Up tilt (W + J) and forward smash (D + I) KO early. Forward smash is slow, so use it on a missed attack.',
     ],
   },
+  harrier: {
+    style: 'A hound and a bird. Fill the screen with tricks from afar, and win the long way home.',
+    specials: [
+      ['K', 'Hop Gourd', 'The hound kicks a gourd. Press K to shoot it along. It blows up on an opponent, or soon after the last shot.'],
+      ['A or D + K', 'Clay Disc', 'Throws a clay disc: flat if you stand still, high if you move. Press K to shoot it. A slow disc bursts into shards.'],
+      ['W + K', 'Updraft', 'The bird carries the hound high and far. Steer with A and D. Attack to let go early. You cannot act again until you land.'],
+      ['S + K', 'Phantom Archer', 'Calls a ghost archer in front of you. It fires one arrow after a short wait. Each archer is a little different.'],
+    ],
+    tips: [
+      'Kick the gourd, then shoot it into the opponent as they come at you.',
+      'Call an archer and stay near it. An opponent who chases you walks into the arrow.',
+      'The gourd blast hurts you too. Step away before it goes off.',
+    ],
+  },
 };

@@ -7,8 +7,7 @@ import * as THREE from 'three';
 import type { Fighter } from '../sim/fighter.ts';
 import { type DrawOpts, drawFighter } from '../render/fighter-draw.ts';
 import { FighterView } from './fighter-view.ts';
-import { loadModels } from './models.ts';
-import { studioEnv } from './env.ts';
+import { flatLights, flatRenderer } from './flat.ts';
 
 /** Largest image one snapshot renders, in device pixels per side. */
 const MAX = 2048;
@@ -27,24 +26,13 @@ const views = new Map<string, FighterView>();
 
 function init(): Shared | null {
   try {
-    loadModels();
     const canvas = document.createElement('canvas');
     const gl = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true, premultipliedAlpha: true });
-    gl.outputColorSpace = THREE.SRGBColorSpace;
-    gl.toneMapping = THREE.ACESFilmicToneMapping;
-    gl.toneMappingExposure = 1.05;
+    flatRenderer(gl);
     gl.setClearColor(0x000000, 0);
     gl.setPixelRatio(1);
     const scene = new THREE.Scene();
-    scene.environment = studioEnv(gl);
-    scene.environmentIntensity = 0.6;
-    scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x30283a, 1.2));
-    const key = new THREE.DirectionalLight(0xfff1e0, 2.6);
-    key.position.set(-60, 140, 160);
-    scene.add(key);
-    const rim = new THREE.DirectionalLight(0x9fc4ff, 2.4);
-    rim.position.set(80, 60, -160);
-    scene.add(rim);
+    flatLights(scene);
     const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 600);
     cam.position.set(0, 0, 300);
     return { gl, scene, cam, w: 0, h: 0 };

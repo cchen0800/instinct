@@ -6,12 +6,11 @@ import type { Match } from '../sim/match.ts';
 import type { Camera } from '../render/camera.ts';
 import { buildBackdrop, type Backdrop } from './backdrop.ts';
 import { FighterView } from './fighter-view.ts';
-import { loadModels } from './models.ts';
-import { studioEnv } from './env.ts';
+import { flatLights, flatRenderer } from './flat.ts';
 import { buildStage, type StageMeshes } from './stage-mesh.ts';
 
 /** Vertical field of view. Narrow, like Smash, so the stage looks flat-on with a little depth. */
-const FOV = 24;
+const FOV = 14;
 
 export class World3D {
   readonly canvas: HTMLCanvasElement;
@@ -25,25 +24,18 @@ export class World3D {
   private views: FighterView[] = [];
 
   constructor(under: HTMLCanvasElement) {
-    loadModels();
     (globalThis as unknown as { __world: World3D }).__world = this;
     this.canvas = document.createElement('canvas');
     this.canvas.id = 'world3d';
     this.canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;display:none;';
     under.parentElement?.insertBefore(this.canvas, under);
     this.gl = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
-    this.gl.outputColorSpace = THREE.SRGBColorSpace;
-    this.gl.toneMapping = THREE.ACESFilmicToneMapping;
-    this.gl.toneMappingExposure = 1.05;
+    flatRenderer(this.gl);
     this.gl.shadowMap.enabled = true;
     this.gl.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.scene.environment = studioEnv(this.gl);
-    this.scene.environmentIntensity = 0.6;
 
-    // Lighting: a warm key from the upper front, a cool rim from behind, soft sky fill.
-    this.scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x30283a, 1.1));
-    this.key = new THREE.DirectionalLight(0xfff1e0, 2.6);
-    this.key.position.set(-60, 140, 160);
+    // Flat lighting: soft fill plus one key light, so shapes read as a few solid bands of color.
+    this.key = flatLights(this.scene);
     this.key.castShadow = true;
     this.key.shadow.mapSize.set(2048, 2048);
     const sc = this.key.shadow.camera;
@@ -55,11 +47,6 @@ export class World3D {
     sc.far = 500;
     this.key.shadow.bias = -0.0006;
     this.key.shadow.normalBias = 0.4;
-    this.scene.add(this.key);
-    this.scene.add(this.key.target);
-    const rim = new THREE.DirectionalLight(0x9fc4ff, 2.2);
-    rim.position.set(80, 60, -160);
-    this.scene.add(rim);
   }
 
   resize(w: number, h: number, dpr: number): void {
@@ -98,12 +85,12 @@ export class World3D {
     const dist = h / cam.zoom / 2 / Math.tan((FOV * Math.PI) / 360);
     this.camera.position.set(cx, cy, dist);
     this.camera.lookAt(cx, cy, 0);
-    this.camera.far = dist + 3000;
+    this.camera.far = dist + 6000;
     // Haze starts behind the stage, so only the far scenery fades.
     const fog = this.scene.fog as THREE.Fog | null;
     if (fog) {
       fog.near = dist + 150;
-      fog.far = dist + 2300;
+      fog.far = dist + 3600;
     }
     this.camera.updateProjectionMatrix();
     this.key.target.position.set(cx, 0, 0);

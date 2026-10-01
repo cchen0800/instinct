@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import type { Fighter } from '../sim/fighter.ts';
 import type { Joints, Pt } from '../sim/rig.ts';
+import { flatMat } from './flat.ts';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const dirV = new THREE.Vector3();
@@ -13,10 +14,10 @@ const dirV = new THREE.Vector3();
 const TURN = 0.38;
 
 interface Mats {
-  bronze: THREE.MeshStandardMaterial;
-  stone: THREE.MeshStandardMaterial;
-  iron: THREE.MeshStandardMaterial;
-  glow: THREE.MeshStandardMaterial;
+  bronze: THREE.MeshToonMaterial;
+  stone: THREE.MeshToonMaterial;
+  iron: THREE.MeshToonMaterial;
+  glow: THREE.MeshToonMaterial;
 }
 
 /** A piece built along +Y from 0 to 1, stretched to the bone's length each frame. */
@@ -75,18 +76,17 @@ export class RobotBody {
   private pelvis: THREE.Mesh;
   private core: THREE.Mesh;
   private pads: THREE.Mesh[] = [];
-  private flashMats: THREE.MeshStandardMaterial[];
+  private flashMats: THREE.MeshToonMaterial[];
   private w: number;
 
   constructor(f: Fighter) {
     this.f = f;
     const pal = f.palette;
-    const std = (c: string, rough: number, metal: number) => new THREE.MeshStandardMaterial({ color: new THREE.Color(c), roughness: rough, metalness: metal, flatShading: true });
     this.mats = {
-      bronze: std(pal.main, 0.32, 0.9),
-      stone: std(pal.light, 0.85, 0.05),
-      iron: std(pal.dark, 0.5, 0.7),
-      glow: new THREE.MeshStandardMaterial({ color: new THREE.Color(pal.glow), emissive: new THREE.Color(pal.glow), emissiveIntensity: 2.4 }),
+      bronze: flatMat(pal.main),
+      stone: flatMat(pal.light),
+      iron: flatMat(pal.dark),
+      glow: flatMat(pal.glow, 1.4),
     };
     const M = this.mats;
     this.flashMats = [M.bronze, M.stone, M.iron];
@@ -201,7 +201,7 @@ export class RobotBody {
     this.head.position.set(j.head.x, j.head.y, 0);
     this.head.rotation.set(0, 0, (-j.headAng * Math.PI) / 180);
     // The core and eye breathe slowly.
-    this.mats.glow.emissiveIntensity = 2.0 + Math.sin(t * 0.06) * 0.6;
+    this.mats.glow.emissiveIntensity = 1.2 + Math.sin(t * 0.06) * 0.3;
     for (const m of this.flashMats) {
       if (tint) {
         if (!m.userData.e) m.userData.e = { c: m.emissive.clone(), i: m.emissiveIntensity };

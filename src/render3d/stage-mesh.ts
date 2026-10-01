@@ -1,9 +1,10 @@
-// 3D stage pieces in the style of Monument Valley: pale stone slabs on stepped tiers, a facade of
-// arches, and a pointed finial underneath, all in soft flat colors. The top of each piece sits
-// exactly on the surface fighters stand on, and the tiers cover the solid's collision box.
+// 3D stage pieces as simple flat shapes: a pale slab on top, plain stepped tiers below, and a
+// pointed finial underneath, each in one flat color. The top of each piece sits exactly on the
+// surface fighters stand on, and the tiers cover the solid's collision box.
 import * as THREE from 'three';
 import type { Match } from '../sim/match.ts';
 import type { StageDef, StageTheme } from '../sim/stage.ts';
+import { flatMat } from './flat.ts';
 
 /** How deep the stage runs into the screen. */
 const DEPTH = 40;
@@ -33,8 +34,8 @@ export interface StageMeshes {
   update(m: Match): void;
 }
 
-function flat(color: number, glow = 0): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({ color, roughness: 1, metalness: 0, flatShading: true, emissive: glow ? color : 0, emissiveIntensity: glow });
+function flat(color: number, glow = 0): THREE.MeshToonMaterial {
+  return flatMat(color, glow);
 }
 
 function box(w: number, h: number, d: number, m: THREE.Material): THREE.Mesh {
@@ -44,41 +45,11 @@ function box(w: number, h: number, d: number, m: THREE.Material): THREE.Mesh {
   return b;
 }
 
-/** A flat wall with a row of round-topped arches cut through it. */
-function arcade(w: number, h: number, n: number, m: THREE.Material): THREE.Mesh {
-  const s = new THREE.Shape();
-  s.moveTo(-w / 2, -h / 2);
-  s.lineTo(w / 2, -h / 2);
-  s.lineTo(w / 2, h / 2);
-  s.lineTo(-w / 2, h / 2);
-  s.closePath();
-  const gap = w / n;
-  const aw = gap * 0.5;
-  for (let i = 0; i < n; i++) {
-    const cx = -w / 2 + gap * (i + 0.5);
-    const hole = new THREE.Path();
-    const bot = -h / 2 + h * 0.15;
-    const spring = h / 2 - h * 0.18 - aw / 2;
-    hole.moveTo(cx - aw / 2, bot);
-    hole.lineTo(cx + aw / 2, bot);
-    hole.lineTo(cx + aw / 2, spring);
-    hole.absarc(cx, spring, aw / 2, 0, Math.PI, false);
-    hole.lineTo(cx - aw / 2, bot);
-    s.holes.push(hole);
-  }
-  const g = new THREE.ExtrudeGeometry(s, { depth: 1.2, bevelEnabled: false, curveSegments: 10 });
-  const mesh = new THREE.Mesh(g, m);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  return mesh;
-}
-
 export function buildStage(def: StageDef): StageMeshes {
   const look = STAGE_LOOKS[def.theme];
   const root = new THREE.Group();
   const top = flat(look.top);
   const tiers = look.tiers.map((c) => flat(c));
-  const shade = flat(look.shade);
   const trim = flat(look.trim, look.glow);
 
   for (const s of def.solids) {
@@ -92,22 +63,11 @@ export function buildStage(def: StageDef): StageMeshes {
     const lip = box(w + 0.6, 0.5, 0.6, trim);
     lip.position.set(cx, s.top - 0.25, DEPTH / 2 + 0.3);
     root.add(lip);
-    // The first tier carries a facade of arches over a dark inside.
+    // The first tier: one plain block the full width of the stage.
     const t1h = h * 0.45;
-    const inside = box(w - 2, t1h, DEPTH - 6, shade);
-    inside.position.set(cx, s.top - 2 - t1h / 2, -1);
-    root.add(inside);
-    const facade = arcade(w, t1h, Math.max(3, Math.round(w / 26)), tiers[0]);
-    facade.position.set(cx, s.top - 2 - t1h / 2, DEPTH / 2 - 1.2);
-    root.add(facade);
-    for (const side of [-1, 1]) {
-      const wall = box(1.2, t1h, DEPTH, tiers[0]);
-      wall.position.set(cx + side * (w / 2 - 0.6), s.top - 2 - t1h / 2, 0);
-      root.add(wall);
-    }
-    const back = box(w, t1h, 1.2, tiers[0]);
-    back.position.set(cx, s.top - 2 - t1h / 2, -DEPTH / 2 + 0.6);
-    root.add(back);
+    const front = box(w, t1h, DEPTH, tiers[0]);
+    front.position.set(cx, s.top - 2 - t1h / 2, 0);
+    root.add(front);
     // Stepped tiers below, each narrower, down past the bottom of the collision box.
     let y = s.top - 2 - t1h;
     const rest = h - 2 - t1h;

@@ -949,7 +949,9 @@ export class Cpu {
 
     // ---- projectile
     const nb = k.moves.get('nspecial');
-    if (nb?.proj && (nb.def.ready?.(f, m) ?? true) && (freeGround || (!f.grounded && f.isActionable()))) {
+    // In the air with no jump left, only shoot over the stage: a long throw past the edge falls to the bottom.
+    const airShot = !f.grounded && f.isActionable() && (f.jumpsLeft > 0 || this.onStageX(m, f.x + f.vx * 20));
+    if (nb?.proj && (nb.def.ready?.(f, m) ?? true) && (freeGround || airShot)) {
       for (const d of freeGround ? [face, -face] : [face]) {
         const turn = d !== face;
         const t = this.projectileHit(m, nb, d, turn ? 2 : 1, tr);

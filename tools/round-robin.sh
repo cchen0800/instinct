@@ -3,7 +3,7 @@
 # Prints each fighter's total wins. Usage: tools/round-robin.sh [games per pair per stage=3]
 set -u
 G=${1:-3}
-C=(blaze wraith talos kestrel)
+C=(blaze wraith harrier kestrel)
 D=$(mktemp -d "${TMPDIR:-/tmp}/rr.XXXX")
 for s in proving final skyline forge; do
   for ((i = 0; i < 4; i++)); do for ((j = i + 1; j < 4; j++)); do

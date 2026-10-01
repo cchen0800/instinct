@@ -10,8 +10,7 @@ import { Fighter } from '../sim/fighter.ts';
 import { basePose, compileAnim, computeJoints, sampleAnim } from '../sim/rig.ts';
 import type { AnimDef, AnimId } from '../sim/types.ts';
 import { FighterView } from '../render3d/fighter-view.ts';
-import { loadModels } from '../render3d/models.ts';
-import { studioEnv } from '../render3d/env.ts';
+import { flatLights, flatRenderer } from '../render3d/flat.ts';
 
 const q = new URLSearchParams(location.search);
 const what = q.get('move') ?? 'anim:idle';
@@ -66,24 +65,14 @@ if (one) {
   }
 }
 
-loadModels();
 const gl = new THREE.WebGLRenderer({ antialias: true });
-gl.outputColorSpace = THREE.SRGBColorSpace;
-gl.toneMapping = THREE.ACESFilmicToneMapping;
+flatRenderer(gl);
 gl.shadowMap.enabled = true;
 document.body.appendChild(gl.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#2a2a38');
-scene.environment = studioEnv(gl);
-scene.environmentIntensity = 0.6;
-scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x30283a, 1.1));
-const key = new THREE.DirectionalLight(0xfff1e0, 2.6);
-key.position.set(-60, 140, 160);
-scene.add(key);
-const rim = new THREE.DirectionalLight(0x9fc4ff, 2.2);
-rim.position.set(80, 60, -160);
-scene.add(rim);
-const floor = new THREE.Mesh(new THREE.BoxGeometry(x + 40, 1, 30), new THREE.MeshStandardMaterial({ color: 0x55556a }));
+flatLights(scene);
+const floor = new THREE.Mesh(new THREE.BoxGeometry(x + 40, 1, 30), new THREE.MeshToonMaterial({ color: 0x55556a }));
 floor.position.set(x / 2 - 13, -0.5, 0);
 scene.add(floor);
 for (const s of slots) scene.add(s.view.root);
