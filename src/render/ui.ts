@@ -4,7 +4,7 @@ import type { DeviceId } from '../game/input.ts';
 import { Fighter, type StateId } from '../sim/fighter.ts';
 import type { CharacterDef } from '../sim/types.ts';
 import { OUTLINE, PORT_COLORS, rgba, shade } from './colors.ts';
-import { drawFighter } from './fighter-draw.ts';
+import { drawFighterAny } from '../render3d/snapshot.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -288,7 +288,7 @@ export class Puppet {
   draw(ctx: Ctx, x: number, y: number, px: number, dpr: number, o: { time: number; tint?: string | null; alpha?: number } = { time: 0 }): void {
     ctx.save();
     ctx.setTransform(px * dpr, 0, 0, -px * dpr, x * dpr, y * dpr);
-    drawFighter(ctx, this.f, { time: o.time, tint: o.tint ?? null, alpha: o.alpha ?? 1 });
+    drawFighterAny(ctx, this.f, { time: o.time, tint: o.tint ?? null, alpha: o.alpha ?? 1 });
     ctx.restore();
   }
 }

@@ -9,6 +9,7 @@ import { drawBoxes, drawFighter, drawShield } from './fighter-draw.ts';
 import { Hud, bigText } from './hud.ts';
 import { drawBackground, drawRespawnPlatform, drawStage } from './stage-draw.ts';
 import { World3D } from '../render3d/world.ts';
+import { drawFighterAny } from '../render3d/snapshot.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -363,7 +364,7 @@ export class Renderer {
       ctx.clip();
       const k = R / 12;
       ctx.setTransform(k * dpr, 0, 0, -k * dpr, (bx - f.x * k) * dpr, (by + f.centerY() * k) * dpr);
-      drawFighter(ctx, f, { time: t });
+      drawFighterAny(ctx, f, { time: t });
       ctx.restore();
       // Pointer toward the fighter.
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

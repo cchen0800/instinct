@@ -2,7 +2,7 @@
 import { Fighter } from '../sim/fighter.ts';
 import type { Match } from '../sim/match.ts';
 import { OUTLINE, fighterColor, percentColor, rgba, shade } from './colors.ts';
-import { drawFighter } from './fighter-draw.ts';
+import { drawFighterAny, drawPortrait3D } from '../render3d/snapshot.ts';
 
 export const FONT = `'Avenir Next', 'Futura', 'Helvetica Neue', Arial, sans-serif`;
 
@@ -25,6 +25,7 @@ export class Hud {
     this.portraits = m.fighters.map((f) => {
       const p = new Fighter(f.id, f.char, { palette: f.char.palettes.indexOf(f.palette), team: 0, stocks: 1, cpuLevel: 0, name: '' });
       p.spawn(0, 0, 1);
+      p.go('idle');
       return p;
     });
   }
@@ -87,9 +88,11 @@ export class Hud {
     if (p && f.state !== 'dead') {
       p.idleT = t;
       p.updateAnim();
-      const k = R / 7.2;
-      ctx.setTransform(k * dpr, 0, 0, -k * dpr, (cx - 0.5 * k) * dpr, (cy + f.attrs.height * 0.78 * k) * dpr);
-      drawFighter(ctx, p, { time: t });
+      if (!drawPortrait3D(ctx, p, cx, cy, R, dpr, t)) {
+        const k = R / 7.2;
+        ctx.setTransform(k * dpr, 0, 0, -k * dpr, (cx - 0.5 * k) * dpr, (cy + f.attrs.height * 0.78 * k) * dpr);
+        drawFighterAny(ctx, p, { time: t });
+      }
     }
     ctx.restore();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

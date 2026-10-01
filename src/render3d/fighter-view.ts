@@ -44,7 +44,7 @@ class Rod {
 
 class Mannequin {
   readonly root = new THREE.Group();
-  private f: Fighter;
+  f: Fighter;
   private mats: { main: THREE.MeshStandardMaterial; dark: THREE.MeshStandardMaterial; skin: THREE.MeshStandardMaterial; accent: THREE.MeshStandardMaterial; glow: THREE.MeshStandardMaterial };
   private parts: Record<string, Rod> = {};
   private head: THREE.Mesh;
@@ -249,7 +249,7 @@ class ModelBody {
   private swordLen = 1;
   private flashMats: THREE.MeshStandardMaterial[] = [];
   private v = new THREE.Vector3();
-  private f: Fighter;
+  f: Fighter;
 
   constructor(f: Fighter, look: Look3D, base: THREE.Object3D) {
     this.f = f;
@@ -326,6 +326,14 @@ class ModelBody {
     }
   }
 
+  /** The head's place in the world, after the last update. */
+  headPos(out: THREE.Vector3): THREE.Vector3 | null {
+    const h = this.rt.bones.head;
+    if (!h) return null;
+    this.root.updateMatrixWorld(true);
+    return h.getWorldPosition(out);
+  }
+
   update(j: Joints, tint: THREE.Color | null): void {
     const f = this.f;
     const root = this.root;
@@ -386,7 +394,7 @@ export class FighterView {
   readonly root = new THREE.Group();
   private stand: Mannequin;
   private body: ModelBody | null = null;
-  private f: Fighter;
+  f: Fighter;
 
   constructor(f: Fighter) {
     this.f = f;
@@ -405,7 +413,24 @@ export class FighterView {
     this.root.add(this.body.root);
   }
 
-  update(t: number): void {
+  /** The head's place in the world (the stand-in's head before the model loads). */
+  headPos(out: THREE.Vector3): THREE.Vector3 {
+    if (this.body) {
+      const p = this.body.headPos(out);
+      if (p) return p;
+    }
+    const j = computeJoints(this.f.char.rig, this.f.display, tmpJ);
+    return out.set(this.f.x + j.head.x * this.f.facing, this.f.y + j.head.y, 0);
+  }
+
+  /** Use this view for another fighter of the same character and palette (menus reuse views). */
+  bind(f: Fighter): void {
+    this.f = f;
+    this.stand.f = f;
+    if (this.body) this.body.f = f;
+  }
+
+  update(t: number, tintOverride?: string | null): void {
     const f = this.f;
     if (!this.body) {
       this.tryModel();
@@ -420,6 +445,7 @@ export class FighterView {
     let tint: THREE.Color | null = null;
     if (f.hitlag > 0 && f.pending && f.hitlag % 4 < 2) tint = WHITE;
     if (f.state === 'attack' && f.charging && t % 6 < 3) tint = CHARGE;
+    if (tintOverride) tint = new THREE.Color(tintOverride);
     const j = computeJoints(f.char.rig, f.display, tmpJ);
     this.body.update(j, tint);
   }
