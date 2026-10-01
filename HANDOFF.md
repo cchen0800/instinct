@@ -38,6 +38,15 @@ Checks that pass on the latest commit:
 
 - CPU against CPU, both at level 9, 3 games for every pair of fighters on every stage (36 games per fighter): KESTREL won 34, BLAZE 15, GRANITE 15, VOLT 8. No fighter fell off the stage with nobody's help, and no game ran out of time.
 
+## WRAITH replaces VOLT (2026-10-01, not committed yet)
+
+WRAITH is a new fighter with Snake's Ultimate numbers (`src/characters/wraith.ts`, sources in `docs/smash-reference.md` sections 2 and 3.6). He takes VOLT's roster slot. `volt.ts` stays on disk, like `granite.ts`.
+
+- **His specials:** a grenade he can hold and cook (it blows up in his hand at 150 frames), a missile he steers with up and down while he stands still, a rotor pack that lifts him about 92 units without leaving him helpless, and a charge he sticks on the floor or on a foe and sets off with a second press.
+- **New engine pieces, small and shared:** `m.explode()` makes a round blast that can also hit its owner; projectiles can have a `tick` (fuses, steering) and `noHit` (bombs that only hurt when they go off); moves can have `cpuSteer` (how the CPU drives a missile or a held grenade); an `AiProfile` can have a `tactic` (the CPU sets off the charge when the foe stands on it). New projectile looks `bomb` and `shell`, a `blast` event drawn as an explosion, and a `boom` sound.
+- **Checks on this version:** recovery tests and the ledge test 20 of 20; round robin at 12 games: KESTREL 127, BLAZE 70, WRAITH 67, TALOS 24, no timeouts, no WRAITH self-KOs.
+- **Guesses, marked (approx) in the file:** the missile's speed and fuel, the rotor pack's flight path, and the throw speeds of the grenade. The sources give none.
+
 ## What worked
 
 - **Characters as data.** A fighter is body sizes, speeds, and a list of moves with frame timings and hit circles. One builder agent can make a whole fighter alone in one file.

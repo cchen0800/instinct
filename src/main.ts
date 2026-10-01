@@ -22,7 +22,7 @@ window.addEventListener('keydown', unlock);
 window.addEventListener('pointerdown', unlock);
 window.addEventListener('gamepadconnected', unlock);
 
-// ?quick jumps straight into a fight (handy while testing): ?quick&stage=forge&level=7&char=volt
+// ?quick jumps straight into a fight (handy while testing): ?quick&stage=forge&level=7&char=wraith
 const params = new URLSearchParams(location.search);
 const first = params.has('quick')
   ? new BattleScene(

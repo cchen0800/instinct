@@ -18,6 +18,8 @@ export interface MenuEvents {
   y: boolean;
   l: boolean;
   r: boolean;
+  /** Show a fighter's moves: M, or R3 (press the right stick). */
+  info: boolean;
   dev: DeviceId | null;
 }
 
@@ -187,7 +189,7 @@ export class Input {
   }
 
   menu(): MenuEvents {
-    const ev: MenuEvents = { up: false, down: false, left: false, right: false, ok: false, back: false, start: false, pause: false, x: false, y: false, l: false, r: false, dev: null };
+    const ev: MenuEvents = { up: false, down: false, left: false, right: false, ok: false, back: false, start: false, pause: false, x: false, y: false, l: false, r: false, info: false, dev: null };
     const k = this.keys;
     const set = (key: keyof MenuEvents, v: boolean, dev: DeviceId) => {
       if (v && key !== 'dev') {
@@ -209,6 +211,7 @@ export class Input {
     set('y', this.keyEdge('KeyC'), 'kb');
     set('l', this.keyEdge('KeyQ'), 'kb');
     set('r', this.keyEdge('KeyE'), 'kb');
+    set('info', this.keyEdge('KeyM'), 'kb');
     for (let i = 0; i < 4; i++) {
       const p = this.pads[i];
       if (!p) continue;
@@ -227,6 +230,7 @@ export class Input {
       set('y', this.padEdge(i, 3), dev);
       set('l', this.padEdge(i, 4), dev);
       set('r', this.padEdge(i, 5), dev);
+      set('info', this.padEdge(i, 11), dev);
       if (this.padEdge(i, 8)) this.onToggleBoxes?.();
     }
     return ev;

@@ -1,7 +1,7 @@
 // Shared data types for the simulation. Units are Smash-style "units"; time is in frames at 60 fps.
 import type { EaseName } from './math.ts';
 import type { Fighter } from './fighter.ts';
-import type { Match } from './match.ts';
+import type { Match, Projectile } from './match.ts';
 
 export type Facing = 1 | -1;
 
@@ -182,8 +182,24 @@ export interface ProjectileDef {
   hit: Omit<HitboxDef, 'f' | 'bone' | 'along' | 'x' | 'y' | 'r'>;
   /** Hits before vanishing (default 1). */
   pierce?: number;
-  look: 'fireball' | 'laser' | 'rock' | 'wave' | 'spark' | 'blade';
+  look: 'fireball' | 'laser' | 'rock' | 'wave' | 'spark' | 'blade' | 'bomb' | 'shell';
   color: string;
+  /** Touching a fighter does nothing (bombs that only hurt when they explode). */
+  noHit?: boolean;
+  /** Runs every frame after the projectile moves, also on the frame it dies (fuses, steering, explosions). */
+  tick?: (p: Projectile, m: Match) => void;
+}
+
+/** An explosion: it hits every fighter inside the circle, once, for a few frames. */
+export interface BlastDef {
+  id: string;
+  r: number;
+  /** Radius after the first frame, if it grows. */
+  r2?: number;
+  frames: number;
+  /** The explosion also hits the fighter who set it off. */
+  self?: boolean;
+  hit: Omit<HitboxDef, 'f' | 'bone' | 'along' | 'x' | 'y' | 'r'>;
 }
 
 export type MoveScript = (f: Fighter, frame: number, m: Match) => void;
@@ -255,6 +271,8 @@ export interface MoveDef {
   heldFlight?: boolean;
   /** The CPU only fires this projectile when this returns true (moves that must recharge). */
   ready?: (f: Fighter, m: Match) => boolean;
+  /** How the CPU drives this move while it runs (steering a missile, letting go of a held grenade). */
+  cpuSteer?: (f: Fighter, m: Match, foe: Fighter | null) => Partial<InputFrame> | null;
 }
 
 export interface ChainDef {
@@ -348,6 +366,11 @@ export interface AiProfile {
   upBy: number;
   /** Side special helps recovery. */
   sideBRecovery: boolean;
+  /**
+   * Fighter-specific plays the CPU checks before its normal choice while it can act on the stage
+   * (placing and setting off bombs). `roll` gives numbers from 0 to 1 from the CPU's own seeded Rng.
+   */
+  tactic?: (f: Fighter, m: Match, foe: Fighter, roll: () => number) => Partial<InputFrame> | null;
 }
 
 export interface CharacterDef {
@@ -393,4 +416,5 @@ export type SimEvent =
   | { t: 'charge'; v: number; x: number; y: number }
   | { t: 'airdodge'; v: number; x: number; y: number }
   | { t: 'sfx'; v: number; x: number; y: number; name: string }
+  | { t: 'blast'; v: number; x: number; y: number; r: number }
   | { t: 'gameEnd'; winner: number };

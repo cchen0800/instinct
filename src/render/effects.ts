@@ -169,6 +169,21 @@ export class Effects {
     }
   }
 
+  /** A bomb going off: a fireball the size of the blast, a shock ring, embers and smoke. */
+  explosion(x: number, y: number, r: number): void {
+    this.add({ kind: 'spark', x, y, life: 16, size: r * 1.1, color: '#fff1a8', color2: '#ff6a1a', ang: Math.PI / 2, add: true });
+    this.add({ kind: 'ring', x, y, life: 16, size: r * 1.2, color: '#ffb02e', add: true });
+    for (let i = 0; i < 18; i++) {
+      const a = this.rand() * Math.PI * 2;
+      const s = 0.4 + this.rand() * 1.2;
+      this.add({ kind: 'ember', x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s + 0.3, life: 20 + this.rand() * 16, size: 0.6 + this.rand() * 1.0, color: '#ffb02e', color2: '#ff4a12', add: true });
+    }
+    for (let i = 0; i < 7; i++) {
+      const a = this.rand() * Math.PI * 2;
+      this.add({ kind: 'smoke', x: x + Math.cos(a) * r * 0.4, y: y + Math.sin(a) * r * 0.4, vx: Math.cos(a) * 0.3, vy: 0.15, life: 40 + this.rand() * 20, size: r * 0.35 + this.rand() * 2, color: '#6a645e', color2: '#2a2622' });
+    }
+  }
+
   twinkle(x: number, y: number): void {
     this.add({ kind: 'twinkle', x, y, life: 40, size: 5, color: '#ffffff', add: true });
   }

@@ -3,6 +3,7 @@
 import { audio } from '../../audio/index.ts';
 import { ROSTER, charById } from '../../characters/index.ts';
 import { rgba, shade } from '../../render/colors.ts';
+import { drawFighterGuide } from '../../render/guide-draw.ts';
 import { BODY, type Glyph, Puppet, UI, backdrop, hints, outBack, outCubic, portColor, setScreen, slant, text } from '../../render/ui.ts';
 import type { CharacterDef } from '../../sim/types.ts';
 import type { App, Scene } from '../app.ts';
@@ -56,6 +57,8 @@ export class CharacterSelect implements Scene {
   private active = 0;
   private warn = 0;
   private warnText = '';
+  /** The fighter whose moves are open on screen, or null. */
+  private guide: CharacterDef | null = null;
 
   constructor(mode: SelectMode, slots?: Slot[]) {
     this.mode = mode;
@@ -113,6 +116,25 @@ export class CharacterSelect implements Scene {
 
     const m = app.menu;
     const nTiles = this.tiles.length;
+    // The moves panel takes every input until it closes.
+    if (this.guide) {
+      if (m.info || m.back || m.ok) {
+        this.guide = null;
+        audio.sfx('menuBack');
+      } else if (m.left || m.right) {
+        const i = ROSTER.indexOf(this.guide);
+        this.guide = ROSTER[(i + (m.right ? 1 : -1) + ROSTER.length) % ROSTER.length];
+        if (this.area === 'grid') this.gi = ROSTER.indexOf(this.guide);
+        audio.sfx('cursor');
+      }
+      return;
+    }
+    if (m.info) {
+      const id = this.area === 'grid' ? (this.gi < ROSTER.length ? ROSTER[this.gi].id : RANDOM) : this.slots[this.si].char;
+      this.guide = id === RANDOM ? ROSTER[0] : charById(id);
+      audio.sfx('menuSelect');
+      return;
+    }
     if (this.area === 'grid') {
       if (m.left || m.right) {
         this.gi = (this.gi + (m.right ? 1 : -1) + nTiles) % nTiles;
@@ -338,12 +360,34 @@ export class CharacterSelect implements Scene {
 
     const items: [Glyph, string][] = [];
     if (this.area === 'grid') {
-      items.push(['ok', 'Pick'], ['x', 'Color']);
+      items.push(['ok', 'Pick'], ['info', 'Moves'], ['x', 'Color']);
       if (this.mode === 'battle') items.push(['y', 'Add CPU']);
       if (this.mode !== 'gauntlet') items.push(['lr', 'CPU level']);
     } else items.push(['ok', 'Change fighter'], ['x', 'Color'], ['y', 'On / off'], ['lr', 'CPU level']);
     items.push(['start', this.mode === 'gauntlet' ? 'Start' : 'Fight'], ['back', 'Back']);
+    if (this.guide) {
+      this.drawGuide(app, s, this.guide);
+      hints(ctx, [['move', 'Other fighter'], ['info', 'Close'], ['back', 'Close']], app.dev, W - 24, H - 24);
+      return;
+    }
     hints(ctx, items, app.dev, W - 24, H - 24);
+  }
+
+  /** A panel over the lower half: how to play the fighter, with all four special moves. */
+  private drawGuide(app: App, s: number, c: CharacterDef): void {
+    const { ctx, W, H } = app.r;
+    const w = Math.min(W - 64 * s, 900 * s);
+    const x = (W - w) / 2;
+    const y = H * 0.4;
+    const h = H - y - 52;
+    ctx.fillStyle = 'rgba(12,9,26,0.55)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(27,22,54,0.94)';
+    ctx.fillRect(x, y, w, h);
+    slant(ctx, x, y, w, h, 0, rgba('#000000', 0.6), rgba('#d9b26a', 0.5));
+    text(ctx, c.name, x + 32 * s, y + 34 * s, { size: 28 * s, color: UI.ink });
+    text(ctx, `weight ${c.attrs.weight}`, x + w - 32 * s, y + 34 * s, { size: 13 * s, color: UI.dim, align: 'right', font: BODY });
+    drawFighterGuide(ctx, c, x + 32 * s, y + 80 * s, w - 64 * s, 17 * s);
   }
 
   private drawGrid(app: App, s: number): void {

@@ -4,13 +4,15 @@ import { ROSTER } from '../../characters/index.ts';
 import { BODY, Puppet, UI, backdrop, hints, outCubic, setScreen, slant, text } from '../../render/ui.ts';
 import { rgba, shade } from '../../render/colors.ts';
 import type { App, Scene } from '../app.ts';
+import { KEY_BASICS, keyCombo } from '../../render/guide-draw.ts';
 import { ControlsScene } from './controls.ts';
+import { HowToScene } from './howto.ts';
 import { OptionsScene } from './options.ts';
 import { CharacterSelect } from './select.ts';
 import { TitleScene } from './title.ts';
 
 interface Item {
-  id: 'battle' | 'gauntlet' | 'training' | 'controls' | 'options';
+  id: 'battle' | 'gauntlet' | 'training' | 'howto' | 'controls' | 'options';
   label: string;
   blurb: string;
   color: string;
@@ -20,6 +22,7 @@ const ITEMS: Item[] = [
   { id: 'battle', label: 'BATTLE', blurb: 'Fight CPUs your way. Pick the fighters, their levels, and the stage.', color: '#ff3b4e' },
   { id: 'gauntlet', label: 'GAUNTLET', blurb: 'Six fights in a row against tougher and tougher CPUs. Chase a high score.', color: '#ff9a3d' },
   { id: 'training', label: 'TRAINING', blurb: 'Practice on a CPU that stands still or fights back. Hitboxes and frame data on screen.', color: '#33d17a' },
+  { id: 'howto', label: 'HOW TO PLAY', blurb: 'A step-by-step guide: the goal, moving, attacking, defending, and every fighter\'s special moves.', color: '#d9b26a' },
   { id: 'controls', label: 'CONTROLS', blurb: 'Keyboard and PS5 controller layouts, plus the inputs that matter.', color: '#3b8bff' },
   { id: 'options', label: 'OPTIONS', blurb: 'Stocks, time limit, sound, rumble, tap jump, screen shake.', color: '#a66bff' },
 ];
@@ -61,6 +64,7 @@ export class MainMenu implements Scene {
       if (id === 'battle') app.go(new CharacterSelect('battle'));
       else if (id === 'gauntlet') app.go(new CharacterSelect('gauntlet'));
       else if (id === 'training') app.go(new CharacterSelect('training'));
+      else if (id === 'howto') app.go(new HowToScene(this.sel), true);
       else if (id === 'controls') app.go(new ControlsScene(this.sel), true);
       else app.go(new OptionsScene(this.sel), true);
     } else if (m.back) {
@@ -86,10 +90,10 @@ export class MainMenu implements Scene {
     text(ctx, 'MAIN MENU', 48 * s, 58 * s, { size: 30 * s, italic: true, weight: 900, color: '#ffffff', outline: 0.12, skew: -0.15 });
 
     // The menu bars.
-    const barH = Math.min(86, 82 * s);
-    const gap = barH * 0.22;
+    const barH = Math.min(72, 64 * s);
+    const gap = barH * 0.2;
     const x0 = 48 * s;
-    const y0 = H * 0.2;
+    const y0 = H * 0.15;
     ITEMS.forEach((it, i) => {
       const enter = outCubic(Math.min(1, (this.t - i * 3) / 14));
       const on = i === this.sel;
@@ -111,11 +115,33 @@ export class MainMenu implements Scene {
     slant(ctx, x0, by, 560 * s, 64 * s, 14 * s, rgba('#000000', 0.45));
     text(ctx, item.blurb, x0 + 24 * s, by + 32 * s, { size: 17 * s, weight: 600, color: UI.ink, font: BODY, maxWidth: 520 * s });
 
+    // Keyboard basics: the seven keys a new player needs, always on screen.
+    this.drawBasics(app, s, W - 24 * s - 500 * s, 28 * s);
+
     // Records line.
     const r = app.records;
     const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
     const rec = r.matches ? `${n(r.wins, 'win', 'wins')} · ${n(r.losses, 'loss', 'losses')} · best CPU beaten: level ${r.bestLevelBeaten || '-'}${r.gauntletBest ? ` · gauntlet best ${r.gauntletBest.toLocaleString()}` : ''}` : 'No matches yet. Start with Battle.';
     text(ctx, rec, x0, H - 26, { size: 13, weight: 600, color: UI.dim, font: BODY });
     hints(ctx, [['move', 'Choose'], ['ok', 'Select'], ['back', 'Back']], app.dev, W - 24, H - 26);
+  }
+
+  private drawBasics(app: App, s: number, x: number, y: number): void {
+    const { ctx } = app.r;
+    const size = 15 * s;
+    const h = 128 * s;
+    slant(ctx, x, y, 500 * s, h, 0, rgba('#000000', 0.35));
+    text(ctx, 'PLAY WITH THE KEYBOARD', x + 24 * s, y + 24 * s, { size: 13 * s, color: UI.gold });
+    // Two rows of keys and what they do.
+    const rows = [KEY_BASICS.slice(0, 4), KEY_BASICS.slice(4)];
+    rows.forEach((row, r) => {
+      let cx = x + 24 * s;
+      const ry = y + 56 * s + r * 32 * s;
+      for (const [keys, label] of row) {
+        cx += keyCombo(ctx, keys, cx, ry, size) + 6 * s;
+        cx += text(ctx, label, cx, ry, { size: size * 0.95, font: BODY, color: UI.ink }) + 20 * s;
+      }
+    });
+    text(ctx, 'Hold a direction with J or K for other moves. New? Open How to Play.', x + 24 * s, y + h - 16 * s, { size: 13 * s, font: BODY, color: UI.dim, maxWidth: 452 * s });
   }
 }

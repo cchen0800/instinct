@@ -15,7 +15,7 @@ export interface Scene {
   music?: TrackId | null;
 }
 
-const NO_MENU: MenuEvents = { up: false, down: false, left: false, right: false, ok: false, back: false, start: false, pause: false, x: false, y: false, l: false, r: false, dev: null };
+const NO_MENU: MenuEvents = { up: false, down: false, left: false, right: false, ok: false, back: false, start: false, pause: false, x: false, y: false, l: false, r: false, info: false, dev: null };
 
 export class App {
   readonly r: Renderer;

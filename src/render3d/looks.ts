@@ -222,6 +222,51 @@ function cape(c: PropCtx, m: THREE.Material, len: number): void {
   c.add('chest', cloth);
 }
 
+/** A cloth hood over the back and top of the helm, with a dark rim around the face. */
+function hood(c: PropCtx, m: THREE.Material): void {
+  const R = c.headR;
+  // Only the back and the top: the front stays open so the visor shows.
+  const g = new THREE.SphereGeometry(R * 1.24, 12, 8, -Math.PI * 0.12, Math.PI * 1.24, 0, Math.PI * 0.7);
+  const cloth = piece(g, m);
+  cloth.rotation.y = Math.PI;
+  cloth.scale.set(1, 1.05, 1.1);
+  cloth.position.copy(c.head).add(V(0, R * 0.1, -R * 0.14));
+  (m as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
+  c.add('head', cloth);
+  // The hood drapes down onto the shoulders.
+  const drape = piece(new THREE.CylinderGeometry(R * 1.05, R * 1.7, R * 1.0, 12, 1, true, Math.PI * 0.55, Math.PI * 0.9), m);
+  drape.position.copy(c.pos('neck')).add(V(0, -R * 0.05, -R * 0.1));
+  c.add('chest', drape);
+}
+
+/** Two long scarf tails hanging from the back of the neck. */
+function scarfTails(c: PropCtx, m: THREE.Material, len: number): void {
+  const neck = c.pos('neck');
+  for (const [side, l] of [[-1, len], [1, len * 0.8]] as const) {
+    const g = new THREE.BoxGeometry(0.08, l, 0.012);
+    g.translate(0, -l / 2, 0);
+    const tail = piece(g, m);
+    tail.position.copy(neck).add(V(side * 0.035, 0.02, -0.11));
+    tail.rotation.set(0.18, 0, side * 0.1);
+    c.add('chest', tail);
+  }
+}
+
+/** A plain launch tube slung across the back: a dark cylinder with two bands. Not a gun. */
+function backTube(c: PropCtx, k: Kit): void {
+  const chest = c.pos('chest');
+  const tube = new THREE.Group();
+  tube.add(piece(new THREE.CylinderGeometry(0.055, 0.055, 0.85, 12), k.plate));
+  for (const y of [-0.3, 0.3]) {
+    const band = piece(new THREE.CylinderGeometry(0.062, 0.062, 0.05, 12), k.trim);
+    band.position.y = y;
+    tube.add(band);
+  }
+  tube.position.copy(chest).add(V(0, -0.02, -0.17));
+  tube.rotation.z = 0.9;
+  c.add('chest', tube);
+}
+
 function kit(c: PropCtx, plate: string, trim: string, opts: { rough?: number } = {}): Kit {
   // Smooth shading on low-segment shapes: angular outlines without the mirror-ball look that
   // flat facets give polished metal.
@@ -292,6 +337,26 @@ export const LOOKS_3D: Record<string, Look3D> = {
       limbArmor(c, k, 'N', 1.25);
       limbArmor(c, k, 'F', 1.25);
       helm(c, k, 'great', k.trim, 1.3);
+    },
+  },
+  // The Ghost Soldier: matte gunmetal plate over dark leather, a visored helm under a hood,
+  // long scarf tails, and a launch tube slung on the back.
+  wraith: {
+    body: 'male',
+    costume: { ...UNDER('dark'), chest: '#2a2723', upperArm: '#2a2723' },
+    rough: 0.92,
+    metal: 0,
+    bulk: 1,
+    props: (c) => {
+      const k = kit(c, '#4a4d52', '#2c2e32', { rough: 0.62 });
+      cuirass(c, k, 0.96);
+      limbArmor(c, k, 'N', 0.94);
+      limbArmor(c, k, 'F', 0.94);
+      helm(c, k, 'visor', k.trim, 1);
+      const cloth = c.mat(c.pal.dark, { rough: 0.95 });
+      hood(c, cloth);
+      scarfTails(c, c.mat(c.pal.accent, { rough: 0.95, metal: 0 }), 0.55);
+      backTube(c, k);
     },
   },
   // The Duelist: bright silver over deep cloth, a sallet, a cape, a long sword.

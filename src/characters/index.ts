@@ -2,9 +2,9 @@ import type { CharacterDef } from '../sim/types.ts';
 import { BLAZE } from './blaze.ts';
 import { KESTREL } from './kestrel.ts';
 import { TALOS } from './talos.ts';
-import { VOLT } from './volt.ts';
+import { WRAITH } from './wraith.ts';
 
-export const ROSTER: CharacterDef[] = [BLAZE, VOLT, TALOS, KESTREL];
+export const ROSTER: CharacterDef[] = [BLAZE, WRAITH, TALOS, KESTREL];
 
 export function charById(id: string): CharacterDef {
   return ROSTER.find((c) => c.id === id) ?? ROSTER[0];

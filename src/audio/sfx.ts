@@ -373,6 +373,14 @@ const R: Record<string, Recipe> = {
       v.noise({ kind: 'crackle', a: 0.05, hold: 0.2, d: 0.15, peak: 0.3, filter: { type: 'bandpass', f: 1200, q: 0.7 } });
     },
   },
+  boom: {
+    vol: 1.5, sat: true, wet: 0.25, jit: 0.05, duck: [0.25, 0.5],
+    fn: (v) => {
+      v.tone({ type: 'sine', f: 90, f1: 32, glide: 0.35, a: 0.002, d: 0.3, peak: 0.45, shape: 'soft', drive: 0.9 });
+      v.noise({ kind: 'brown', a: 0.005, hold: 0.06, d: 0.35, peak: 0.5, filter: { type: 'lowpass', f: 1800, env: [[0.3, 300]], q: 1 }, shape: 'soft', drive: 0.9 });
+      v.noise({ kind: 'crackle', a: 0.01, d: 0.25, peak: 0.3, filter: { type: 'highpass', f: 1200 } });
+    },
+  },
   roar: {
     vol: 4.57, sat: true, wet: 0.2, jit: 0.04,
     fn: (v) => {

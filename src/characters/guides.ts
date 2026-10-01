@@ -1,0 +1,84 @@
+// How to play each fighter, in plain words, for the fighter select screen and the pause menu.
+// Keys are the keyboard defaults: K is Special, and W, A, S, D aim it.
+
+export interface Guide {
+  /** One line on how the fighter wins. */
+  style: string;
+  /** The four specials: [keys, name, what it does]. */
+  specials: [string, string, string][];
+  /** Two or three tips that make the fighter work. */
+  tips: string[];
+}
+
+export const GUIDES: Record<string, Guide> = {
+  blaze: {
+    style: 'An all-rounder. Good at everything, best up close with fast combos.',
+    specials: [
+      ['K', 'Ember', 'Throws a fireball that bounces along the floor.'],
+      ['A or D + K', 'Comet Kick', 'A flying kick that also turns you back to the stage.'],
+      ['W + K', 'Rising Blaze', 'A rising uppercut that hits many times. Use it to get back.'],
+      ['S + K', 'Cyclone', 'A spinning attack that pulls you up a little in the air.'],
+    ],
+    tips: [
+      'Throw an opponent up, then jump and hit them again with up air.',
+      'Down air in the air (S + J) spikes opponents near the ledge.',
+      'Use the fireball to make CPUs come to you.',
+    ],
+  },
+  volt: {
+    style: 'A speedster. Very fast and light, so hit first and do not get hit.',
+    specials: [
+      ['K', 'Pulse Shot', 'Fast laser shots that do small damage and do not make the target flinch.'],
+      ['A or D + K', 'Lightning Dash', 'Dashes far in a straight line. You cannot act after it until you land.'],
+      ['W + K', 'Rocket', 'Charges, then flies in the direction you hold. Use it to get back.'],
+      ['S + K', 'Reflector', 'Sends projectiles back at the thrower.'],
+    ],
+    tips: [
+      'Run in, attack, and run out before they can hit back.',
+      'You fall fast. Jump early when you come back to the stage.',
+      'Up smash (W + I) launches far for a light fighter.',
+    ],
+  },
+  talos: {
+    style: 'A heavy robot. Hard to launch, strong at long range, and returns from far away.',
+    specials: [
+      ['K', 'Eye Ray', 'Fires a laser. It gets stronger the longer you wait between shots.'],
+      ['A or D + K', 'Rotor', 'Spins your arms. It hits many times and bounces projectiles back.'],
+      ['W + K', 'Thruster', 'Flies up for a long time. Hold a direction to steer. Fuel refills when you land.'],
+      ['S + K', 'Spinning Top', 'Sets a top on the floor that rolls into opponents.'],
+    ],
+    tips: [
+      'Throw the top, then attack while the opponent deals with it.',
+      'Hold W + K longer to fly farther. Watch the fuel.',
+      'You are big, so shield more and punish missed attacks.',
+    ],
+  },
+  kestrel: {
+    style: 'A swordswoman. Long reach, and the tip of the blade hits hardest.',
+    specials: [
+      ['K', 'Shatterpoint', 'Hold to charge a thrust. Fully charged, it breaks a shield.'],
+      ['A or D + K', 'Gale Dance', 'A chain of up to four slashes. Press again, with W or S to change the hit.'],
+      ['W + K', 'Rising Crescent', 'A fast rising slash. Use it to get back.'],
+      ['S + K', 'Still Wind', 'A counter. If you get hit during it, you strike back harder.'],
+    ],
+    tips: [
+      'Stay at sword length so only the tip hits. It launches much farther.',
+      'Forward smash (D + I) at the right distance KOs early.',
+      'Counter only when you expect a hit. Missing leaves you open.',
+    ],
+  },
+  wraith: {
+    style: 'A soldier with explosives. Slow to move, so set traps and make the opponent come to you.',
+    specials: [
+      ['K', 'Frag', 'Pulls out a grenade. Let go to throw it. Hold to cook it, but it blows up in your hand if you wait too long.'],
+      ['A or D + K', 'Seeker', 'Fires a missile you fly with W and S. You stand still while you steer. Press L to stop.'],
+      ['W + K', 'Rotor Pack', 'A rotor lifts you up slowly. Attack to let go early. Use it to get back.'],
+      ['S + K', 'Breach Charge', 'Sticks a bomb on the floor, or on an opponent next to you. Press S + K again to set it off.'],
+    ],
+    tips: [
+      'Stick the charge near the ledge, then set it off when the opponent climbs up.',
+      'Fly the missile at opponents who are off the stage.',
+      'Up tilt (W + J) and forward smash (D + I) KO early. Forward smash is slow, so use it on a missed attack.',
+    ],
+  },
+};

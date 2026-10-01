@@ -111,6 +111,10 @@ export class Renderer {
         case 'respawn':
           this.fx.jumpRing(e.x, e.y, true);
           break;
+        case 'blast':
+          this.fx.explosion(e.x, e.y, e.r);
+          this.cam.shake(Math.min(7, 2 + e.r * 0.2), 12);
+          break;
       }
     }
   }
@@ -318,6 +322,49 @@ export class Renderer {
         ctx.strokeStyle = '#ffffff';
         ctx.lineWidth = d.r * 0.2;
         ctx.stroke();
+        break;
+      }
+      case 'bomb': {
+        // A small dark charge with a blinking light: a grenade or a sticky bomb.
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.fillStyle = d.color;
+        ctx.strokeStyle = '#0c0910';
+        ctx.lineWidth = 0.4;
+        ctx.beginPath();
+        ctx.ellipse(p.x, p.y, d.r, d.r * 0.85, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        if (Math.floor(p.age / (p.life < 40 ? 4 : 10)) % 2 === 0) {
+          ctx.fillStyle = '#ff3a2a';
+          ctx.beginPath();
+          ctx.arc(p.x, p.y + d.r * 0.55, d.r * 0.3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        break;
+      }
+      case 'shell': {
+        // A slim missile body pointing where it flies, with a flame and a smoke tail.
+        const sp = Math.hypot(p.vx, p.vy) || 1;
+        const ux = p.vx / sp;
+        const uy = p.vy / sp;
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.strokeStyle = 'rgba(200,196,190,0.35)';
+        ctx.lineWidth = d.r * 1.2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(p.x - ux * d.r * 1.5, p.y - uy * d.r * 1.5);
+        ctx.lineTo(p.x - ux * d.r * 6, p.y - uy * d.r * 6);
+        ctx.stroke();
+        ctx.strokeStyle = d.color;
+        ctx.lineWidth = d.r * 0.9;
+        ctx.beginPath();
+        ctx.moveTo(p.x - ux * d.r * 1.4, p.y - uy * d.r * 1.4);
+        ctx.lineTo(p.x + ux * d.r * 1.4, p.y + uy * d.r * 1.4);
+        ctx.stroke();
+        ctx.fillStyle = '#ffb02e';
+        ctx.beginPath();
+        ctx.arc(p.x - ux * d.r * 1.8, p.y - uy * d.r * 1.8, d.r * 0.5, 0, Math.PI * 2);
+        ctx.fill();
         break;
       }
       case 'rock': {

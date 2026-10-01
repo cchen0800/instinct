@@ -17,6 +17,7 @@ const KEYBOARD: [string, string][] = [
   ['Taunt', 'O'],
   ['Pause', 'Enter or Esc'],
   ['Show hitboxes', 'H'],
+  ['Fighter moves', 'M on fighter select, or pause'],
   ['Full screen', 'F'],
 ];
 
@@ -31,6 +32,7 @@ const PAD: [string, string][] = [
   ['Taunt', 'D-pad'],
   ['Pause', 'OPTIONS'],
   ['Show hitboxes', 'CREATE'],
+  ['Fighter moves', 'R3 on fighter select, or pause'],
 ];
 
 const TIPS = [

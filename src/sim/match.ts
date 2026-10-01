@@ -9,7 +9,7 @@ import { clamp, pointSegDist2, segSegDist2, sign } from './math.ts';
 import { Rng } from './rng.ts';
 import { Stage, type StageDef } from './stage.ts';
 import {
-  type CharacterDef, type Facing, type HitboxDef, type InputFrame, NEUTRAL_INPUT, type ProjectileDef, type SimEvent,
+  type BlastDef, type CharacterDef, type Facing, type HitboxDef, type InputFrame, NEUTRAL_INPUT, type ProjectileDef, type SimEvent,
   type ThrowDef,
 } from './types.ts';
 
@@ -49,6 +49,8 @@ export class Projectile {
   stale: number | null = null;
   staleQueued = false;
   dead = false;
+  /** Explosions launch each fighter away from their center instead of along the flight path. */
+  radial = false;
   px: number;
   py: number;
 
@@ -64,6 +66,17 @@ export class Projectile {
     this.life = def.life;
     this.hitsLeft = def.pierce ?? 1;
   }
+}
+
+/** An explosion in progress. */
+interface Blast {
+  owner: Fighter;
+  x: number;
+  y: number;
+  def: BlastDef;
+  age: number;
+  hit: Set<number>;
+  proj: Projectile;
 }
 
 interface PendingHit {
@@ -82,6 +95,7 @@ export class Match {
   readonly fighters: Fighter[];
   readonly rng: Rng;
   projectiles: Projectile[] = [];
+  blasts: Blast[] = [];
   events: SimEvent[] = [];
   frame = 0;
   phase: 'countdown' | 'play' | 'end' = 'countdown';
@@ -159,9 +173,29 @@ export class Match {
     this.emit({ t: 'shoot', v: f.id, x, y, kind: def.look });
   }
 
+  /** Set off an explosion at (x, y). It hits on this frame's hit check and the next frames of def.frames. */
+  explode(owner: Fighter, x: number, y: number, def: BlastDef, dmgMult = 1): void {
+    const proj = new Projectile(++this.projSeq, owner, { id: def.id, r: def.r, life: 1, speed: 0, hit: def.hit, look: 'spark', color: '#ff8a2a' }, x, y);
+    proj.radial = true;
+    proj.dmgMult = dmgMult;
+    proj.dead = true;
+    this.blasts.push({ owner, x, y, def, age: 0, hit: new Set(), proj });
+    this.emit({ t: 'blast', v: owner.id, x, y, r: def.r2 ?? def.r });
+    this.emit({ t: 'sfx', v: owner.id, x, y, name: 'boom' });
+  }
+
+  /** Is a fighter that `owner` can hit touching the circle at (x, y)? */
+  touching(owner: Fighter, x: number, y: number, r: number): Fighter | null {
+    for (const v of this.fighters) {
+      if (!this.canBeHit(owner, v)) continue;
+      if (this.overlaps(x, y, x, y, r, v.hurtboxes())) return v;
+    }
+    return null;
+  }
+
   private updateProjectiles(): void {
     const b = this.stage.def.blast;
-    for (const p of this.projectiles) {
+    for (const p of [...this.projectiles]) {
       p.px = p.x;
       p.py = p.y;
       p.age++;
@@ -180,6 +214,7 @@ export class Match {
         if (p.x > s.x1 && p.x < s.x2 && p.y < s.top - p.def.r && p.y > s.bottom) p.dead = true;
       }
       if (p.x < b.left || p.x > b.right || p.y < b.bottom || p.y > b.top) p.dead = true;
+      p.def.tick?.(p, this);
     }
     this.projectiles = this.projectiles.filter((p) => !p.dead);
   }
@@ -237,7 +272,7 @@ export class Match {
 
     // Projectiles: reflect first, then hit.
     for (const p of this.projectiles) {
-      if (p.dead) continue;
+      if (p.dead || p.def.noHit) continue;
       for (const v of this.fighters) {
         if (p.dead) break;
         if (p.hitIds.has(v.id)) continue;
@@ -260,6 +295,23 @@ export class Match {
         if (--p.hitsLeft <= 0) p.dead = true;
       }
     }
+
+    // Explosions: everyone inside, once each. Some also catch the fighter who set them off.
+    for (const bl of this.blasts) {
+      const r = bl.age === 0 ? bl.def.r : bl.def.r2 ?? bl.def.r;
+      for (const v of this.fighters) {
+        if (bl.hit.has(v.id)) continue;
+        if (v === bl.owner) {
+          if (!bl.def.self || v.isIntangible() || v.state === 'dead' || v.state === 'respawn') continue;
+        } else if (!this.canBeHit(bl.owner, v)) continue;
+        if (!this.overlaps(bl.x, bl.y, bl.x, bl.y, r, capsOf(v))) continue;
+        bl.hit.add(v.id);
+        const h: HitboxDef = { ...bl.def.hit, f: [0, 0], r, dmg: bl.def.hit.dmg * bl.proj.dmgMult, dir: 'rel' };
+        hits.push({ a: bl.owner, v, h, x: v.x * 0.5 + bl.x * 0.5, y: v.centerY() * 0.5 + bl.y * 0.5, proj: bl.proj, key: -1 });
+      }
+      bl.age++;
+    }
+    this.blasts = this.blasts.filter((bl) => bl.age < bl.def.frames);
 
     for (const hit of hits) this.applyHit(hit);
   }
@@ -329,7 +381,8 @@ export class Match {
       else speed = 0.8;
     }
     let s: number;
-    if (proj) s = sign(proj.vx) || a.facing;
+    if (proj?.radial) s = sign(v.x - proj.x) || a.facing;
+    else if (proj) s = sign(proj.vx) || a.facing;
     else if (h.dir === 'back') s = -a.facing;
     else if (h.dir === 'rel') s = sign(v.x - a.x) || a.facing;
     else s = a.facing;
@@ -391,7 +444,7 @@ export class Match {
       v.go('shieldStun');
       v.stunLen = stun;
       v.hitlag = shl;
-      const dir = proj ? sign(proj.vx) : sign(v.x - a.x) || a.facing;
+      const dir = proj?.radial ? sign(v.x - proj.x) || a.facing : proj ? sign(proj.vx) : sign(v.x - a.x) || a.facing;
       v.vx = dir * Math.min(1.3, (stun + 1) * 0.09);
       if (!proj && a.grounded && Math.abs(a.x - v.x) < 16) a.vx -= dir * (staled * 0.04 + 0.025);
       this.emit({ t: 'shieldHit', a: a.id, v: v.id, x: hit.x, y: hit.y, dmg: dealt });
@@ -402,15 +455,18 @@ export class Match {
     const pAfter = Math.min(MAX_PERCENT, v.percent + staled);
     v.percent = Math.min(MAX_PERCENT, v.percent + dealt);
     v.stats.dmgTaken += dealt;
-    a.stats.dmgDealt += dealt;
-    a.stats.hits++;
-    if (v.state === 'hitstun' || v.hitlag > 0) a.comboCount++;
-    else a.comboCount = 1;
-    a.comboTimer = 50;
-    a.stats.bestCombo = Math.max(a.stats.bestCombo, a.comboCount);
-    v.lastHitBy = a.id;
-    v.lastHitFrame = this.frame;
-    this.pushStale(a, moveId, proj, false);
+    if (a !== v) {
+      // A fighter caught in their own explosion keeps the credit with whoever hit them last.
+      a.stats.dmgDealt += dealt;
+      a.stats.hits++;
+      if (v.state === 'hitstun' || v.hitlag > 0) a.comboCount++;
+      else a.comboCount = 1;
+      a.comboTimer = 50;
+      a.stats.bestCombo = Math.max(a.stats.bestCombo, a.comboCount);
+      v.lastHitBy = a.id;
+      v.lastHitFrame = this.frame;
+      this.pushStale(a, moveId, proj, false);
+    }
 
     // Armor: take the damage, keep going.
     const armor = v.armorNow();

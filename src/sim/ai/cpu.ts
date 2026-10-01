@@ -253,6 +253,9 @@ export class Cpu {
     if (f.state === 'attack' && !f.isActionable()) return this.emit(this.duringMove(m, o, out));
     if (!f.isActionable()) return this.emit(out);
     if (!o) return this.emit(this.wander(m, out));
+    // Plays only this fighter knows (bombs to place and set off) come before the normal choice.
+    const tac = f.char.ai.tactic?.(f, m, o, () => this.rng.next());
+    if (tac) return this.emit({ ...out, ...tac });
     return this.emit(this.decide(m, o, out));
   }
 
@@ -1421,6 +1424,9 @@ export class Cpu {
     const f = this.f;
     const mv = f.move;
     if (!mv) return out;
+    // Moves that steer something (a missile, a held grenade) bring their own driver.
+    const steer = mv.cpuSteer?.(f, m, o);
+    if (steer) return { ...out, ...steer };
     if (!f.grounded) {
       if (mv.heldFlight) {
         // A fuel flight only rises while special is held. Below the stage top, steer to just outside
