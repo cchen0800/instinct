@@ -6,15 +6,13 @@ import { Match, type MatchConfig } from '../sim/match.ts';
 import { NEUTRAL_INPUT, type InputFrame } from '../sim/types.ts';
 import type { Renderer } from '../render/renderer.ts';
 import { bigText } from '../render/hud.ts';
-import { PORT_COLORS } from '../render/colors.ts';
+import { fighterColor } from '../render/colors.ts';
 import type { DeviceId, Input } from './input.ts';
 
 export class Battle {
   readonly m: Match;
   readonly devices: (DeviceId | null)[];
   readonly cpus: (Cpu | null)[];
-  paused = false;
-  pausedBy: DeviceId | null = null;
   /** Whole-game freeze frames (dramatic KO hits). */
   freeze = 0;
   /** Slow motion: frames remaining, stepping every other frame. */
@@ -27,24 +25,12 @@ export class Battle {
   constructor(cfg: MatchConfig, devices: (DeviceId | null)[]) {
     this.m = new Match(cfg);
     this.devices = devices;
-    this.cpus = cfg.players.map((p, i) => (p.cpu > 0 ? new Cpu(this.m.fighters[i], p.cpu, cfg.seed * 31 + i) : null));
+    this.cpus = cfg.players.map((p, i) => (p.cpu > 0 ? new Cpu(this.m.fighters[i], p.cpu, cfg.seed * 31 + i * 7919) : null));
   }
 
-  /** Advance one display tick (60 Hz). */
+  /** Advance one display tick (60 Hz). Pausing is handled by the scene that owns the battle. */
   tick(input: Input, r: Renderer): void {
     this.t++;
-    const menu = input.menu();
-    if (menu.start && this.m.phase === 'play' && !this.done) {
-      if (!this.paused) {
-        this.paused = true;
-        this.pausedBy = menu.dev;
-        audio.sfx('pause');
-      } else {
-        this.paused = false;
-        audio.sfx('unpause');
-      }
-    }
-    if (this.paused) return;
     if (this.freeze > 0) {
       this.freeze--;
       r.cam.update(this.m, r.W, r.H);
@@ -87,7 +73,7 @@ export class Battle {
             const lastStock = v.stocks <= 1 && m.fighters.filter((f) => f.stocks > 0).length <= 2;
             this.freeze = lastStock ? 34 : 22;
             r.koZoom = this.freeze + 4;
-            r.koColor = PORT_COLORS[e.a % 4];
+            r.koColor = fighterColor(m, m.fighters[e.a]);
             r.cam.focus = { x: e.x, y: e.y, zoom: 2.3, t: this.freeze };
             r.flash = 3;
             audio.sfx(lastStock ? 'koHitFinal' : 'koHit', { pan: pan(e.x) });
@@ -97,6 +83,7 @@ export class Battle {
         case 'shieldHit': audio.sfx('shieldHit', { pan: pan(e.x) }); break;
         case 'parry': audio.sfx('parry', { pan: pan(e.x) }); break;
         case 'shieldBreak': audio.sfx('shieldBreak', { pan: pan(e.x) }); break;
+        case 'clank': audio.sfx('clang', { pan: pan(e.x) }); break;
         case 'ko': {
           audio.sfx('ko', { pan: pan(e.x) });
           const d = this.devices[e.v];
@@ -140,13 +127,6 @@ export class Battle {
     if (this.m.phase === 'end') {
       const k = Math.min(1, this.gameText / 12);
       bigText(ctx, 'GAME!', W / 2, H * 0.42, Math.min(W, H) * (0.3 - 0.08 * k), '#ffd447', dpr, Math.min(1, this.gameText / 6));
-    }
-    if (this.paused) {
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.fillStyle = 'rgba(5,5,12,0.55)';
-      ctx.fillRect(0, 0, W, H);
-      bigText(ctx, 'PAUSED', W / 2, H * 0.4, Math.min(W, H) * 0.12, '#ffffff', dpr);
-      bigText(ctx, 'Start / Enter: resume     H: hitboxes', W / 2, H * 0.52, 22, '#c9c9d6', dpr, 1, 0);
     }
   }
 }

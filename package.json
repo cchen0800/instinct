@@ -8,7 +8,9 @@
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "strip": "node tools/strip.ts"
+    "strip": "node tools/strip.ts",
+    "app": "bash tools/make-app.sh",
+    "cpu": "node tools/cpu-test.ts"
   },
   "devDependencies": {
     "@napi-rs/canvas": "^1.0.9",

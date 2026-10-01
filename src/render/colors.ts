@@ -55,3 +55,10 @@ export function percentColor(p: number): string {
 export const OUTLINE = '#0c0910';
 
 export const PORT_COLORS = ['#ff3b4e', '#3b8bff', '#ffc531', '#33d17a'];
+/** Red, blue and green teams. */
+export const TEAM_COLORS = ['#ff3b4e', '#3b8bff', '#33d17a'];
+
+/** The color that marks a fighter: its team's in a team battle, else its player slot's. */
+export function fighterColor(m: { cfg: { teams: boolean } }, f: { id: number; team: number }): string {
+  return m.cfg.teams ? TEAM_COLORS[f.team % TEAM_COLORS.length] : PORT_COLORS[f.id % PORT_COLORS.length];
+}

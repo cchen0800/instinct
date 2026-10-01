@@ -1,7 +1,7 @@
 // Damage meters, stock icons, portraits, countdown and GAME! text. Drawn in screen space.
 import { Fighter } from '../sim/fighter.ts';
 import type { Match } from '../sim/match.ts';
-import { OUTLINE, PORT_COLORS, percentColor, rgba, shade } from './colors.ts';
+import { OUTLINE, fighterColor, percentColor, rgba, shade } from './colors.ts';
 import { drawFighter } from './fighter-draw.ts';
 
 export const FONT = `'Avenir Next', 'Futura', 'Helvetica Neue', Arial, sans-serif`;
@@ -9,6 +9,8 @@ export const FONT = `'Avenir Next', 'Futura', 'Helvetica Neue', Arial, sans-seri
 type Ctx = CanvasRenderingContext2D;
 
 export class Hud {
+  /** Training: stocks never run out, so show an infinity sign. */
+  infinite = false;
   private shown: number[] = [];
   private shake: number[] = [];
   private flash: number[] = [];
@@ -55,8 +57,8 @@ export class Hud {
     });
   }
 
-  private drawPanel(ctx: Ctx, _m: Match, f: Fighter, i: number, x: number, baseY: number, s: number, dpr: number, t: number): void {
-    const port = PORT_COLORS[f.id % 4];
+  private drawPanel(ctx: Ctx, m: Match, f: Fighter, i: number, x: number, baseY: number, s: number, dpr: number, t: number): void {
+    const port = fighterColor(m, f);
     const R = 30 * s;
     const cx = x + R;
     const cy = baseY - R - 6 * s;
@@ -100,7 +102,12 @@ export class Hud {
     // Stocks.
     const sx = cx + R + 8 * s;
     const sy = cy - R * 0.95;
-    if (f.stocks <= 6) {
+    if (this.infinite) {
+      ctx.font = `800 ${16 * s}px ${FONT}`;
+      ctx.fillStyle = '#ffffff';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('∞', sx, sy);
+    } else if (f.stocks <= 6) {
       for (let k = 0; k < f.stocks; k++) {
         ctx.beginPath();
         ctx.arc(sx + k * 13 * s + 5 * s, sy, 5 * s, 0, Math.PI * 2);

@@ -18,8 +18,12 @@ export class Camera {
     this.update(m, w, h, true);
   }
 
+  /** Screen shake strength from Options (0 = off). */
+  shakeScale = 1;
+
   shake(amount: number, frames = 12): void {
-    this.shakeAmt = Math.max(this.shakeAmt, amount);
+    if (this.shakeScale <= 0) return;
+    this.shakeAmt = Math.max(this.shakeAmt, amount * this.shakeScale);
     this.shakeT = Math.max(this.shakeT, frames);
   }
 

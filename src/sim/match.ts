@@ -3,8 +3,7 @@ import {
   FRESH_BONUS, GRAB_IMMUNITY, HITSTUN_MULT, LAUNCH_DECAY, LAUNCH_SPEED_MULT, MAX_PERCENT, METEOR_LINE_BELOW_CAM,
   METEOR_LINE_SPEED, ONE_ON_ONE_DAMAGE, PARRY_ATTACKER_LAG, PARRY_DEFENDER_LAG, PARRY_WINDOW, RAGE_MAX, RESPAWN_DELAY,
   SHIELD_DMG_MULT, SHIELD_HITLAG_MULT, SHORT_HOP_DAMAGE, STALE_WEIGHTS, TOP_KO_SPEED, TUMBLE_KB, grabHoldFrames,
-  hitlagFrames, shieldstunFrames,
-} from './constants.ts';
+  hitlagFrames, shieldstunFrames, SHIELD_STALE_WEIGHT } from './constants.ts';
 import { type ActiveHitbox, type Capsule, Fighter, type PendingLaunch } from './fighter.ts';
 import { clamp, pointSegDist2, segSegDist2, sign } from './math.ts';
 import { Rng } from './rng.ts';
@@ -46,6 +45,9 @@ export class Projectile {
   hitsLeft: number;
   dmgMult = 1;
   hitIds = new Set<number>();
+  /** Stale multiplier taken at this projectile's first hit, and whether it entered the queue yet. */
+  stale: number | null = null;
+  staleQueued = false;
   dead = false;
   px: number;
   py: number;
@@ -265,17 +267,35 @@ export class Match {
   private staleMult(a: Fighter, moveId: string): number {
     let m = 1;
     let fresh = true;
-    a.stale.forEach((id, i) => {
-      if (id === moveId) {
-        m -= STALE_WEIGHTS[i];
+    a.stale.forEach((e, i) => {
+      if (e.id === moveId) {
+        m -= STALE_WEIGHTS[i] * (e.shield ? SHIELD_STALE_WEIGHT : 1);
         fresh = false;
       }
     });
     return fresh ? FRESH_BONUS : m;
   }
 
-  private pushStale(a: Fighter, moveId: string): void {
-    a.stale.unshift(moveId);
+  /** Staling applies to the whole attack: every hit of one use (or one projectile) gets the multiplier from before its first hit. */
+  private useStale(a: Fighter, moveId: string, proj: Projectile | null): number {
+    if (proj) return (proj.stale ??= this.staleMult(a, moveId));
+    if (a.staleUse !== a.moveUse) {
+      a.staleUse = a.moveUse;
+      a.staleUseMult = this.staleMult(a, moveId);
+    }
+    return a.staleUseMult;
+  }
+
+  /** One use of a move enters the queue once, however many times it hits. */
+  private pushStale(a: Fighter, moveId: string, proj: Projectile | null, shield: boolean): void {
+    if (proj) {
+      if (proj.staleQueued) return;
+      proj.staleQueued = true;
+    } else {
+      if (a.staleQueued === a.moveUse) return;
+      a.staleQueued = a.moveUse;
+    }
+    a.stale.unshift({ id: moveId, shield });
     if (a.stale.length > STALE_WEIGHTS.length) a.stale.pop();
   }
 
@@ -327,7 +347,7 @@ export class Match {
     let base = h.dmg;
     if (mv?.charge && a.chargeFrames > 0) base *= 1 + ((mv.chargeMult ?? 1.4) - 1) * Math.min(1, a.chargeFrames / (mv.charge.max ?? 60));
     if (!proj && a.counterMult) base *= a.counterMult;
-    const stale = this.staleMult(a, moveId);
+    const stale = this.useStale(a, moveId, proj);
     let staled = base * stale;
     if (!proj && a.shAerial) staled *= SHORT_HOP_DAMAGE;
     const dealt = Math.round(staled * this.dmgMult * 10) / 10;
@@ -360,10 +380,8 @@ export class Match {
       const sd = h.dmg * stale * SHIELD_DMG_MULT * (mv?.shieldMult ?? 1) + (h.shieldDmg ?? 0);
       v.shield -= sd;
       const shl = Math.floor(hl * SHIELD_HITLAG_MULT);
-      if (!proj) {
-        a.hitlag = shl;
-        this.pushStale(a, moveId);
-      }
+      if (!proj) a.hitlag = shl;
+      this.pushStale(a, moveId, proj, true);
       if (v.shield <= 0) {
         v.breakShield(this);
         return;
@@ -392,7 +410,7 @@ export class Match {
     a.stats.bestCombo = Math.max(a.stats.bestCombo, a.comboCount);
     v.lastHitBy = a.id;
     v.lastHitFrame = this.frame;
-    this.pushStale(a, moveId);
+    this.pushStale(a, moveId, proj, false);
 
     // Armor: take the damage, keep going.
     const armor = v.armorNow();
@@ -507,10 +525,10 @@ export class Match {
     v.grabbedBy = null;
     v.grabImmune = GRAB_IMMUNITY;
     const moveId = a.moveId;
-    const stale = this.staleMult(a, moveId);
+    const stale = this.useStale(a, moveId, null);
     const staled = t.dmg * stale;
     const dmg = Math.round(staled * this.dmgMult * 10) / 10;
-    this.pushStale(a, moveId);
+    this.pushStale(a, moveId, null, false);
     const pAfter = v.percent + staled;
     v.percent = Math.min(MAX_PERCENT, v.percent + dmg);
     v.stats.dmgTaken += dmg;

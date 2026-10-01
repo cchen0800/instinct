@@ -146,7 +146,14 @@ export class Fighter {
   techWindow = 0;
   techLockout = 0;
   hitList = new Set<number>();
-  stale: string[] = [];
+  /** The last 9 moves that connected, newest first. A shield hit counts with a lighter weight. */
+  stale: { id: string; shield: boolean }[] = [];
+  /** Counts move starts. Staling treats one use of a move as one attack, however many times it hits. */
+  moveUse = 0;
+  /** The use whose stale multiplier is cached, the multiplier, and the last use that entered the queue. */
+  staleUse = -1;
+  staleUseMult = 1;
+  staleQueued = -1;
   lastHitBy = -1;
   lastHitFrame = -9999;
   comboCount = 0;
@@ -376,6 +383,7 @@ export class Fighter {
     }
     this.move = mv;
     this.moveId = id;
+    this.moveUse++;
     this.mf = 1;
     this.charging = false;
     this.chargeDone = false;
@@ -898,6 +906,8 @@ export class Fighter {
     let id = d === 'up' ? 'uspecial' : d === 'down' ? 'dspecial' : d === 'neutral' ? 'nspecial' : 'sspecial';
     // Side specials face the stick; neutral and down specials can be turned around (B-reverse).
     if (d === 'back') this.facing = -this.facing as Facing;
+    // Up specials aim back toward the stage: up plus the other way turns the fighter around.
+    if (d === 'up' && this.input.x * this.facing < -0.3) this.facing = -this.facing as Facing;
     if (!this.grounded && this.char.moves[id + 'Air']) id += 'Air';
     return this.startMove(id, m);
   }
@@ -911,6 +921,8 @@ export class Fighter {
         if (k.vy !== undefined) {
           this.vy = k.set ? k.vy : this.vy + k.vy;
           this.fastFalling = false;
+          // An upward push lifts a grounded move off the floor (grounded up specials).
+          if (this.grounded && this.vy > 0) this.grounded = false;
         }
       }
     }
@@ -951,7 +963,9 @@ export class Fighter {
 
     if (mv.chain) {
       for (const c of mv.chain) {
-        if (this.mf < c.from || this.mf > c.to || !this.pressed(c.on)) continue;
+        // Holding attack also carries a jab combo on, as in Ultimate.
+        const held = c.on === 'attack' && this.input.attack && this.moveId.startsWith('jab');
+        if (this.mf < c.from || this.mf > c.to || !(this.pressed(c.on) || held)) continue;
         if (c.dir && this.stickDir() !== c.dir) continue;
         this.consume(c.on);
         this.startMove(c.into, m);
@@ -1448,7 +1462,7 @@ export class Fighter {
     const p = this.joints[bone];
     v.x = this.x + p.x * this.facing + this.facing * v.attrs.width * 0.4;
     v.y = this.y + p.y - v.attrs.height * 0.55;
-    if (this.grounded && !this.move?.throw) v.y = Math.max(v.y, this.y);
+    if (this.grounded) v.y = Math.max(v.y, this.y);
     v.grounded = false;
     v.facing = -this.facing as Facing;
     v.vx = v.vy = v.kbx = v.kby = 0;
@@ -1817,7 +1831,9 @@ export class Fighter {
       case 'attack': {
         const mv = this.move;
         if (!mv) return this.go('land');
-        if (mv.landInto) {
+        const ac0 = mv.autoCancel;
+        if (mv.landInto && !(mv.air && ac0 && (this.mf < ac0[0] || this.mf > ac0[1]))) {
+          // A landing hit plays only on a laggy landing. Inside the auto-cancel frames it is a normal landing.
           this.startMove(mv.landInto, m);
           return;
         }

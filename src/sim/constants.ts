@@ -43,6 +43,8 @@ export function balloonTicks(faf: number, left: number): number {
 /** Stale-move weights for the last 9 moves that connected (newest first). */
 export const STALE_WEIGHTS = [0.09, 0.08545, 0.07635, 0.0679, 0.05945, 0.05035, 0.04255, 0.03345, 0.025];
 export const FRESH_BONUS = 1.05;
+/** Ultimate: a move that hits a shield enters the stale queue with its slot weight x0.85. [SW Stale-move negation] */
+export const SHIELD_STALE_WEIGHT = 0.85;
 
 // ---------------------------------------------------------------- input
 export const BUFFER_FRAMES = 9;

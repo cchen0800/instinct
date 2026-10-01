@@ -1,10 +1,12 @@
-// Boot: canvas, renderer, input, and the 60 Hz fixed-step loop.
+// Boot: canvas, renderer, input, the scene app, and the 60 Hz fixed-step loop.
 import { audio } from './audio/index.ts';
 import { ROSTER } from './characters/index.ts';
-import { Battle } from './game/battle.ts';
+import { App } from './game/app.ts';
 import { Input } from './game/input.ts';
+import { BattleScene } from './game/scenes/battle-scene.ts';
+import { TitleScene } from './game/scenes/title.ts';
 import { Renderer } from './render/renderer.ts';
-import { STAGES } from './sim/stage.ts';
+import { stageById } from './sim/stage.ts';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const renderer = new Renderer(canvas);
@@ -18,23 +20,23 @@ input.onFullscreen = () => {
 const unlock = () => audio.unlock();
 window.addEventListener('keydown', unlock);
 window.addEventListener('pointerdown', unlock);
+window.addEventListener('gamepadconnected', unlock);
 
+// ?quick jumps straight into a fight (handy while testing): ?quick&stage=forge&level=7&char=volt
 const params = new URLSearchParams(location.search);
-const stage = STAGES.find((s) => s.id === params.get('stage')) ?? STAGES[0];
-let battle = new Battle(
-  {
-    stage,
-    players: [
-      { char: ROSTER[0], palette: 0, team: 0, cpu: 0, name: 'P1' },
-      { char: ROSTER[0], palette: 1, team: 1, cpu: 5, name: 'CPU' },
-    ],
-    stocks: 3,
-    time: 0,
-    teams: false,
-    seed: 12345,
-  },
-  ['kb', null],
-);
+const first = params.has('quick')
+  ? new BattleScene(
+      {
+        mode: 'battle',
+        slots: [
+          { kind: 'human', dev: 'kb', char: params.get('char') ?? ROSTER[0].id, palette: 0, level: 5 },
+          { kind: 'cpu', dev: null, char: params.get('foe') ?? 'random', palette: 1, level: Number(params.get('level') ?? 5) },
+        ],
+      },
+      stageById(params.get('stage') ?? 'proving'),
+    )
+  : new TitleScene();
+const app = new App(renderer, input, first);
 
 const STEP = 1000 / 60;
 let acc = 0;
@@ -44,17 +46,12 @@ function loop(now: number): void {
   last = now;
   let steps = 0;
   while (acc >= STEP && steps < 5) {
-    input.poll();
-    battle.tick(input, renderer);
-    input.endFrame();
+    app.tick();
     acc -= STEP;
     steps++;
   }
-  battle.draw(renderer);
+  app.draw();
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
-(window as unknown as { battle: () => Battle; renderer: Renderer }).battle = () => battle;
-(window as unknown as { renderer: Renderer }).renderer = renderer;
-void battle;
-battle = battle;
+(window as unknown as { app: App }).app = app;

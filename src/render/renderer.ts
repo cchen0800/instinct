@@ -3,7 +3,7 @@ import type { Fighter } from '../sim/fighter.ts';
 import type { Match, Projectile } from '../sim/match.ts';
 import type { SimEvent } from '../sim/types.ts';
 import { Camera } from './camera.ts';
-import { PORT_COLORS, rgba } from './colors.ts';
+import { fighterColor, rgba } from './colors.ts';
 import { Effects } from './effects.ts';
 import { drawBoxes, drawFighter, drawShield } from './fighter-draw.ts';
 import { Hud, bigText } from './hud.ts';
@@ -69,7 +69,7 @@ export class Renderer {
         case 'ko': {
           const f = m.fighters[e.v];
           if (e.side === 'top' && (e.v + m.frame) % 3 === 0) this.fx.twinkle(e.x, e.y - 15);
-          else this.fx.koBlast(e.x, e.y, e.side, PORT_COLORS[f.id % 4]);
+          else this.fx.koBlast(e.x, e.y, e.side, fighterColor(m, f));
           this.cam.shake(10, 26);
           this.flash = Math.max(this.flash, 4);
           break;
@@ -107,7 +107,7 @@ export class Renderer {
     if (this.koZoom > 0) this.koZoom--;
     for (const f of m.fighters) {
       const sp = Math.hypot(f.kbx, f.kby);
-      if (f.state === 'hitstun' && sp > 1.6 && f.hitlag === 0) this.fx.trail(f.x, f.centerY(), sp, PORT_COLORS[f.lastHitBy >= 0 ? f.lastHitBy % 4 : 0]);
+      if (f.state === 'hitstun' && sp > 1.6 && f.hitlag === 0) this.fx.trail(f.x, f.centerY(), sp, fighterColor(m, m.fighters[f.lastHitBy] ?? f));
       if (f.state === 'run' && m.frame % 9 === 0) this.fx.dust(f.x, f.y, f.facing, 1, false);
       if (f.state === 'runBrake' && m.frame % 3 === 0) this.fx.dust(f.x + f.facing * 2, f.y, -f.facing, 1, false);
     }
@@ -134,7 +134,7 @@ export class Renderer {
     drawStage(ctx, m.stage, t);
 
     for (const f of m.fighters) {
-      if (f.state === 'respawn') drawRespawnPlatform(ctx, f.x, f.y, PORT_COLORS[f.id % 4], t);
+      if (f.state === 'respawn') drawRespawnPlatform(ctx, f.x, f.y, fighterColor(m, f), t);
       this.drawShadow(m, f);
     }
     this.drawTrails(m);
@@ -335,7 +335,7 @@ export class Renderer {
       ctx.fillStyle = 'rgba(8,8,16,0.75)';
       ctx.fill();
       ctx.lineWidth = 3;
-      ctx.strokeStyle = PORT_COLORS[f.id % 4];
+      ctx.strokeStyle = fighterColor(m, f);
       ctx.stroke();
       ctx.clip();
       const k = R / 12;
@@ -345,7 +345,7 @@ export class Renderer {
       // Pointer toward the fighter.
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       const ang = Math.atan2(sy - by, sx - bx);
-      ctx.fillStyle = PORT_COLORS[f.id % 4];
+      ctx.fillStyle = fighterColor(m, f);
       ctx.beginPath();
       ctx.moveTo(bx + Math.cos(ang) * (R + 12), by + Math.sin(ang) * (R + 12));
       ctx.lineTo(bx + Math.cos(ang + 0.35) * (R + 2), by + Math.sin(ang + 0.35) * (R + 2));
