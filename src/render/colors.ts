@@ -1,0 +1,57 @@
+// Color helpers. Colors are '#rrggbb' strings.
+
+const cache = new Map<string, [number, number, number]>();
+
+export function rgb(hex: string): [number, number, number] {
+  let c = cache.get(hex);
+  if (!c) {
+    const h = hex.replace('#', '');
+    const n = parseInt(h.length === 3 ? h.split('').map((x) => x + x).join('') : h, 16);
+    c = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    cache.set(hex, c);
+  }
+  return c;
+}
+
+export function rgba(hex: string, a: number): string {
+  const [r, g, b] = rgb(hex);
+  return `rgba(${r},${g},${b},${a})`;
+}
+
+/** Darken (k < 1) or lighten toward white (k > 1). */
+export function shade(hex: string, k: number): string {
+  const [r, g, b] = rgb(hex);
+  if (k <= 1) return `rgb(${Math.round(r * k)},${Math.round(g * k)},${Math.round(b * k)})`;
+  const t = Math.min(1, k - 1);
+  return `rgb(${Math.round(r + (255 - r) * t)},${Math.round(g + (255 - g) * t)},${Math.round(b + (255 - b) * t)})`;
+}
+
+export function mix(a: string, b: string, t: number): string {
+  const [r1, g1, b1] = rgb(a);
+  const [r2, g2, b2] = rgb(b);
+  return `rgb(${Math.round(r1 + (r2 - r1) * t)},${Math.round(g1 + (g2 - g1) * t)},${Math.round(b1 + (b2 - b1) * t)})`;
+}
+
+/** Damage percent color: white, then yellow, orange, red, deep red. */
+export function percentColor(p: number): string {
+  const stops: [number, string][] = [
+    [0, '#ffffff'],
+    [35, '#fff2a8'],
+    [70, '#ffb347'],
+    [110, '#ff5a36'],
+    [160, '#d61f2c'],
+    [220, '#8a0f1e'],
+  ];
+  for (let i = 1; i < stops.length; i++) {
+    if (p <= stops[i][0]) {
+      const [p0, c0] = stops[i - 1];
+      const [p1, c1] = stops[i];
+      return mix(c0, c1, (p - p0) / (p1 - p0));
+    }
+  }
+  return stops[stops.length - 1][1];
+}
+
+export const OUTLINE = '#0c0910';
+
+export const PORT_COLORS = ['#ff3b4e', '#3b8bff', '#ffc531', '#33d17a'];

@@ -1,0 +1,16 @@
+# secrets
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+.secrets
+# junk
+node_modules/
+dist/
+out/
+*.log
+.DS_Store
+*.db
+*.sqlite*
+__pycache__/

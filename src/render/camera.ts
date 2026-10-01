@@ -1,0 +1,96 @@
+// Smash-style camera: frames every living fighter, zooms out as they spread apart, never leaves the stage box.
+import type { Match } from '../sim/match.ts';
+import { clamp, lerp } from '../sim/math.ts';
+
+export class Camera {
+  x = 0;
+  y = 30;
+  /** Pixels per world unit (before device pixel ratio). */
+  zoom = 4;
+  private shakeAmt = 0;
+  private shakeT = 0;
+  sx = 0;
+  sy = 0;
+  /** Forced focus for dramatic zooms. */
+  focus: { x: number; y: number; zoom: number; t: number } | null = null;
+
+  reset(m: Match, w: number, h: number): void {
+    this.update(m, w, h, true);
+  }
+
+  shake(amount: number, frames = 12): void {
+    this.shakeAmt = Math.max(this.shakeAmt, amount);
+    this.shakeT = Math.max(this.shakeT, frames);
+  }
+
+  update(m: Match, w: number, h: number, snap = false): void {
+    const cam = m.stage.def.cam;
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const f of m.fighters) {
+      if (f.state === 'dead') continue;
+      const cy = f.y + f.attrs.height * 0.5;
+      minX = Math.min(minX, f.x);
+      maxX = Math.max(maxX, f.x);
+      minY = Math.min(minY, cy);
+      maxY = Math.max(maxY, cy);
+    }
+    if (minX === Infinity) {
+      minX = -40;
+      maxX = 40;
+      minY = 0;
+      maxY = 40;
+    }
+    // Keep fighters inside the camera box when they fly far.
+    minX = clamp(minX, cam.left + 20, cam.right - 20);
+    maxX = clamp(maxX, cam.left + 20, cam.right - 20);
+    minY = clamp(minY, cam.bottom + 20, cam.top - 20);
+    maxY = clamp(maxY, cam.bottom + 20, cam.top - 20);
+
+    const padX = 48;
+    const padTop = 42;
+    const padBot = 30;
+    const needW = Math.max(150, maxX - minX + padX * 2);
+    const needH = Math.max(95, maxY - minY + padTop + padBot);
+    let zoom = Math.min(w / needW, h / needH);
+    const minZoom = Math.min(w / (cam.right - cam.left), h / (cam.top - cam.bottom));
+    zoom = Math.max(zoom, minZoom);
+    let cx = (minX + maxX) / 2;
+    let cy = (minY + maxY) / 2 + (padTop - padBot) / 2 - 6;
+
+    if (this.focus && this.focus.t > 0) {
+      cx = this.focus.x;
+      cy = this.focus.y;
+      zoom = this.focus.zoom * Math.min(w / 160, h / 90);
+      this.focus.t--;
+    }
+
+    // Clamp so the view stays inside the camera box.
+    const halfW = w / zoom / 2;
+    const halfH = h / zoom / 2;
+    cx = cam.right - cam.left <= halfW * 2 ? (cam.left + cam.right) / 2 : clamp(cx, cam.left + halfW, cam.right - halfW);
+    cy = cam.top - cam.bottom <= halfH * 2 ? (cam.top + cam.bottom) / 2 : clamp(cy, cam.bottom + halfH, cam.top - halfH);
+
+    const k = snap ? 1 : this.focus && this.focus.t > 0 ? 0.25 : 0.085;
+    this.x = lerp(this.x, cx, k);
+    this.y = lerp(this.y, cy, k);
+    this.zoom = Math.exp(lerp(Math.log(this.zoom), Math.log(zoom), snap ? 1 : this.focus && this.focus.t > 0 ? 0.25 : 0.06));
+
+    if (this.shakeT > 0) {
+      this.shakeT--;
+      const a = this.shakeAmt * (this.shakeT / 12);
+      this.sx = (Math.random() * 2 - 1) * a;
+      this.sy = (Math.random() * 2 - 1) * a;
+      if (this.shakeT === 0) this.shakeAmt = 0;
+    } else {
+      this.sx = this.sy = 0;
+    }
+  }
+
+  /** World to screen (CSS pixels). */
+  toScreen(x: number, y: number, w: number, h: number): [number, number] {
+    return [(x - this.x) * this.zoom + w / 2 + this.sx, -(y - this.y) * this.zoom + h / 2 + this.sy];
+  }
+}

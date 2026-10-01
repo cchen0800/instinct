@@ -1,0 +1,396 @@
+// Draws a match: background, stage, fighters, effects, HUD. Also turns sim events into visual effects.
+import type { Fighter } from '../sim/fighter.ts';
+import type { Match, Projectile } from '../sim/match.ts';
+import type { SimEvent } from '../sim/types.ts';
+import { Camera } from './camera.ts';
+import { PORT_COLORS, rgba } from './colors.ts';
+import { Effects } from './effects.ts';
+import { drawBoxes, drawFighter, drawShield } from './fighter-draw.ts';
+import { Hud, bigText } from './hud.ts';
+import { drawBackground, drawRespawnPlatform, drawStage } from './stage-draw.ts';
+
+type Ctx = CanvasRenderingContext2D;
+
+export class Renderer {
+  readonly canvas: HTMLCanvasElement;
+  readonly ctx: Ctx;
+  dpr = 1;
+  W = 1280;
+  H = 720;
+  cam = new Camera();
+  fx = new Effects();
+  hud = new Hud();
+  showBoxes = false;
+  /** Frames of white flash left (screen-wide). */
+  flash = 0;
+  /** Dramatic KO zoom: darkened background with speed lines. */
+  koZoom = 0;
+  koColor = '#ff3b4e';
+  private matchRef: Match | null = null;
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.canvas = canvas;
+    const ctx = canvas.getContext('2d', { alpha: false });
+    if (!ctx) throw new Error('no 2d context');
+    this.ctx = ctx;
+    this.resize();
+  }
+
+  resize(): void {
+    this.dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.W = this.canvas.clientWidth || window.innerWidth;
+    this.H = this.canvas.clientHeight || window.innerHeight;
+    this.canvas.width = Math.round(this.W * this.dpr);
+    this.canvas.height = Math.round(this.H * this.dpr);
+  }
+
+  /** Feed this frame's sim events to the effects system. */
+  consume(m: Match, events: readonly SimEvent[]): void {
+    for (const e of events) {
+      switch (e.t) {
+        case 'hit': {
+          const strong = e.kb >= 90 || e.dmg >= 13;
+          this.fx.hit(e.x, e.y, e.dmg, e.fx, e.ang, strong || e.sweet);
+          if (e.kb > 70) this.cam.shake(Math.min(9, 2 + e.kb * 0.03), 10 + Math.min(10, e.kb * 0.05));
+          else if (e.dmg >= 5) this.cam.shake(1.5, 6);
+          break;
+        }
+        case 'shieldHit':
+          this.fx.shieldHit(e.x, e.y, m.fighters[e.v].palette.glow);
+          break;
+        case 'parry':
+          this.fx.parry(e.x, e.y);
+          this.flash = Math.max(this.flash, 3);
+          break;
+        case 'shieldBreak':
+          this.fx.shieldBreak(e.x, e.y, m.fighters[e.v].palette.glow);
+          this.cam.shake(6, 16);
+          break;
+        case 'ko': {
+          const f = m.fighters[e.v];
+          if (e.side === 'top' && (e.v + m.frame) % 3 === 0) this.fx.twinkle(e.x, e.y - 15);
+          else this.fx.koBlast(e.x, e.y, e.side, PORT_COLORS[f.id % 4]);
+          this.cam.shake(10, 26);
+          this.flash = Math.max(this.flash, 4);
+          break;
+        }
+        case 'jump':
+          this.fx.jumpRing(e.x, e.y, e.air);
+          break;
+        case 'land':
+          this.fx.landDust(e.x, e.y, e.hard);
+          break;
+        case 'dash':
+          this.fx.dust(e.x, e.y, e.dir, 3, true);
+          break;
+        case 'tech':
+          this.fx.parry(e.x, e.y);
+          break;
+        case 'charge':
+          this.fx.glint(e.x + (Math.random() - 0.5) * 8, e.y + (Math.random() - 0.5) * 8, '#ffffff');
+          break;
+        case 'reflect':
+          this.fx.shieldHit(e.x, e.y, '#7ff6ff');
+          break;
+        case 'respawn':
+          this.fx.jumpRing(e.x, e.y, true);
+          break;
+      }
+    }
+  }
+
+  /** Per-frame effects that follow fighters (launch trails, run dust). */
+  tick(m: Match): void {
+    this.fx.update();
+    this.hud.update(m);
+    if (this.flash > 0) this.flash--;
+    if (this.koZoom > 0) this.koZoom--;
+    for (const f of m.fighters) {
+      const sp = Math.hypot(f.kbx, f.kby);
+      if (f.state === 'hitstun' && sp > 1.6 && f.hitlag === 0) this.fx.trail(f.x, f.centerY(), sp, PORT_COLORS[f.lastHitBy >= 0 ? f.lastHitBy % 4 : 0]);
+      if (f.state === 'run' && m.frame % 9 === 0) this.fx.dust(f.x, f.y, f.facing, 1, false);
+      if (f.state === 'runBrake' && m.frame % 3 === 0) this.fx.dust(f.x + f.facing * 2, f.y, -f.facing, 1, false);
+    }
+  }
+
+  frame(m: Match, t: number): void {
+    if (this.matchRef !== m) {
+      this.matchRef = m;
+      this.cam.reset(m, this.W, this.H);
+      this.fx.list.length = 0;
+    }
+    const { ctx, W, H, dpr } = this;
+    this.cam.update(m, W, H);
+    drawBackground(ctx, m.stage.def.theme, this.cam, W, H, dpr, t);
+
+    if (this.koZoom > 0) {
+      // Darken the world behind the dramatic zoom.
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = `rgba(10,0,8,${Math.min(0.75, this.koZoom * 0.05)})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    this.setWorld();
+    drawStage(ctx, m.stage, t);
+
+    for (const f of m.fighters) {
+      if (f.state === 'respawn') drawRespawnPlatform(ctx, f.x, f.y, PORT_COLORS[f.id % 4], t);
+      this.drawShadow(m, f);
+    }
+    this.drawTrails(m);
+    const order = [...m.fighters].sort((a, b) => Number(a.state === 'attack') - Number(b.state === 'attack'));
+    for (const f of order) this.drawOne(f, t);
+    for (const f of m.fighters) if (f.isShielding()) drawShield(ctx, f, t);
+    for (const p of m.projectiles) this.drawProjectile(p, t);
+    this.fx.draw(ctx);
+    if (this.showBoxes) for (const f of m.fighters) if (f.state !== 'dead') drawBoxes(ctx, f);
+
+    this.drawOffscreen(m, t);
+    if (this.koZoom > 0) this.speedLines(t);
+    this.hud.draw(ctx, m, W, H, dpr, t);
+    this.drawCountdown(m);
+
+    if (this.flash > 0) {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = `rgba(255,255,255,${this.flash * 0.08})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+  }
+
+  setWorld(): void {
+    const z = this.cam.zoom * this.dpr;
+    this.ctx.setTransform(z, 0, 0, -z, (this.W / 2 + this.cam.sx) * this.dpr - this.cam.x * z, (this.H / 2 + this.cam.sy) * this.dpr + this.cam.y * z);
+  }
+
+  private drawOne(f: Fighter, t: number): void {
+    if (f.state === 'dead') return;
+    let alpha = 1;
+    let tint: string | null = null;
+    if (f.isIntangible()) {
+      if (f.invincible > 0 || f.state === 'respawn') alpha = t % 8 < 4 ? 0.55 : 1;
+      else alpha = 0.55;
+    }
+    if (f.hitlag > 0 && f.pending && f.hitlag % 4 < 2) tint = '#ffffff';
+    if (f.state === 'attack' && f.charging && t % 6 < 3) tint = '#fff6c8';
+    if (f.state === 'dizzy' && t % 20 < 4) tint = '#ffd6f0';
+    drawFighter(this.ctx, f, { time: t, tint, alpha });
+  }
+
+  private drawShadow(m: Match, f: Fighter): void {
+    if (f.state === 'dead') return;
+    const gy = m.groundYBelow(f.x, f.y);
+    if (gy === null) return;
+    const h = f.y - gy;
+    if (h > 60) return;
+    const k = 1 - h / 60;
+    const ctx = this.ctx;
+    ctx.fillStyle = `rgba(0,0,0,${0.32 * k})`;
+    ctx.beginPath();
+    ctx.ellipse(f.x, gy + 0.1, f.attrs.width * (1.3 - 0.4 * (1 - k)), 0.9, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  private drawTrails(m: Match): void {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const f of m.fighters) {
+      const tr = f.trail;
+      if (tr.length < 2) continue;
+      const color = f.move?.trail?.color ?? f.palette.glow;
+      const width = f.move?.trail?.width ?? 2.2;
+      for (let i = 1; i < tr.length; i++) {
+        const k = i / tr.length;
+        ctx.globalAlpha = k * 0.7;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width * k * 1.6;
+        ctx.beginPath();
+        ctx.moveTo(tr[i - 1].x, tr[i - 1].y);
+        ctx.lineTo(tr[i].x, tr[i].y);
+        ctx.stroke();
+        ctx.globalAlpha = k * 0.9;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = width * k * 0.45;
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  private drawProjectile(p: Projectile, t: number): void {
+    const ctx = this.ctx;
+    const d = p.def;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    switch (d.look) {
+      case 'fireball': {
+        for (let i = 4; i >= 1; i--) {
+          ctx.globalAlpha = 0.18 * (5 - i) * 0.6;
+          ctx.fillStyle = d.color;
+          ctx.beginPath();
+          ctx.arc(p.x - p.vx * i * 1.3, p.y - p.vy * i * 1.3, d.r * (1 - i * 0.12), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+        const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, d.r * 1.8);
+        g.addColorStop(0, '#fffbe0');
+        g.addColorStop(0.35, '#ffd060');
+        g.addColorStop(0.7, rgba(d.color, 0.8));
+        g.addColorStop(1, rgba(d.color, 0));
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, d.r * 1.8 * (1 + Math.sin(t * 0.6) * 0.08), 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
+      case 'laser': {
+        const len = 7;
+        const ux = Math.sign(p.vx) || 1;
+        ctx.strokeStyle = d.color;
+        ctx.lineCap = 'round';
+        ctx.lineWidth = d.r * 1.6;
+        ctx.globalAlpha = 0.5;
+        ctx.beginPath();
+        ctx.moveTo(p.x - ux * len, p.y);
+        ctx.lineTo(p.x, p.y);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = d.r * 0.6;
+        ctx.stroke();
+        break;
+      }
+      case 'spark': {
+        const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, d.r * 2);
+        g.addColorStop(0, '#ffffff');
+        g.addColorStop(0.4, rgba(d.color, 0.9));
+        g.addColorStop(1, rgba(d.color, 0));
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, d.r * 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 0.25;
+        for (let i = 0; i < 4; i++) {
+          const a = t * 0.7 + i * 1.6;
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(p.x + Math.cos(a) * d.r * 2.2, p.y + Math.sin(a) * d.r * 2.2);
+          ctx.stroke();
+        }
+        break;
+      }
+      case 'wave':
+      case 'blade': {
+        const ux = Math.sign(p.vx) || 1;
+        ctx.strokeStyle = d.color;
+        ctx.lineWidth = d.r * 0.6;
+        ctx.globalAlpha = 0.9;
+        ctx.beginPath();
+        ctx.arc(p.x - ux * d.r, p.y, d.r * 1.4, ux > 0 ? -1.1 : Math.PI - 1.1, ux > 0 ? 1.1 : Math.PI + 1.1);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = d.r * 0.2;
+        ctx.stroke();
+        break;
+      }
+      case 'rock': {
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.fillStyle = d.color;
+        ctx.strokeStyle = '#0c0910';
+        ctx.lineWidth = 0.5;
+        ctx.beginPath();
+        for (let i = 0; i < 7; i++) {
+          const a = (i / 7) * Math.PI * 2 + p.age * 0.15;
+          const r = d.r * (0.85 + ((i * 37) % 10) / 40);
+          if (i === 0) ctx.moveTo(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r);
+          else ctx.lineTo(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        break;
+      }
+    }
+    ctx.restore();
+  }
+
+  /** Fighters outside the view show up in a bubble at the screen edge. */
+  private drawOffscreen(m: Match, t: number): void {
+    const { ctx, W, H, dpr, cam } = this;
+    for (const f of m.fighters) {
+      if (f.state === 'dead') continue;
+      const [sx, sy] = cam.toScreen(f.x, f.centerY(), W, H);
+      const margin = 10;
+      if (sx > -margin && sx < W + margin && sy > -margin && sy < H + margin) continue;
+      const R = 34;
+      const bx = Math.max(R + 12, Math.min(W - R - 12, sx));
+      const by = Math.max(R + 12, Math.min(H - R - 110, sy));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(bx, by, R, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(8,8,16,0.75)';
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = PORT_COLORS[f.id % 4];
+      ctx.stroke();
+      ctx.clip();
+      const k = R / 12;
+      ctx.setTransform(k * dpr, 0, 0, -k * dpr, (bx - f.x * k) * dpr, (by + f.centerY() * k) * dpr);
+      drawFighter(ctx, f, { time: t });
+      ctx.restore();
+      // Pointer toward the fighter.
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const ang = Math.atan2(sy - by, sx - bx);
+      ctx.fillStyle = PORT_COLORS[f.id % 4];
+      ctx.beginPath();
+      ctx.moveTo(bx + Math.cos(ang) * (R + 12), by + Math.sin(ang) * (R + 12));
+      ctx.lineTo(bx + Math.cos(ang + 0.35) * (R + 2), by + Math.sin(ang + 0.35) * (R + 2));
+      ctx.lineTo(bx + Math.cos(ang - 0.35) * (R + 2), by + Math.sin(ang - 0.35) * (R + 2));
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  private speedLines(t: number): void {
+    const { ctx, W, H, dpr } = this;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const cx = W / 2;
+    const cy = H / 2;
+    for (let i = 0; i < 40; i++) {
+      const a = (i / 40) * Math.PI * 2 + Math.sin(i * 12.9 + Math.floor(t / 2)) * 0.05;
+      const r0 = Math.min(W, H) * (0.32 + ((i * 37) % 10) / 40);
+      const r1 = Math.max(W, H);
+      ctx.strokeStyle = rgba(this.koColor, 0.25);
+      ctx.lineWidth = 2 + (i % 3) * 2;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+      ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  private drawCountdown(m: Match): void {
+    const { ctx, W, H, dpr } = this;
+    if (m.phase === 'countdown') {
+      const c = m.countdown;
+      const n = Math.ceil(c / 50);
+      const k = 1 - (c % 50) / 50;
+      if (n >= 1 && n <= 3) bigText(ctx, String(n), W / 2, H * 0.42, Math.min(W, H) * (0.22 - k * 0.05), '#ffd447', dpr, 1 - k * 0.6);
+    } else if (m.phase === 'play' && m.frame < 400) {
+      const since = m.frame - 150;
+      if (since >= 0 && since < 45) bigText(ctx, 'GO!', W / 2, H * 0.42, Math.min(W, H) * (0.2 + since * 0.004), '#ff5a36', dpr, 1 - since / 45);
+    }
+    if (m.cfg.time > 0 && m.phase !== 'countdown') {
+      const s = Math.max(0, Math.ceil(m.timeLeft / 60));
+      const txt = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+      bigText(ctx, txt, W / 2, 34, 30, s <= 10 ? '#ff5a36' : '#ffffff', dpr, 1, 0);
+    }
+  }
+}

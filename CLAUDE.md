@@ -1,0 +1,35 @@
+# Instinct
+
+A local platform fighter in the style of Smash Ultimate. Chris plays against CPU fighters on this Mac, with a keyboard or a PS5 controller. All characters and art are original. The movement and attack timing copy Ultimate's real numbers.
+
+## Stack
+- Vite and TypeScript, drawn on a 2D canvas. No game engine.
+- The simulation (`src/sim/`) is plain TypeScript. It runs at a fixed 60 steps per second and uses no browser features, so it also runs in Node for tests.
+- Drawing (`src/render/`), input (`src/game/input.ts`) and sound (`src/audio/`) read the simulation. They never change it.
+- Each character is one file in `src/characters/`. A character is data: body sizes, speeds, and a list of moves with frame timings and hit circles.
+
+## Run
+- `npm install` once.
+- `npm run dev`, then open http://localhost:5199.
+- `npm run build` makes one self-contained `dist/index.html` that opens offline.
+- `npm test` runs the headless tests. `node tools/smoke.ts` plays a random match and fails on broken numbers.
+- `node tools/strip.ts <character> <move>` draws every frame of a move into `out/`, with its hit circles, so you can check an animation by eye.
+
+## Rules for changes
+- `docs/smash-reference.md` holds Ultimate's formulas and frame data, with sources. `src/sim/constants.ts` uses those values. Change a number there only with a source.
+- Keep the simulation free of randomness that does not come from the match's seeded `Rng`. The same inputs must give the same match.
+- Use the personal git identity (cchen0800). This repo is not work.
+
+## Words used in this repo
+- **Frame**: one step of 1/60 of a second. All timings count frames.
+- **Hitbox**: a circle that hurts whoever it touches. **Hurtbox**: a capsule on the body that can be hurt.
+- **Knockback**: how hard a hit launches you. The more damage you have taken, the further you fly.
+- **Hitstun**: frames after a hit where you cannot act.
+- **FAF** (first actionable frame): the first frame you can act again after a move.
+- **Rig**: the stick skeleton that each character's drawing and hitboxes follow.
+
+<!-- context-graph:start (auto-added 2026-09-30) -->
+## Context graph
+- **Domain:** personal (hobbies) · **Status:** building · **Deploy:** local only (not shipped to the Mac Mini)
+- **Up:** `~/context/personal.md` (hobbies) · **Map:** `~/context/INDEX.md`
+<!-- context-graph:end -->
