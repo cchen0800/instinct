@@ -37,5 +37,6 @@ A local platform fighter in the style of Smash Ultimate. Chris plays against CPU
 <!-- context-graph:start (auto-added 2026-09-30) -->
 ## Context graph
 - **Domain:** personal (hobbies) · **Status:** building · **Deploy:** local only (not shipped to the Mac Mini)
+- **Repo:** github.com/cchen0800/instinct (private). `origin` points only at GitHub, so a push backs up the code and deploys nothing.
 - **Up:** `~/context/personal.md` (hobbies) · **Map:** `~/context/INDEX.md`
 <!-- context-graph:end -->
