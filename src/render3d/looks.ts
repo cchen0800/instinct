@@ -1,23 +1,24 @@
-// Each fighter's 3D look: which base body, how its costume is colored, and the props it wears.
+// Each knight's 3D look: which base body, the cloth and leather under the armor, and the armor
+// itself. The style is Infinity Blade: full plate in polished metal, faces hidden under helms.
 //
-// The base bodies are bare, so the costume comes from coloring each body region by the bone that
-// moves it: a suit on the torso, sleeves, gloves, pants and boots. The head (and any region marked
-// 'skin') keeps the model's own skin and face texture.
-// Props are sized in the model's units (meters; the body is about 1.8 tall) and placed while the
-// model stands in its rest pose, then attached to a bone so they move with it.
+// The base bodies are bare, so the under layer comes from coloring each body region by the bone
+// that moves it. Armor pieces are sized in the model's units (meters; the body is about 1.8 tall),
+// placed while the model stands in its rest pose (a T-pose facing +z, right arm toward -x), then
+// tied to a bone so they move with it.
 import * as THREE from 'three';
 import type { Palette } from '../sim/types.ts';
 import type { ModelId } from './models.ts';
+import type { BoneKey } from './retarget.ts';
 
 export type Region = 'head' | 'chest' | 'hips' | 'upperArm' | 'foreArm' | 'hand' | 'thigh' | 'shin' | 'foot';
 
-/** A region's color: a palette key, a mix of two keys, or 'skin' for the textured skin. */
-export type Paint = keyof Palette | 'skin' | [keyof Palette, keyof Palette, number];
+/** A region's color: a palette key, a mix of two keys, a plain color, or 'skin' for the textured skin. */
+export type Paint = keyof Palette | 'skin' | `#${string}` | [keyof Palette, keyof Palette, number];
 
 export interface Look3D {
   body: Exclude<ModelId, 'sword'>;
   costume: Record<Region, Paint>;
-  /** Surface finish of the suit. */
+  /** Surface finish of the under layer. */
   rough: number;
   metal: number;
   /** Extra width and depth for a bulkier build (1 = as modeled). */
@@ -27,13 +28,13 @@ export interface Look3D {
 
 export interface PropCtx {
   pal: Palette;
-  /** Rest-pose positions in model space. */
+  /** Rest-pose place of a bone, in model space. */
+  pos: (bone: BoneKey) => THREE.Vector3;
+  /** Center and radius of the head. */
   head: THREE.Vector3;
   headR: number;
-  shoulderN: THREE.Vector3;
-  shoulderF: THREE.Vector3;
-  /** Add a prop at its rest-pose place and tie it to a bone. */
-  add: (bone: 'head' | 'chest' | 'upperArmN' | 'upperArmF' | 'hips', obj: THREE.Object3D) => void;
+  /** Add a piece at its rest-pose place and tie it to a bone. */
+  add: (bone: BoneKey, obj: THREE.Object3D) => void;
   mat: (color: string, opts?: { rough?: number; metal?: number; glow?: number }) => THREE.MeshStandardMaterial;
 }
 
@@ -52,160 +53,261 @@ export function regionOf(bone: string): Region {
 }
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+const Y = V(0, 1, 0);
 
-/** A ring of cone spikes over the top and back of the head. */
-function spikes(c: PropCtx, n: number, len: number, mat: THREE.Material): void {
-  const g = new THREE.Group();
-  for (let i = 0; i < n; i++) {
-    const k = i / (n - 1);
-    const ang = (-0.15 + k * 1.05) * Math.PI; // from the brow, over the top, to the back
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(c.headR * 0.42, len * (0.8 + 0.4 * Math.sin(k * Math.PI)), 6), mat);
-    const dir = V(0, Math.cos(ang) * 0.9 + 0.2, -Math.sin(ang)).normalize();
-    // Lean back, as if swept by speed.
-    dir.add(V(0, 0, -0.5)).normalize();
-    cone.position.copy(c.head).addScaledVector(V(0, Math.cos(ang), -Math.sin(ang)), c.headR * 0.85);
-    cone.position.x += (i % 2 ? 1 : -1) * c.headR * 0.25;
-    cone.quaternion.setFromUnitVectors(V(0, 1, 0), dir);
-    cone.position.addScaledVector(dir, len * 0.4);
-    cone.castShadow = true;
-    g.add(cone);
-  }
-  // A cap of hair under the spikes.
-  const cap = new THREE.Mesh(new THREE.SphereGeometry(c.headR * 1.06, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.55), mat);
-  cap.position.copy(c.head).add(V(0, c.headR * 0.08, -c.headR * 0.12));
-  cap.rotation.x = -0.35;
-  cap.castShadow = true;
-  g.add(cap);
-  c.add('head', g);
+function piece(g: THREE.BufferGeometry, m: THREE.Material): THREE.Mesh {
+  const x = new THREE.Mesh(g, m);
+  x.castShadow = true;
+  x.receiveShadow = true;
+  return x;
 }
 
+/** Place a piece built along +Y so it runs from a toward b, starting and ending at fractions of the way. */
+function along(obj: THREE.Object3D, a: THREE.Vector3, b: THREE.Vector3, from: number, to: number): THREE.Object3D {
+  const d = b.clone().sub(a);
+  const len = d.length();
+  obj.position.copy(a).addScaledVector(d, (from + to) / 2);
+  obj.quaternion.setFromUnitVectors(Y, d.normalize());
+  obj.scale.y = len * (to - from);
+  return obj;
+}
+
+// ---------------------------------------------------------------- the armor kit
+
+interface Kit {
+  plate: THREE.Material;
+  trim: THREE.Material;
+  dark: THREE.Material;
+  glow: THREE.Material;
+}
+
+/** Plate cylinders around both limbs of one side: a vambrace on the forearm, a greave on the shin, a cuisse on the thigh. */
+function limbArmor(c: PropCtx, k: Kit, side: 'N' | 'F', heavy: number): void {
+  const L = (s: string) => (s + side) as BoneKey;
+  const tube = (r0: number, r1: number, sides = 10) => piece(new THREE.CylinderGeometry(r1, r0, 1, sides, 1, false), k.plate);
+  // Vambrace.
+  c.add(L('foreArm'), along(tube(0.052 * heavy, 0.062 * heavy), c.pos(L('foreArm')), c.pos(L('hand')), 0.3, 0.95));
+  // Gauntlet cuff.
+  const cuff = piece(new THREE.CylinderGeometry(0.07 * heavy, 0.065 * heavy, 0.05, 10), k.trim);
+  c.add(L('foreArm'), along(cuff, c.pos(L('foreArm')), c.pos(L('hand')), 0.86, 0.98));
+  // Upper arm plate.
+  c.add(L('upperArm'), along(tube(0.062 * heavy, 0.058 * heavy), c.pos(L('upperArm')), c.pos(L('foreArm')), 0.25, 0.8));
+  // Cuisse (thigh plate) and greave (shin plate), with a pointed knee cop.
+  c.add(L('thigh'), along(tube(0.1 * heavy, 0.085 * heavy), c.pos(L('thigh')), c.pos(L('shin')), 0.15, 0.85));
+  c.add(L('shin'), along(tube(0.07 * heavy, 0.06 * heavy), c.pos(L('shin')), c.pos(L('foot')), 0.1, 0.92));
+  const cop = piece(new THREE.OctahedronGeometry(0.06 * heavy, 0), k.trim);
+  cop.position.copy(c.pos(L('shin'))).add(V(0, 0, 0.05));
+  cop.scale.set(1, 1.3, 0.8);
+  c.add(L('shin'), cop);
+  // Pauldron: three curved lames stacked down the shoulder, each a narrow band of a faceted dome.
+  const sh = c.pos(L('upperArm'));
+  const out = sh.x < 0 ? -1 : 1;
+  for (let i = 0; i < 3; i++) {
+    const r = 0.12 * heavy * (1 - i * 0.08);
+    const g = new THREE.SphereGeometry(r, 9, 4, 0, Math.PI * 2, 0, Math.PI * (0.32 + i * 0.04));
+    const p = piece(g, i === 0 ? k.plate : i === 1 ? k.trim : k.plate);
+    p.position.copy(sh).add(V(out * (0.02 + i * 0.035), 0.05 - i * 0.045, 0));
+    p.rotation.z = -out * (0.5 + i * 0.22);
+    p.scale.set(1.05, 0.7, 1.1);
+    c.add(L('upperArm'), p);
+  }
+}
+
+/** Breastplate, backplate and a skirt of plates at the waist. */
+function cuirass(c: PropCtx, k: Kit, heavy: number): void {
+  const chest = c.pos('chest');
+  const hips = c.pos('hips');
+  const mid = chest.clone().lerp(hips, 0.35);
+  const plate = piece(new THREE.SphereGeometry(0.2, 10, 8), k.plate);
+  plate.scale.set(1.0 * heavy, 1.35, 0.72 * heavy);
+  plate.position.copy(mid).add(V(0, 0.02, 0.0));
+  c.add('chest', plate);
+  // A raised ridge down the middle of the breastplate.
+  for (const side of [-1, 1]) {
+    const ridge = piece(new THREE.BoxGeometry(0.025, 0.3, 0.03), k.trim);
+    ridge.position.copy(mid).add(V(side * 0.05, 0.05, 0.14 * heavy));
+    ridge.rotation.z = side * 0.35;
+    c.add('chest', ridge);
+  }
+  // Gorget around the neck.
+  const gorget = piece(new THREE.CylinderGeometry(0.075, 0.12 * heavy, 0.08, 14), k.trim);
+  gorget.position.copy(c.pos('neck')).add(V(0, -0.02, 0));
+  c.add('chest', gorget);
+  // Faulds: overlapping waist plates.
+  for (let i = 0; i < 2; i++) {
+    const f = piece(new THREE.CylinderGeometry(0.17 * heavy - i * 0.005, 0.19 * heavy + i * 0.01, 0.07, 16, 1, true), i ? k.trim : k.plate);
+    f.position.copy(hips).add(V(0, 0.07 - i * 0.06, 0));
+    f.scale.z = 0.8;
+    c.add('hips', f);
+  }
+}
+
+type Helm = 'great' | 'crested' | 'visor' | 'circlet';
+
+function helm(c: PropCtx, k: Kit, kind: Helm, crest: THREE.Material, heavy: number): void {
+  const R = c.headR;
+  const h = c.head;
+  if (kind === 'circlet') return;
+  // A faceted shell, long front to back, with a raised ridge over the crown.
+  const shell = piece(new THREE.SphereGeometry(R * 1.12, 10, 8), k.plate);
+  shell.scale.set(0.95, 1.05, 1.15);
+  shell.position.copy(h).add(V(0, R * 0.04, -R * 0.05));
+  c.add('head', shell);
+  const ridge = piece(new THREE.TorusGeometry(R * 1.16, R * 0.07, 4, 12, Math.PI * 1.1), k.trim);
+  ridge.position.copy(h).add(V(0, R * 0.04, -R * 0.05));
+  ridge.rotation.y = Math.PI / 2;
+  ridge.rotation.z = -0.05;
+  c.add('head', ridge);
+  // A neck guard flaring out at the back.
+  const tail = piece(new THREE.ConeGeometry(R * 1.05, R * 0.7, 10, 1, true, Math.PI * 0.6, Math.PI * 0.8), k.plate);
+  tail.position.copy(h).add(V(0, -R * 0.75, -R * 0.15));
+  c.add('head', tail);
+  if (kind === 'great') {
+    // A tall bucket helm with a flat face and a dark eye slit.
+    const face = piece(new THREE.CylinderGeometry(R * 1.0, R * 1.05, R * 1.7, 10), k.plate);
+    face.position.copy(h).add(V(0, -R * 0.15, R * 0.05));
+    c.add('head', face);
+    const slit = piece(new THREE.BoxGeometry(R * 1.3, R * 0.14, R * 0.2), k.glow);
+    slit.position.copy(h).add(V(0, R * 0.12, R * 1.0));
+    c.add('head', slit);
+    for (const side of [-1, 1]) {
+      const horn = piece(new THREE.ConeGeometry(R * 0.22 * heavy, R * 1.6, 8), k.trim);
+      horn.position.copy(h).add(V(side * R * 1.05, R * 0.9, -R * 0.1));
+      horn.rotation.z = -side * 0.7;
+      horn.rotation.x = -0.3;
+      c.add('head', horn);
+    }
+  } else {
+    // An open-faced sallet with a visor and a dark gap for the eyes.
+    const visor = piece(new THREE.SphereGeometry(R * 1.17, 10, 4, -0.9, 1.8, Math.PI * 0.38, Math.PI * 0.32), k.plate);
+    visor.position.copy(h).add(V(0, -R * 0.05, R * 0.02));
+    c.add('head', visor);
+    const gap = piece(new THREE.BoxGeometry(R * 1.2, R * 0.1, R * 0.15), kind === 'visor' ? k.glow : k.dark);
+    gap.position.copy(h).add(V(0, R * 0.2, R * 1.08));
+    c.add('head', gap);
+    const chin = piece(new THREE.ConeGeometry(R * 0.95, R * 0.9, 8, 1, true), k.plate);
+    chin.rotation.x = Math.PI;
+    chin.position.copy(h).add(V(0, -R * 0.62, R * 0.12));
+    c.add('head', chin);
+  }
+  if (kind === 'crested') {
+    // A tall plume of crest plates, swept back.
+    for (let i = 0; i < 6; i++) {
+      const fin = piece(new THREE.BoxGeometry(R * 0.08, R * (0.9 - i * 0.08), R * 0.5), crest);
+      fin.position.copy(h).add(V(0, R * (1.15 - i * 0.12), R * (0.55 - i * 0.38)));
+      fin.rotation.x = -0.2 - i * 0.28;
+      c.add('head', fin);
+    }
+  }
+  if (kind === 'visor') {
+    // Swept fins at the temples.
+    for (const side of [-1, 1]) {
+      const fin = piece(new THREE.ConeGeometry(R * 0.16, R * 1.6, 4), k.trim);
+      fin.position.copy(h).add(V(side * R * 0.75, R * 0.65, -R * 0.65));
+      fin.rotation.set(-1.15, 0, -side * 0.35);
+      c.add('head', fin);
+    }
+  }
+}
+
+/** A half cape hanging from the shoulders down the back. */
+function cape(c: PropCtx, m: THREE.Material, len: number): void {
+  const chest = c.pos('chest');
+  const g = new THREE.CylinderGeometry(0.2, 0.3, len, 16, 1, true, Math.PI * 0.6, Math.PI * 0.8);
+  g.translate(0, -len / 2, 0);
+  const cloth = piece(g, m);
+  cloth.position.copy(chest).add(V(0, 0.12, -0.04));
+  cloth.scale.z = 0.7;
+  (m as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
+  c.add('chest', cloth);
+}
+
+function kit(c: PropCtx, plate: string, trim: string, opts: { rough?: number } = {}): Kit {
+  // Smooth shading on low-segment shapes: angular outlines without the mirror-ball look that
+  // flat facets give polished metal.
+  const metal = (color: string, rough: number) => c.mat(color, { metal: 0.9, rough: rough + 0.08 });
+  return {
+    plate: metal(plate, opts.rough ?? 0.28),
+    trim: metal(trim, 0.22),
+    dark: c.mat('#0a0a0e', { rough: 0.6 }),
+    glow: c.mat(c.pal.glow, { glow: 2.6 }),
+  };
+}
+
+/** Leather and cloth under the armor. Faces stay hidden under the helms. */
+const UNDER = (cloth: Paint): Record<Region, Paint> => ({
+  head: 'skin',
+  chest: cloth,
+  hips: '#1c1712',
+  upperArm: cloth,
+  foreArm: '#231c16',
+  hand: '#2a221b',
+  thigh: '#1c1712',
+  shin: '#231c16',
+  foot: '#2a221b',
+});
+
 export const LOOKS_3D: Record<string, Look3D> = {
+  // The Ember Knight: blackened steel with gold trim, a crimson plume.
   blaze: {
     body: 'male',
-    costume: { head: 'skin', chest: 'main', hips: 'dark', upperArm: 'main', foreArm: 'skin', hand: 'light', thigh: ['dark', 'main', 0.3], shin: ['dark', 'main', 0.3], foot: ['main', 'dark', 0.35] },
-    rough: 0.7,
+    costume: UNDER('main'),
+    rough: 0.85,
     metal: 0,
     bulk: 1,
     props: (c) => {
-      spikes(c, 7, c.headR * 1.5, c.mat(c.pal.accent, { rough: 0.5, glow: 0.35 }));
-      const band = new THREE.Mesh(new THREE.TorusGeometry(c.headR * 1.02, c.headR * 0.14, 8, 32), c.mat(c.pal.main, { rough: 0.6 }));
-      band.position.copy(c.head).add(V(0, c.headR * 0.25, 0));
-      band.rotation.x = Math.PI / 2 - 0.2;
-      c.add('head', band);
+      const k = kit(c, '#3b3a40', '#c9a24a');
+      cuirass(c, k, 1.05);
+      limbArmor(c, k, 'N', 1.05);
+      limbArmor(c, k, 'F', 1.05);
+      helm(c, k, 'crested', c.mat(c.pal.main, { rough: 0.7, glow: 0.25 }), 1);
+      cape(c, c.mat(c.pal.main, { rough: 0.9 }), 0.85);
     },
   },
+  // The Storm Ranger: pale silver, light armor, a glowing visor and temple fins.
   volt: {
     body: 'male',
-    costume: { head: 'skin', chest: 'main', hips: 'dark', upperArm: 'main', foreArm: 'main', hand: 'light', thigh: 'dark', shin: 'dark', foot: 'light' },
-    rough: 0.35,
-    metal: 0.45,
+    costume: UNDER('dark'),
+    rough: 0.8,
+    metal: 0,
     bulk: 0.92,
     props: (c) => {
-      // A sleek flight helmet over the top and back of the head, and a glowing visor across the eyes.
-      const shell = c.mat(c.pal.main, { rough: 0.25, metal: 0.6 });
-      const helm = new THREE.Mesh(new THREE.SphereGeometry(c.headR * 1.1, 28, 20), shell);
-      helm.scale.set(1, 1.02, 1.12);
-      helm.position.copy(c.head).add(V(0, c.headR * 0.08, -c.headR * 0.12));
-      helm.castShadow = true;
-      c.add('head', helm);
-      const visor = new THREE.Mesh(new THREE.CapsuleGeometry(c.headR * 0.2, c.headR * 1.3, 4, 12), c.mat(c.pal.glow, { glow: 2.4, rough: 0.1 }));
-      visor.rotation.z = Math.PI / 2;
-      visor.position.copy(c.head).add(V(0, -c.headR * 0.02, c.headR * 1.12));
-      c.add('head', visor);
-      // Two swept-back fins.
-      for (const side of [-1, 1]) {
-        const fin = new THREE.Mesh(new THREE.ConeGeometry(c.headR * 0.2, c.headR * 1.5, 4), shell);
-        fin.position.copy(c.head).add(V(side * c.headR * 0.5, c.headR * 1.0, -c.headR * 0.55));
-        fin.rotation.set(-1.0, 0, -side * 0.2);
-        fin.castShadow = true;
-        c.add('head', fin);
-      }
+      const k = kit(c, '#c8ccd6', c.pal.main, { rough: 0.2 });
+      cuirass(c, k, 0.95);
+      limbArmor(c, k, 'N', 0.92);
+      limbArmor(c, k, 'F', 0.92);
+      helm(c, k, 'visor', k.trim, 1);
     },
   },
+  // The Colossus (until TALOS replaces him): heavy bronze, a horned great helm.
   granite: {
     body: 'male',
-    costume: { head: 'main', chest: 'main', hips: 'dark', upperArm: 'main', foreArm: 'main', hand: 'dark', thigh: 'main', shin: 'main', foot: 'dark' },
-    rough: 0.95,
-    metal: 0.05,
+    costume: UNDER('dark'),
+    rough: 0.85,
+    metal: 0,
     bulk: 1.35,
     props: (c) => {
-      const stone = c.mat(c.pal.main, { rough: 1 });
-      stone.flatShading = true;
-      const darkStone = c.mat(c.pal.dark, { rough: 1 });
-      darkStone.flatShading = true;
-      const glow = c.mat(c.pal.glow, { glow: 3 });
-      const rock = (r: number, mat: THREE.Material, detail = 1) => {
-        const m = new THREE.Mesh(new THREE.DodecahedronGeometry(r, detail), mat);
-        m.castShadow = true;
-        return m;
-      };
-      // Boulder pauldrons on both shoulders.
-      for (const [bone, at] of [['upperArmN', c.shoulderN], ['upperArmF', c.shoulderF]] as const) {
-        const pad = rock(c.headR * 1.35, stone, 0);
-        pad.position.copy(at).add(V(at.x > 0 ? 0.05 : -0.05, 0.06, 0));
-        pad.scale.set(1.15, 0.85, 1.05);
-        c.add(bone, pad);
-      }
-      // A rough stone mask over the head, with a glowing slit for eyes.
-      const mask = rock(c.headR * 1.25, darkStone, 1);
-      mask.scale.set(1, 1.05, 1.05);
-      mask.position.copy(c.head);
-      c.add('head', mask);
-      const slit = new THREE.Mesh(new THREE.BoxGeometry(c.headR * 1.3, c.headR * 0.16, c.headR * 0.2), glow);
-      slit.position.copy(c.head).add(V(0, c.headR * 0.1, c.headR * 1.2));
-      c.add('head', slit);
-      for (const side of [-1, 1]) {
-        const horn = new THREE.Mesh(new THREE.ConeGeometry(c.headR * 0.32, c.headR * 1.4, 5), stone);
-        horn.position.copy(c.head).add(V(side * c.headR * 1.05, c.headR * 0.95, -c.headR * 0.1));
-        horn.rotation.z = -side * 0.55;
-        horn.castShadow = true;
-        c.add('head', horn);
-      }
-      // A stone breastplate with glowing seams.
-      const plate = rock(c.headR * 1.9, stone, 0);
-      plate.scale.set(1.2, 1.0, 0.55);
-      plate.position.set(0, c.shoulderN.y - c.headR * 1.5, c.headR * 0.75);
-      c.add('chest', plate);
-      const seam = new THREE.Mesh(new THREE.BoxGeometry(c.headR * 0.12, c.headR * 1.8, c.headR * 0.1), glow);
-      seam.position.set(0, c.shoulderN.y - c.headR * 1.5, c.headR * 1.82);
-      seam.rotation.z = 0.35;
-      c.add('chest', seam);
+      const k = kit(c, '#8a5a2b', '#d9b26a', { rough: 0.35 });
+      cuirass(c, k, 1.2);
+      limbArmor(c, k, 'N', 1.25);
+      limbArmor(c, k, 'F', 1.25);
+      helm(c, k, 'great', k.trim, 1.3);
     },
   },
+  // The Duelist: bright silver over deep cloth, a sallet, a cape, a long sword.
   kestrel: {
     body: 'female',
-    costume: { head: 'skin', chest: 'main', hips: 'dark', upperArm: 'main', foreArm: 'dark', hand: 'dark', thigh: 'dark', shin: ['dark', 'main', 0.4], foot: ['dark', 'main', 0.4] },
-    rough: 0.55,
-    metal: 0.2,
+    costume: UNDER('main'),
+    rough: 0.85,
+    metal: 0,
     bulk: 1,
     props: (c) => {
-      const hair = c.mat(c.pal.accent, { rough: 0.6 });
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(c.headR * 1.07, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.58), hair);
-      cap.position.copy(c.head).add(V(0, c.headR * 0.06, -c.headR * 0.1));
-      cap.rotation.x = -0.3;
-      cap.castShadow = true;
-      c.add('head', cap);
-      // A high ponytail: a chain of tapering pieces down the back.
-      let at = c.head.clone().add(V(0, c.headR * 0.55, -c.headR * 0.95));
-      for (let i = 0; i < 5; i++) {
-        const r = c.headR * (0.36 - i * 0.055);
-        const seg = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 10), hair);
-        seg.scale.set(1, 1.6, 1);
-        seg.position.copy(at);
-        seg.castShadow = true;
-        c.add('head', seg);
-        at = at.clone().add(V(0, -c.headR * 0.42, -c.headR * 0.18));
-      }
-      // A thin silver circlet.
-      const circ = new THREE.Mesh(new THREE.TorusGeometry(c.headR * 1.04, c.headR * 0.05, 6, 32), c.mat('#d9dde6', { rough: 0.2, metal: 0.9 }));
-      circ.position.copy(c.head).add(V(0, c.headR * 0.3, 0));
-      circ.rotation.x = Math.PI / 2 - 0.25;
-      c.add('head', circ);
-      // Shoulder guard on the sword arm.
-      const pad = new THREE.Mesh(new THREE.SphereGeometry(c.headR * 0.75, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), c.mat('#c9ced8', { rough: 0.3, metal: 0.85 }));
-      pad.position.copy(c.shoulderN).add(V(0, 0.02, 0));
-      pad.castShadow = true;
-      c.add('upperArmN', pad);
+      const k = kit(c, '#d7dbe3', c.pal.accent, { rough: 0.18 });
+      cuirass(c, k, 0.9);
+      limbArmor(c, k, 'N', 0.88);
+      limbArmor(c, k, 'F', 0.88);
+      helm(c, k, 'crested', c.mat(c.pal.accent, { rough: 0.6 }), 0.9);
+      cape(c, c.mat(c.pal.main, { rough: 0.9 }), 0.95);
     },
   },
 };

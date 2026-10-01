@@ -4,7 +4,7 @@ import type { Match } from '../sim/match.ts';
 import { OUTLINE, fighterColor, percentColor, rgba, shade } from './colors.ts';
 import { drawFighterAny, drawPortrait3D } from '../render3d/snapshot.ts';
 
-export const FONT = `'Avenir Next', 'Futura', 'Helvetica Neue', Arial, sans-serif`;
+export const FONT = `Optima, 'Gill Sans', 'Avenir Next', 'Helvetica Neue', sans-serif`;
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -139,55 +139,46 @@ export class Hud {
       const whole = Math.floor(pct);
       const dec = Math.floor((pct - whole) * 10);
       const col = this.flash[i] > 4 ? '#ffffff' : percentColor(pct);
-      ctx.font = `italic 900 ${46 * s}px ${FONT}`;
+      ctx.font = `500 ${42 * s}px ${FONT}`;
       const str = `${whole}`;
-      ctx.lineWidth = 7 * s;
-      ctx.strokeStyle = OUTLINE;
-      ctx.lineJoin = 'round';
-      ctx.strokeText(str, px, py);
+      ctx.shadowColor = 'rgba(10,6,24,0.55)';
+      ctx.shadowBlur = 6 * s;
       ctx.fillStyle = col;
       ctx.fillText(str, px, py);
       const wNum = ctx.measureText(str).width;
-      ctx.font = `italic 900 ${22 * s}px ${FONT}`;
+      ctx.font = `500 ${20 * s}px ${FONT}`;
       const small = `.${dec}%`;
-      ctx.lineWidth = 5 * s;
-      ctx.strokeText(small, px + wNum + 2 * s, py);
       ctx.fillStyle = col;
       ctx.fillText(small, px + wNum + 2 * s, py);
     }
 
     // Name and tag.
-    ctx.font = `800 ${12.5 * s}px ${FONT}`;
-    ctx.fillStyle = '#ffffff';
-    ctx.lineWidth = 3 * s;
-    ctx.strokeStyle = OUTLINE;
+    ctx.shadowBlur = 0;
+    ctx.font = `500 ${11.5 * s}px ${FONT}`;
+    (ctx as Ctx & { letterSpacing: string }).letterSpacing = `${1.6 * s}px`;
     const tag = f.cpuLevel > 0 ? `CPU ${f.cpuLevel}` : `P${f.id + 1}`;
     const label = `${tag}  ${f.char.name}`;
-    ctx.strokeText(label, px - ox, py + 16 * s);
     ctx.fillStyle = f.cpuLevel > 0 ? '#c9c9d6' : port;
     ctx.fillText(label, px - ox, py + 16 * s);
+    (ctx as Ctx & { letterSpacing: string }).letterSpacing = '0px';
   }
 }
 
-/** Big centered text with a thick outline. */
-export function bigText(ctx: Ctx, text: string, x: number, y: number, size: number, fill: string, dpr: number, alpha = 1, skew = -0.12): void {
+/** Big centered text: light spaced capitals with a soft glow. `skew` is kept for old callers and ignored. */
+export function bigText(ctx: Ctx, text: string, x: number, y: number, size: number, fill: string, dpr: number, alpha = 1, skew = 0): void {
+  void skew;
   ctx.save();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.translate(x, y);
-  ctx.transform(1, 0, skew, 1, 0, 0);
   ctx.globalAlpha = alpha;
-  ctx.font = `italic 900 ${size}px ${FONT}`;
+  const s = size * 0.7;
+  ctx.font = `500 ${s}px ${FONT}`;
+  (ctx as Ctx & { letterSpacing: string }).letterSpacing = `${(s * 0.18).toFixed(1)}px`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.lineJoin = 'round';
-  ctx.lineWidth = size * 0.16;
-  ctx.strokeStyle = OUTLINE;
-  ctx.strokeText(text, 0, 0);
-  const g = ctx.createLinearGradient(0, -size / 2, 0, size / 2);
-  g.addColorStop(0, '#ffffff');
-  g.addColorStop(0.55, fill);
-  g.addColorStop(1, shade(fill, 0.6));
-  ctx.fillStyle = g;
+  ctx.shadowColor = rgba(fill, 0.6);
+  ctx.shadowBlur = s * 0.4;
+  ctx.fillStyle = '#f6efe4';
   ctx.fillText(text, 0, 0);
   ctx.restore();
 }

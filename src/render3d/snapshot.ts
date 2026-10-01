@@ -8,6 +8,7 @@ import type { Fighter } from '../sim/fighter.ts';
 import { type DrawOpts, drawFighter } from '../render/fighter-draw.ts';
 import { FighterView } from './fighter-view.ts';
 import { loadModels } from './models.ts';
+import { studioEnv } from './env.ts';
 
 /** Largest image one snapshot renders, in device pixels per side. */
 const MAX = 2048;
@@ -35,6 +36,8 @@ function init(): Shared | null {
     gl.setClearColor(0x000000, 0);
     gl.setPixelRatio(1);
     const scene = new THREE.Scene();
+    scene.environment = studioEnv(gl);
+    scene.environmentIntensity = 0.6;
     scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x30283a, 1.2));
     const key = new THREE.DirectionalLight(0xfff1e0, 2.6);
     key.position.set(-60, 140, 160);

@@ -54,7 +54,8 @@ export function percentColor(p: number): string {
 
 export const OUTLINE = '#0c0910';
 
-export const PORT_COLORS = ['#ff3b4e', '#3b8bff', '#ffc531', '#33d17a'];
+/** Player colors, muted to sit with the pastel stages: coral, sky teal, gold, sage. */
+export const PORT_COLORS = ['#e2806f', '#78b8c8', '#d9b26a', '#9cc49a'];
 /** Red, blue and green teams. */
 export const TEAM_COLORS = ['#ff3b4e', '#3b8bff', '#33d17a'];
 

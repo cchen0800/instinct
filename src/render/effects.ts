@@ -192,9 +192,16 @@ export class Effects {
     switch (f.kind) {
       case 'spark': {
         const s = f.size * (0.6 + 0.6 * Math.sqrt(t));
+        // A short flash of light instead of a cartoon star.
         ctx.globalAlpha = k;
-        star(ctx, f.x, f.y, s, s * 0.32, 8, f.ang * 0.3, f.color2);
-        star(ctx, f.x, f.y, s * 0.6, s * 0.2, 8, f.ang * 0.3 + 0.4, f.color);
+        const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, s);
+        g.addColorStop(0, '#ffffff');
+        g.addColorStop(0.25, f.color);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, s, 0, Math.PI * 2);
+        ctx.fill();
         break;
       }
       case 'ray': {
@@ -223,15 +230,15 @@ export class Effects {
         break;
       }
       case 'dust': {
-        ctx.globalAlpha = k * 0.7;
+        ctx.globalAlpha = k * 0.3;
         ctx.beginPath();
-        ctx.arc(f.x, f.y, f.size * (0.6 + t * 0.8), 0, Math.PI * 2);
+        ctx.arc(f.x, f.y, f.size * (0.4 + t * 0.7), 0, Math.PI * 2);
         ctx.fillStyle = f.color;
         ctx.fill();
         break;
       }
       case 'smoke': {
-        ctx.globalAlpha = k * 0.75;
+        ctx.globalAlpha = k * 0.35;
         ctx.beginPath();
         ctx.arc(f.x, f.y, f.size * (0.5 + t * 0.9), 0, Math.PI * 2);
         ctx.fillStyle = t < 0.25 ? f.color2 : f.color;

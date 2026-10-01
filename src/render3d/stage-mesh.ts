@@ -1,26 +1,31 @@
-// 3D stage pieces built from the stage's collision shapes. The top of each mesh sits exactly on the
-// surface fighters stand on, and the main body covers the solid's collision box.
+// 3D stage pieces in the style of Monument Valley: pale stone slabs on stepped tiers, a facade of
+// arches, and a pointed finial underneath, all in soft flat colors. The top of each piece sits
+// exactly on the surface fighters stand on, and the tiers cover the solid's collision box.
 import * as THREE from 'three';
 import type { Match } from '../sim/match.ts';
 import type { StageDef, StageTheme } from '../sim/stage.ts';
 
 /** How deep the stage runs into the screen. */
-const DEPTH = 44;
-const PLAT_DEPTH = 20;
+const DEPTH = 40;
+const PLAT_DEPTH = 18;
 
-interface StageLook {
-  body: number;
+export interface StageLook {
+  /** The walking surface. */
   top: number;
-  edge: number;
-  roughness: number;
-  metalness: number;
+  /** Tiers below, from the top down. */
+  tiers: number[];
+  /** Dark inside of the arches. */
+  shade: number;
+  /** Thin trim along edges, and its glow (0 = none). */
+  trim: number;
+  glow: number;
 }
 
-const LOOKS: Record<StageTheme, StageLook> = {
-  dusk: { body: 0x6b5a52, top: 0x9c8a6c, edge: 0xffc68a, roughness: 0.9, metalness: 0.05 },
-  void: { body: 0x1e2236, top: 0x2b3150, edge: 0x6ef3ff, roughness: 0.35, metalness: 0.7 },
-  city: { body: 0x4a4f63, top: 0x8a90a8, edge: 0xffd27a, roughness: 0.55, metalness: 0.5 },
-  forge: { body: 0x3a2c28, top: 0x5a4640, edge: 0xff7a2a, roughness: 0.8, metalness: 0.3 },
+export const STAGE_LOOKS: Record<StageTheme, StageLook> = {
+  dusk: { top: 0xf6e7d2, tiers: [0xe8b9a0, 0xd99a8c, 0xc27f86, 0xa86a82], shade: 0x6b4a6e, trim: 0xfff4e0, glow: 0 },
+  void: { top: 0xe9e4f5, tiers: [0xc9bfe6, 0xa99bd6, 0x8a7cc4, 0x6d60a8], shade: 0x2d2550, trim: 0xffd98a, glow: 1.6 },
+  city: { top: 0xf1f0e4, tiers: [0xa8d8cf, 0x86c4bd, 0x6aaeb0, 0x55969f], shade: 0x2f5a66, trim: 0xffffff, glow: 0 },
+  forge: { top: 0xf3d9b8, tiers: [0xe0a070, 0xcc8358, 0xb06a48, 0x8f533c], shade: 0x4a2a24, trim: 0xffc070, glow: 1.2 },
 };
 
 export interface StageMeshes {
@@ -28,59 +33,116 @@ export interface StageMeshes {
   update(m: Match): void;
 }
 
+function flat(color: number, glow = 0): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({ color, roughness: 1, metalness: 0, flatShading: true, emissive: glow ? color : 0, emissiveIntensity: glow });
+}
+
+function box(w: number, h: number, d: number, m: THREE.Material): THREE.Mesh {
+  const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+  b.castShadow = true;
+  b.receiveShadow = true;
+  return b;
+}
+
+/** A flat wall with a row of round-topped arches cut through it. */
+function arcade(w: number, h: number, n: number, m: THREE.Material): THREE.Mesh {
+  const s = new THREE.Shape();
+  s.moveTo(-w / 2, -h / 2);
+  s.lineTo(w / 2, -h / 2);
+  s.lineTo(w / 2, h / 2);
+  s.lineTo(-w / 2, h / 2);
+  s.closePath();
+  const gap = w / n;
+  const aw = gap * 0.5;
+  for (let i = 0; i < n; i++) {
+    const cx = -w / 2 + gap * (i + 0.5);
+    const hole = new THREE.Path();
+    const bot = -h / 2 + h * 0.15;
+    const spring = h / 2 - h * 0.18 - aw / 2;
+    hole.moveTo(cx - aw / 2, bot);
+    hole.lineTo(cx + aw / 2, bot);
+    hole.lineTo(cx + aw / 2, spring);
+    hole.absarc(cx, spring, aw / 2, 0, Math.PI, false);
+    hole.lineTo(cx - aw / 2, bot);
+    s.holes.push(hole);
+  }
+  const g = new THREE.ExtrudeGeometry(s, { depth: 1.2, bevelEnabled: false, curveSegments: 10 });
+  const mesh = new THREE.Mesh(g, m);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
 export function buildStage(def: StageDef): StageMeshes {
-  const look = LOOKS[def.theme];
+  const look = STAGE_LOOKS[def.theme];
   const root = new THREE.Group();
-  const body = new THREE.MeshStandardMaterial({ color: look.body, roughness: look.roughness, metalness: look.metalness });
-  const top = new THREE.MeshStandardMaterial({ color: look.top, roughness: look.roughness * 0.8, metalness: look.metalness });
-  const edge = new THREE.MeshStandardMaterial({ color: look.edge, emissive: look.edge, emissiveIntensity: 1.6, roughness: 0.4 });
+  const top = flat(look.top);
+  const tiers = look.tiers.map((c) => flat(c));
+  const shade = flat(look.shade);
+  const trim = flat(look.trim, look.glow);
 
   for (const s of def.solids) {
     const w = s.x2 - s.x1;
+    const cx = (s.x1 + s.x2) / 2;
     const h = s.top - s.bottom;
-    // Side profile: straight sides under the lip, then the underside tapers to a point.
-    const shape = new THREE.Shape();
-    shape.moveTo(s.x1, s.top);
-    shape.lineTo(s.x2, s.top);
-    shape.lineTo(s.x2, s.top - h * 0.3);
-    shape.quadraticCurveTo(s.x2 - w * 0.01, s.bottom + h * 0.1, s.x2 - w * 0.12, s.bottom);
-    shape.lineTo(s.x2 - w * 0.3, s.bottom - h * 0.35);
-    shape.lineTo(s.x1 + w * 0.3, s.bottom - h * 0.35);
-    shape.lineTo(s.x1 + w * 0.12, s.bottom);
-    shape.quadraticCurveTo(s.x1 + w * 0.01, s.bottom + h * 0.1, s.x1, s.top - h * 0.3);
-    shape.closePath();
-    const geo = new THREE.ExtrudeGeometry(shape, { depth: DEPTH, bevelEnabled: true, bevelThickness: 1.2, bevelSize: 0.8, bevelSegments: 3, curveSegments: 24 });
-    geo.translate(0, -1.6, -DEPTH / 2);
-    const mesh = new THREE.Mesh(geo, body);
-    mesh.receiveShadow = true;
-    mesh.castShadow = true;
-    root.add(mesh);
-    // A flat top slab, so the floor reads as a clean surface.
-    const slab = new THREE.Mesh(new THREE.BoxGeometry(w + 1.6, 1.6, DEPTH + 2.4), top);
-    slab.position.set((s.x1 + s.x2) / 2, s.top - 0.8, 0);
-    slab.receiveShadow = true;
+    // The walking slab, with a thin trim line along its front edge.
+    const slab = box(w, 2, DEPTH, top);
+    slab.position.set(cx, s.top - 1, 0);
     root.add(slab);
-    // A thin glowing strip along the front edge.
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(w + 1.8, 0.35, 0.35), edge);
-    strip.position.set((s.x1 + s.x2) / 2, s.top - 0.2, DEPTH / 2 + 1.25);
-    root.add(strip);
+    const lip = box(w + 0.6, 0.5, 0.6, trim);
+    lip.position.set(cx, s.top - 0.25, DEPTH / 2 + 0.3);
+    root.add(lip);
+    // The first tier carries a facade of arches over a dark inside.
+    const t1h = h * 0.45;
+    const inside = box(w - 2, t1h, DEPTH - 6, shade);
+    inside.position.set(cx, s.top - 2 - t1h / 2, -1);
+    root.add(inside);
+    const facade = arcade(w, t1h, Math.max(3, Math.round(w / 26)), tiers[0]);
+    facade.position.set(cx, s.top - 2 - t1h / 2, DEPTH / 2 - 1.2);
+    root.add(facade);
+    for (const side of [-1, 1]) {
+      const wall = box(1.2, t1h, DEPTH, tiers[0]);
+      wall.position.set(cx + side * (w / 2 - 0.6), s.top - 2 - t1h / 2, 0);
+      root.add(wall);
+    }
+    const back = box(w, t1h, 1.2, tiers[0]);
+    back.position.set(cx, s.top - 2 - t1h / 2, -DEPTH / 2 + 0.6);
+    root.add(back);
+    // Stepped tiers below, each narrower, down past the bottom of the collision box.
+    let y = s.top - 2 - t1h;
+    const rest = h - 2 - t1h;
+    const steps = [0.95, 0.78, 0.58];
+    steps.forEach((k, i) => {
+      const th = (rest * (i === 0 ? 1 : 0.6)) / 1 + (i === 0 ? 0 : 3);
+      const b = box(w * k, th, DEPTH * (0.95 - i * 0.12), tiers[Math.min(i + 1, tiers.length - 1)]);
+      b.position.set(cx, y - th / 2, 0);
+      root.add(b);
+      y -= th;
+    });
+    // A pointed finial hanging underneath.
+    const fin = new THREE.Mesh(new THREE.ConeGeometry(w * 0.16, h * 0.8, 4), tiers[tiers.length - 1]);
+    fin.rotation.x = Math.PI;
+    fin.rotation.y = Math.PI / 4;
+    fin.position.set(cx, y - h * 0.4, 0);
+    fin.castShadow = true;
+    root.add(fin);
   }
 
   const plats = def.platforms.map(() => {
     const g = new THREE.Group();
-    const slab = new THREE.Mesh(new THREE.BoxGeometry(1, 1.6, PLAT_DEPTH), top);
-    slab.position.y = -0.8;
-    slab.castShadow = true;
-    slab.receiveShadow = true;
-    const under = new THREE.Mesh(new THREE.BoxGeometry(1, 1.2, PLAT_DEPTH - 3), body);
-    under.position.y = -2.0;
-    under.scale.x = 0.9;
-    under.castShadow = true;
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(1, 0.28, 0.3), edge);
-    strip.position.set(0, -0.2, PLAT_DEPTH / 2 + 0.1);
-    g.add(slab, under, strip);
+    const slab = box(1, 1.4, PLAT_DEPTH, top);
+    slab.position.y = -0.7;
+    const under = box(1, 1.4, PLAT_DEPTH - 4, tiers[0]);
+    under.position.y = -2.1;
+    const lip = box(1, 0.4, 0.5, trim);
+    lip.position.set(0, -0.2, PLAT_DEPTH / 2 + 0.25);
+    const fin = new THREE.Mesh(new THREE.ConeGeometry(2.4, 5, 4), tiers[1]);
+    fin.rotation.set(Math.PI, Math.PI / 4, 0);
+    fin.position.y = -5.3;
+    fin.castShadow = true;
+    g.add(slab, under, lip, fin);
     root.add(g);
-    return { g, slab, under, strip };
+    return { g, slab, under, lip };
   });
 
   return {
@@ -91,9 +153,9 @@ export function buildStage(def: StageDef): StageMeshes {
         if (!v) return;
         const w = p.x2 - p.x1;
         v.g.position.set((p.x1 + p.x2) / 2, p.y, 0);
-        v.slab.scale.x = w + 0.6;
-        v.under.scale.x = w * 0.9;
-        v.strip.scale.x = w + 0.6;
+        v.slab.scale.x = w + 0.4;
+        v.under.scale.x = w * 0.8;
+        v.lip.scale.x = w + 0.4;
       });
     },
   };

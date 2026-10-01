@@ -1,13 +1,29 @@
-// Far scenery behind each stage: a sky, fog, and a few large shapes far back for depth.
+// Far scenery behind each stage, in the style of Monument Valley: a soft pastel sky, haze, and
+// quiet geometric monuments floating in the distance (towers with domes, arches, stairs, islands).
+// Everything far away fades into the haze, so the stage and fighters stay the brightest things.
 import * as THREE from 'three';
 import { Rng } from '../sim/rng.ts';
 import type { StageTheme } from '../sim/stage.ts';
-import { THEMES } from '../render/stage-draw.ts';
+import { STAGE_LOOKS } from './stage-mesh.ts';
 
 export interface Backdrop {
   root: THREE.Group;
   update(t: number): void;
 }
+
+interface Sky {
+  stops: [number, string][];
+  haze: string;
+  stars: boolean;
+  sun: string | null;
+}
+
+const SKIES: Record<StageTheme, Sky> = {
+  dusk: { stops: [[0, '#f7c9b6'], [0.45, '#f3a9a4'], [0.8, '#d98fa8'], [1, '#b38bb5']], haze: '#f0b7ad', stars: false, sun: '#fff1d6' },
+  void: { stops: [[0, '#1d1640'], [0.5, '#3a2a6b'], [0.85, '#6a4f99'], [1, '#9a78b8']], haze: '#5a4589', stars: true, sun: '#ffe7b0' },
+  city: { stops: [[0, '#cfeee6'], [0.5, '#a9dcd8'], [0.85, '#86c3cf'], [1, '#6aa6c4']], haze: '#b4e0da', stars: false, sun: null },
+  forge: { stops: [[0, '#f6c79a'], [0.45, '#ee9f74'], [0.8, '#d27560'], [1, '#a25a5a']], haze: '#eaa47e', stars: false, sun: '#ffe2b0' },
+};
 
 function skyTexture(stops: [number, string][]): THREE.CanvasTexture {
   const c = document.createElement('canvas');
@@ -23,105 +39,115 @@ function skyTexture(stops: [number, string][]): THREE.CanvasTexture {
   return tex;
 }
 
-/** A row of jagged peaks, as a flat shape facing the camera. */
-function ridge(r: Rng, n: number, span: number, base: number, amp: number, color: string, z: number): THREE.Mesh {
-  const s = new THREE.Shape();
-  s.moveTo(-span, base - 400);
-  for (let i = 0; i <= n; i++) s.lineTo(-span + (i / n) * span * 2, base + r.range(0.2, 1) * amp);
-  s.lineTo(span, base - 400);
-  s.closePath();
-  const m = new THREE.Mesh(new THREE.ShapeGeometry(s), new THREE.MeshBasicMaterial({ color, fog: true }));
-  m.position.z = z;
-  return m;
+function flat(color: THREE.ColorRepresentation): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({ color, roughness: 1, metalness: 0, flatShading: true });
+}
+
+/** A tower: a square or round shaft, a band, and a dome or pointed roof. */
+function tower(r: Rng, mats: THREE.Material[], scale: number): THREE.Group {
+  const g = new THREE.Group();
+  const round = r.chance(0.5);
+  const w = r.range(18, 34) * scale;
+  const h = r.range(80, 220) * scale;
+  const shaft = new THREE.Mesh(round ? new THREE.CylinderGeometry(w / 2, w / 2, h, 12) : new THREE.BoxGeometry(w, h, w), mats[0]);
+  shaft.position.y = h / 2;
+  g.add(shaft);
+  const band = new THREE.Mesh(round ? new THREE.CylinderGeometry(w * 0.62, w * 0.62, w * 0.25, 12) : new THREE.BoxGeometry(w * 1.25, w * 0.25, w * 1.25), mats[1]);
+  band.position.y = h;
+  g.add(band);
+  const roof = r.chance(0.5)
+    ? new THREE.Mesh(new THREE.SphereGeometry(w * 0.55, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), mats[2])
+    : new THREE.Mesh(new THREE.ConeGeometry(w * 0.7, w * 1.4, round ? 12 : 4), mats[2]);
+  roof.position.y = h + w * (roof.geometry.type === 'ConeGeometry' ? 0.82 : 0.12);
+  if (!round) roof.rotation.y = Math.PI / 4;
+  g.add(roof);
+  // A floating island of tiers underneath.
+  const isle = new THREE.Mesh(new THREE.ConeGeometry(w * 1.3, w * 2.2, 4), mats[1]);
+  isle.rotation.set(Math.PI, Math.PI / 4, 0);
+  isle.position.y = -w * 1.1;
+  g.add(isle);
+  return g;
+}
+
+/** A free-standing arch: two pillars and a curved top. */
+function arch(r: Rng, m: THREE.Material, scale: number): THREE.Group {
+  const g = new THREE.Group();
+  const w = r.range(40, 80) * scale;
+  const h = r.range(50, 110) * scale;
+  const t = w * 0.18;
+  for (const side of [-1, 1]) {
+    const p = new THREE.Mesh(new THREE.BoxGeometry(t, h, t), m);
+    p.position.set((side * (w - t)) / 2, h / 2, 0);
+    g.add(p);
+  }
+  const top = new THREE.Mesh(new THREE.TorusGeometry((w - t) / 2, t / 2, 6, 16, Math.PI), m);
+  top.position.y = h;
+  g.add(top);
+  return g;
+}
+
+/** A floating flight of stairs. */
+function stairs(r: Rng, m: THREE.Material, scale: number): THREE.Group {
+  const g = new THREE.Group();
+  const n = Math.round(r.range(5, 10));
+  const step = 9 * scale;
+  for (let i = 0; i < n; i++) {
+    const s = new THREE.Mesh(new THREE.BoxGeometry(step * 1.4, step * 0.6, step * 3), m);
+    s.position.set(i * step * 1.4, i * step * 0.6, 0);
+    g.add(s);
+  }
+  return g;
 }
 
 export function buildBackdrop(theme: StageTheme, scene: THREE.Scene): Backdrop {
-  const art = THEMES[theme];
+  const sky = SKIES[theme];
+  const look = STAGE_LOOKS[theme];
   const r = new Rng(theme.length * 131 + 7);
   const root = new THREE.Group();
-  scene.background = skyTexture(art.sky);
-  const fogColor = new THREE.Color(art.sky[Math.floor(art.sky.length * 0.6)][1]);
-  scene.fog = new THREE.Fog(fogColor, 400, 2600);
-  const spin: THREE.Object3D[] = [];
+  scene.background = skyTexture(sky.stops);
+  scene.fog = new THREE.Fog(new THREE.Color(sky.haze), 300, 2200);
+  const mats = [flat(look.tiers[0]), flat(look.tiers[2]), flat(look.top), flat(look.tiers[1])];
+  const drift: { o: THREE.Object3D; y: number; k: number }[] = [];
 
-  // Stars for the night skies.
-  if (theme === 'void' || theme === 'city' || theme === 'dusk') {
-    const n = theme === 'void' ? 1400 : 500;
+  if (sky.stars) {
+    const n = 900;
     const pos = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) {
       pos[i * 3] = r.range(-2600, 2600);
-      pos[i * 3 + 1] = r.range(theme === 'dusk' ? 500 : -400, 1800);
-      pos[i * 3 + 2] = -2200 + r.range(-200, 200);
+      pos[i * 3 + 1] = r.range(0, 1800);
+      pos[i * 3 + 2] = -2400;
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    root.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 4, sizeAttenuation: true, transparent: true, opacity: 0.8, fog: false })));
+    root.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xfff4e0, size: 3.5, transparent: true, opacity: 0.85, fog: false })));
+  }
+  if (sky.sun) {
+    const sun = new THREE.Mesh(new THREE.CircleGeometry(150, 48), new THREE.MeshBasicMaterial({ color: sky.sun, fog: false }));
+    sun.position.set(-420, 180, -2300);
+    root.add(sun);
   }
 
-  if (theme === 'void') {
-    // A huge planet below and behind the stage, lit from one side.
-    const planet = new THREE.Mesh(new THREE.SphereGeometry(900, 64, 48), new THREE.MeshStandardMaterial({ color: 0x2a2f6a, roughness: 0.8, emissive: 0x0a0c24 }));
-    planet.position.set(300, -1150, -1900);
-    root.add(planet);
-    spin.push(planet);
-    const halo = new THREE.Mesh(new THREE.TorusGeometry(1300, 6, 8, 160), new THREE.MeshBasicMaterial({ color: 0x6ef3ff, transparent: true, opacity: 0.35, fog: false }));
-    halo.position.copy(planet.position);
-    halo.rotation.x = 1.25;
-    root.add(halo);
-  } else if (theme === 'dusk') {
-    // A low sun and layered mountains fading into the haze.
-    const sun = new THREE.Mesh(new THREE.CircleGeometry(160, 48), new THREE.MeshBasicMaterial({ color: 0xffd9a0, fog: false }));
-    sun.position.set(-300, 40, -2300);
-    root.add(sun);
-    root.add(ridge(r, 30, 2600, -260, 380, art.far, -1700));
-    root.add(ridge(r, 24, 2000, -230, 260, art.near, -1100));
-  } else if (theme === 'city') {
-    // Towers with lit windows.
-    const box = new THREE.BoxGeometry(1, 1, 1);
-    const dark = new THREE.MeshStandardMaterial({ color: 0x141a3a, roughness: 0.6, metalness: 0.4 });
-    const lit = new THREE.MeshStandardMaterial({ color: 0x141a3a, emissive: 0xffd27a, emissiveIntensity: 0.55 });
-    for (let row = 0; row < 2; row++) {
-      const z = row ? -1500 : -800;
-      for (let x = -1800; x < 1800; x += r.range(50, 110)) {
-        const w = r.range(40, 90);
-        const h = r.range(200, 700) * (row ? 1.4 : 1);
-        const b = new THREE.Mesh(box, dark);
-        b.scale.set(w, h, w);
-        b.position.set(x, -300 + h / 2, z + r.range(-80, 80));
-        root.add(b);
-        // A few lit window bands.
-        for (let k = 0; k < 4; k++) {
-          if (!r.chance(0.6)) continue;
-          const band = new THREE.Mesh(box, lit);
-          band.scale.set(w * 1.01, r.range(4, 10), w * 1.01);
-          band.position.set(b.position.x, -300 + r.range(0.2, 0.95) * h, b.position.z);
-          root.add(band);
-        }
-      }
-    }
-  } else if (theme === 'forge') {
-    // Rock pillars over a sea of lava.
-    const lava = new THREE.Mesh(new THREE.PlaneGeometry(6000, 3000), new THREE.MeshStandardMaterial({ color: 0x2a0800, emissive: 0xff4a10, emissiveIntensity: 0.9 }));
-    lava.rotation.x = -Math.PI / 2;
-    lava.position.set(0, -260, -1200);
-    root.add(lava);
-    const rock = new THREE.MeshStandardMaterial({ color: 0x1c0d0a, roughness: 1 });
-    for (let i = 0; i < 26; i++) {
-      const h = r.range(200, 900);
-      const p = new THREE.Mesh(new THREE.CylinderGeometry(r.range(15, 50), r.range(60, 140), h, 6), rock);
-      p.position.set(r.range(-1800, 1800), -260 + h / 2, r.range(-2200, -500));
-      p.rotation.y = r.range(0, 3);
-      root.add(p);
-    }
-    const glow = new THREE.PointLight(0xff5a1a, 3, 900, 1.2);
-    glow.position.set(0, -150, -100);
-    root.add(glow);
+  // Monuments in two rings of distance, kept away from the middle so the stage reads clearly.
+  for (let i = 0; i < 14; i++) {
+    const far = i % 2 === 0;
+    const z = far ? r.range(-1500, -1000) : r.range(-750, -380);
+    const side = i % 4 < 2 ? -1 : 1;
+    const x = side * r.range(far ? 150 : 220, far ? 1300 : 800);
+    const y = r.range(-160, 60);
+    const scale = far ? 1.6 : 1;
+    const kind = r.next();
+    const o = kind < 0.55 ? tower(r, mats, scale) : kind < 0.8 ? arch(r, mats[1], scale) : stairs(r, mats[3], scale);
+    o.position.set(x, y, z);
+    o.rotation.y = r.range(-0.6, 0.6);
+    root.add(o);
+    drift.push({ o, y, k: r.range(0, 6.28) });
   }
 
   return {
     root,
     update(t: number): void {
-      for (const s of spin) s.rotation.y = t * 0.0004;
+      // Monuments bob very slowly, as if floating.
+      for (const d of drift) d.o.position.y = d.y + Math.sin(t * 0.008 + d.k) * 6;
     },
   };
 }

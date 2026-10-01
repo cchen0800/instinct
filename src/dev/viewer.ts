@@ -11,6 +11,7 @@ import { basePose, compileAnim, computeJoints, sampleAnim } from '../sim/rig.ts'
 import type { AnimDef, AnimId } from '../sim/types.ts';
 import { FighterView } from '../render3d/fighter-view.ts';
 import { loadModels } from '../render3d/models.ts';
+import { studioEnv } from '../render3d/env.ts';
 
 const q = new URLSearchParams(location.search);
 const what = q.get('move') ?? 'anim:idle';
@@ -19,6 +20,10 @@ const every = Number(q.get('every') ?? 6);
 const frame0 = Number(q.get('frame') ?? 0);
 /** Focus on one slot (index) up close. */
 const focus = q.get('focus');
+/** Close-up zoom (1 = whole body, 4 = head). */
+const zoom = Number(q.get('zoom') ?? 1);
+/** Height the close-up looks at. */
+const lookY = Number(q.get('y') ?? 10);
 
 interface Slot { f: Fighter; view: FighterView; fr: number }
 const slots: Slot[] = [];
@@ -69,6 +74,8 @@ gl.shadowMap.enabled = true;
 document.body.appendChild(gl.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#2a2a38');
+scene.environment = studioEnv(gl);
+scene.environmentIntensity = 0.6;
 scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x30283a, 1.1));
 const key = new THREE.DirectionalLight(0xfff1e0, 2.6);
 key.position.set(-60, 140, 160);
@@ -92,8 +99,8 @@ function draw(): void {
   if (focus !== null) {
     const s = slots[Number(focus)];
     const cx = s ? s.f.x : 0;
-    cam.position.set(cx, 10, 26 / 2 / t);
-    cam.lookAt(cx, 10, 0);
+    cam.position.set(cx, lookY, 26 / 2 / t / zoom);
+    cam.lookAt(cx, lookY, 0);
   } else {
     const halfW = x / 2 + 4;
     const dist = Math.max(halfW / cam.aspect, 12) / t;

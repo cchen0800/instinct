@@ -7,6 +7,7 @@ import type { Camera } from '../render/camera.ts';
 import { buildBackdrop, type Backdrop } from './backdrop.ts';
 import { FighterView } from './fighter-view.ts';
 import { loadModels } from './models.ts';
+import { studioEnv } from './env.ts';
 import { buildStage, type StageMeshes } from './stage-mesh.ts';
 
 /** Vertical field of view. Narrow, like Smash, so the stage looks flat-on with a little depth. */
@@ -36,6 +37,8 @@ export class World3D {
     this.gl.toneMappingExposure = 1.05;
     this.gl.shadowMap.enabled = true;
     this.gl.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.scene.environment = studioEnv(this.gl);
+    this.scene.environmentIntensity = 0.6;
 
     // Lighting: a warm key from the upper front, a cool rim from behind, soft sky fill.
     this.scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x30283a, 1.1));
@@ -96,6 +99,12 @@ export class World3D {
     this.camera.position.set(cx, cy, dist);
     this.camera.lookAt(cx, cy, 0);
     this.camera.far = dist + 3000;
+    // Haze starts behind the stage, so only the far scenery fades.
+    const fog = this.scene.fog as THREE.Fog | null;
+    if (fog) {
+      fog.near = dist + 150;
+      fog.far = dist + 2300;
+    }
     this.camera.updateProjectionMatrix();
     this.key.target.position.set(cx, 0, 0);
     this.key.position.set(cx - 60, 140, 160);

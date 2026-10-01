@@ -11,6 +11,10 @@ import type { Palette } from '../sim/types.ts';
 import { LOOKS_3D, type Look3D, type Paint, type PropCtx, type Region, regionOf } from './looks.ts';
 import { model } from './models.ts';
 import { type BoneKey, Retarget } from './retarget.ts';
+import { RobotBody } from './robot-body.ts';
+
+/** Fighters drawn as rigid robots instead of a skinned model. */
+const ROBOTS = new Set(['talos']);
 
 const UP = new THREE.Vector3(0, 1, 0);
 const tmpJ = {} as Joints;
@@ -137,8 +141,9 @@ const BASE_BONES: Partial<Record<BoneKey, string>> = {
 
 function paintColor(pal: Palette, p: Paint): THREE.Color | null {
   if (p === 'skin') return null;
+  if (typeof p === 'string' && p.startsWith('#')) return new THREE.Color(p);
   if (Array.isArray(p)) return new THREE.Color(pal[p[0]] as string).lerp(new THREE.Color(pal[p[1]] as string), p[2]);
-  return new THREE.Color(pal[p] as string);
+  return new THREE.Color(pal[p as keyof Palette] as string);
 }
 
 /**
@@ -272,17 +277,23 @@ class ModelBody {
     const wp = (b: THREE.Bone | undefined) => (b ? b.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3());
     const head = wp(B.head);
     const neck = wp(B.neck);
-    const headR = Math.max(0.09, (head.y - neck.y) * 1.1);
-    head.y += headR * 0.75;
-    head.z += headR * 0.1;
+    // The skull: measured from the top of the body mesh, since the head bone sits at its base.
+    let top = 0;
+    this.model.traverse((o) => {
+      const m = o as THREE.SkinnedMesh;
+      if (!m.isSkinnedMesh) return;
+      m.geometry.computeBoundingBox();
+      top = Math.max(top, m.geometry.boundingBox?.max.y ?? 0);
+    });
+    const headR = 0.118 * (top / 1.8);
+    head.set(0, top - headR * 1.02, head.z + headR * 0.05);
+    void neck;
     const ctx: PropCtx = {
       pal,
       head,
       headR,
-      shoulderN: wp(B.upperArmN),
-      shoulderF: wp(B.upperArmF),
-      add: (bone, obj) => {
-        const key: BoneKey = bone === 'head' ? 'head' : bone === 'chest' ? 'chest' : bone === 'hips' ? 'hips' : bone;
+      pos: (key) => wp(B[key]),
+      add: (key, obj) => {
         const b = B[key];
         this.model.add(obj);
         obj.updateMatrixWorld(true);
@@ -394,6 +405,7 @@ export class FighterView {
   readonly root = new THREE.Group();
   private stand: Mannequin;
   private body: ModelBody | null = null;
+  private robot: RobotBody | null = null;
   f: Fighter;
 
   constructor(f: Fighter) {
@@ -404,6 +416,13 @@ export class FighterView {
   }
 
   private tryModel(): void {
+    if (ROBOTS.has(this.f.char.id)) {
+      if (this.robot) return;
+      this.robot = new RobotBody(this.f);
+      this.root.remove(this.stand.root);
+      this.root.add(this.robot.root);
+      return;
+    }
     const look = LOOKS_3D[this.f.char.id];
     const base = look ? model(look.body) : null;
     if (!look || !base) return;
@@ -415,6 +434,7 @@ export class FighterView {
 
   /** The head's place in the world (the stand-in's head before the model loads). */
   headPos(out: THREE.Vector3): THREE.Vector3 {
+    if (this.robot) return this.robot.headPos(out);
     if (this.body) {
       const p = this.body.headPos(out);
       if (p) return p;
@@ -428,13 +448,14 @@ export class FighterView {
     this.f = f;
     this.stand.f = f;
     if (this.body) this.body.f = f;
+    if (this.robot) this.robot.f = f;
   }
 
   update(t: number, tintOverride?: string | null): void {
     const f = this.f;
-    if (!this.body) {
+    if (!this.body && !this.robot) {
       this.tryModel();
-      if (!this.body) {
+      if (!this.body && !this.robot) {
         this.stand.update(t);
         return;
       }
@@ -447,6 +468,7 @@ export class FighterView {
     if (f.state === 'attack' && f.charging && t % 6 < 3) tint = CHARGE;
     if (tintOverride) tint = new THREE.Color(tintOverride);
     const j = computeJoints(f.char.rig, f.display, tmpJ);
-    this.body.update(j, tint);
+    if (this.robot) this.robot.update(j, tint, t);
+    else this.body?.update(j, tint);
   }
 }
