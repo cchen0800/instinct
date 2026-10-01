@@ -80,6 +80,7 @@ export class App {
   }
 
   draw(): void {
+    this.r.beginDraw();
     this.scene.draw(this);
     if (this.fade > 0) {
       const { ctx, W, H, dpr } = this.r;

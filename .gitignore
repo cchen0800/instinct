@@ -14,3 +14,6 @@ out/
 *.db
 *.sqlite*
 __pycache__/
+
+# Raw 3D model sources (33 MB). tools/pack-models.sh says where they come from; src/assets holds the packed copies.
+assets/models/

@@ -8,6 +8,7 @@ import { Effects } from './effects.ts';
 import { drawBoxes, drawFighter, drawShield } from './fighter-draw.ts';
 import { Hud, bigText } from './hud.ts';
 import { drawBackground, drawRespawnPlatform, drawStage } from './stage-draw.ts';
+import { World3D } from '../render3d/world.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -27,13 +28,26 @@ export class Renderer {
   koZoom = 0;
   koColor = '#ff3b4e';
   private matchRef: Match | null = null;
+  /** The 3D view of the stage and fighters, or null if WebGL is missing. The 2D canvas draws on top. */
+  world: World3D | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
-    const ctx = canvas.getContext('2d', { alpha: false });
+    const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('no 2d context');
     this.ctx = ctx;
+    canvas.style.position = 'relative';
+    try {
+      this.world = new World3D(canvas);
+    } catch {
+      this.world = null;
+    }
     this.resize();
+  }
+
+  /** Called before each screen draws. Only a match shows the 3D view; menus draw in 2D alone. */
+  beginDraw(): void {
+    this.world?.show(false);
   }
 
   resize(): void {
@@ -42,6 +56,7 @@ export class Renderer {
     this.H = this.canvas.clientHeight || window.innerHeight;
     this.canvas.width = Math.round(this.W * this.dpr);
     this.canvas.height = Math.round(this.H * this.dpr);
+    this.world?.resize(this.W, this.H, this.dpr);
   }
 
   /** Feed this frame's sim events to the effects system. */
@@ -121,7 +136,13 @@ export class Renderer {
     }
     const { ctx, W, H, dpr } = this;
     this.cam.update(m, W, H);
-    drawBackground(ctx, m.stage.def.theme, this.cam, W, H, dpr, t);
+    const w3 = this.world;
+    if (w3) {
+      w3.show(true);
+      w3.render(m, this.cam, W, H, t);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    } else drawBackground(ctx, m.stage.def.theme, this.cam, W, H, dpr, t);
 
     if (this.koZoom > 0) {
       // Darken the world behind the dramatic zoom.
@@ -131,15 +152,17 @@ export class Renderer {
     }
 
     this.setWorld();
-    drawStage(ctx, m.stage, t);
+    if (!w3) drawStage(ctx, m.stage, t);
 
     for (const f of m.fighters) {
       if (f.state === 'respawn') drawRespawnPlatform(ctx, f.x, f.y, fighterColor(m, f), t);
-      this.drawShadow(m, f);
+      if (!w3) this.drawShadow(m, f);
     }
     this.drawTrails(m);
-    const order = [...m.fighters].sort((a, b) => Number(a.state === 'attack') - Number(b.state === 'attack'));
-    for (const f of order) this.drawOne(f, t);
+    if (!w3) {
+      const order = [...m.fighters].sort((a, b) => Number(a.state === 'attack') - Number(b.state === 'attack'));
+      for (const f of order) this.drawOne(f, t);
+    }
     for (const f of m.fighters) if (f.isShielding()) drawShield(ctx, f, t);
     for (const p of m.projectiles) this.drawProjectile(p, t);
     this.fx.draw(ctx);

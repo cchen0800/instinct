@@ -13,11 +13,16 @@
     "cpu": "node tools/cpu-test.ts"
   },
   "devDependencies": {
+    "@gltf-transform/cli": "^4.5.1",
     "@napi-rs/canvas": "^1.0.9",
     "@types/node": "^26.6.3",
     "typescript": "^7.0.2",
     "vite": "^8.3.1",
     "vite-plugin-singlefile": "^2.3.3",
     "vitest": "^5.0.3"
+  },
+  "dependencies": {
+    "@types/three": "^0.186.0",
+    "three": "^0.186.1"
   }
 }
