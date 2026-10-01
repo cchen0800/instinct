@@ -3,7 +3,9 @@
 A local platform fighter in the style of Smash Ultimate. Chris plays against CPU fighters on this Mac, with a keyboard or a PS5 controller. All characters and art are original. The movement and attack timing copy Ultimate's real numbers.
 
 ## Stack
-- Vite and TypeScript, drawn on a 2D canvas. No game engine.
+- Vite and TypeScript. Matches draw in 3D with Three.js (`src/render3d/`) on a canvas behind a 2D canvas. The 2D canvas still draws effects, projectiles, the HUD and every menu. No game engine.
+- 3D fighters are Quaternius base bodies (CC0) in costumes and props from `src/render3d/looks.ts`. Each frame `retarget.ts` turns the model's bones to match the 2D skeleton, so the hitboxes and the model stay together. Raw models live in `assets/models/` (not in git); `tools/pack-models.sh` packs them into `src/assets/`.
+- `http://localhost:5199/viewer.html` freezes fighters in a pose for checking the 3D models: `?move=fsmash&frame=13`, `?char=kestrel&move=fsmash&every=6`, `?focus=2` for a close-up.
 - The simulation (`src/sim/`) is plain TypeScript. It runs at a fixed 60 steps per second and uses no browser features, so it also runs in Node for tests.
 - Drawing (`src/render/`), input (`src/game/input.ts`) and sound (`src/audio/`) read the simulation. They never change it.
 - Each character is one file in `src/characters/`. A character is data: body sizes, speeds, and a list of moves with frame timings and hit circles. The roster: BLAZE (Mario's numbers), VOLT (Fox), GRANITE (Bowser), KESTREL (Marth).
