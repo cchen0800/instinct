@@ -946,7 +946,7 @@ export class Cpu {
 
     // ---- projectile
     const nb = k.moves.get('nspecial');
-    if (nb?.proj && (freeGround || (!f.grounded && f.isActionable()))) {
+    if (nb?.proj && (nb.def.ready?.(f, m) ?? true) && (freeGround || (!f.grounded && f.isActionable()))) {
       for (const d of freeGround ? [face, -face] : [face]) {
         const turn = d !== face;
         const t = this.projectileHit(m, nb, d, turn ? 2 : 1, tr);
@@ -1422,6 +1422,23 @@ export class Cpu {
     const mv = f.move;
     if (!mv) return out;
     if (!f.grounded) {
+      if (mv.heldFlight) {
+        // A fuel flight only rises while special is held. Below the stage top, steer to just outside
+        // the edge so the ledge catches the fighter. Above it, drift in and let go once over the stage.
+        const [x1, x2] = this.edges(m);
+        const side = f.x < (x1 + x2) / 2 ? -1 : 1;
+        const edge = side < 0 ? x1 : x2;
+        const beyond = (f.x - edge) * side;
+        if (f.y < this.top(m) + 2) {
+          const d = edge + side * (f.attrs.width + 1.5) - f.x;
+          out.x = Math.abs(d) > 1.5 ? sign(d) : 0;
+          out.special = this.offstage(m, f);
+        } else {
+          out.x = -side;
+          out.special = beyond > -2;
+        }
+        return out;
+      }
       if (this.offstage(m, f) && mv.special) {
         // Aim the stick at a point just outside and above the ledge: drift-steered recoveries
         // drift that way, and aimed ones (rockets, dashes) fly that way.

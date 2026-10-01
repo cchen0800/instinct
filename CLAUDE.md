@@ -8,7 +8,7 @@ A local platform fighter in the style of Smash Ultimate. Chris plays against CPU
 - `http://localhost:5199/viewer.html` freezes fighters in a pose for checking the 3D models: `?move=fsmash&frame=13`, `?char=kestrel&move=fsmash&every=6`, `?focus=2` for a close-up.
 - The simulation (`src/sim/`) is plain TypeScript. It runs at a fixed 60 steps per second and uses no browser features, so it also runs in Node for tests.
 - Drawing (`src/render/`), input (`src/game/input.ts`) and sound (`src/audio/`) read the simulation. They never change it.
-- Each character is one file in `src/characters/`. A character is data: body sizes, speeds, and a list of moves with frame timings and hit circles. The roster: BLAZE (Mario's numbers), VOLT (Fox), GRANITE (Bowser), KESTREL (Marth).
+- Each character is one file in `src/characters/`. A character is data: body sizes, speeds, and a list of moves with frame timings and hit circles. The roster: BLAZE (Mario's numbers), VOLT (Fox), TALOS (R.O.B.), KESTREL (Marth). GRANITE (Bowser) still sits in `granite.ts` but is out of the roster.
 - Screens live in `src/game/scenes/` (title, menus, character and stage select, battle, results, gauntlet, options, controls). `src/game/app.ts` switches between them and saves settings and records in the browser.
 - The CPU player is `src/sim/ai/cpu.ts`. It reads each move's real hit circles and motion from `src/sim/ai/knowledge.ts`, and it sees the game through a delay that shrinks with its level (1 to 9).
 - Sound is made live in code (`src/audio/`). There are no audio files.
@@ -19,7 +19,7 @@ A local platform fighter in the style of Smash Ultimate. Chris plays against CPU
 - `npm run build` makes one self-contained `dist/index.html` that opens offline.
 - `npm test` runs the headless tests. `node tools/smoke.ts` plays a random match and fails on broken numbers.
 - `node tools/strip.ts <character> <move>` draws every frame of a move into `out/`, with its hit circles, so you can check an animation by eye.
-- `node tools/cpu-test.ts 9 9 6 final volt granite` plays CPU against CPU (levels, games, stage, fighters) and prints wins, KOs, self-KOs and the moves each CPU chose.
+- `node tools/cpu-test.ts 9 9 6 final volt talos` plays CPU against CPU (levels, games, stage, fighters) and prints wins, KOs, self-KOs and the moves each CPU chose.
 - `node tools/ai-scenarios.ts 9 20` sets up fixed situations (recover, punish, tech, edgeguard) and counts how often the CPU handles each one. The CPU plays BLAZE unless you name a fighter: `node tools/ai-scenarios.ts 9 20 '' volt`.
 - `node tools/ko-causes.ts volt kestrel 6 final` prints how every KO in CPU games happened (percent, move, side, frames since the last hit, and whether the hit landed off the stage). Add `TRACE=1` to see the last moves before a failed return to the stage (`TRACE=90` shows 90 lines).
 - `tools/round-robin.sh 12` plays every pair of fighters on every stage at CPU level 9 and prints total wins. 12 games per pair per stage gives 144 games per fighter in about 20 seconds. Use 12, not 3: at 3 the totals swing by 4 or more by luck.

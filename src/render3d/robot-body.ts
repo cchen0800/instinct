@@ -155,6 +155,7 @@ export class RobotBody {
     crest.position.set(-hr * 0.1, hr * 1.0, 0);
     crest.rotation.z = 0.25;
     this.head.add(helm, face, eye, crest);
+    this.head.scale.setScalar(0.78);
     this.inner.add(this.head);
 
     this.inner.rotation.y = -TURN;

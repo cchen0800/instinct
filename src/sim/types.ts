@@ -251,6 +251,10 @@ export interface MoveDef {
   commandGrab?: string;
   /** Only once per airtime (side specials that boost recovery). */
   oncePerAir?: boolean;
+  /** A flight that keeps going while special is held (fuel flights). The CPU holds the button and steers. */
+  heldFlight?: boolean;
+  /** The CPU only fires this projectile when this returns true (moves that must recharge). */
+  ready?: (f: Fighter, m: Match) => boolean;
 }
 
 export interface ChainDef {

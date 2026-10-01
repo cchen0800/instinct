@@ -296,37 +296,37 @@ Ultimate, fresh (not stale). Intangible frames are inclusive. Totals come from U
 
 Units: u/f for speeds, u/f^2 for accelerations, u for heights.
 
-| Attribute | Mario | Fox | Bowser | Marth | Jigglypuff | Captain Falcon |
-|---|---|---|---|---|---|---|
-| Weight | 98 | 77 | 135 | 90 | 68 | 104 |
-| Walk speed | 1.155 | 1.523 | 0.901 | 1.575 | 0.735 | 0.987 |
-| Initial dash speed | 1.936 | 2.09 | 2.255 | 2.255 | 1.65 | 1.98 |
-| Run speed | 1.76 | 2.402 | 1.971 | 1.964 | 1.271 | 2.552 |
-| Run accel base + additional | 0.044 + 0.10978 | 0.044 + 0.12221 | 0.044 + 0.07128 | 0.044 + 0.0902 | 0.044 + 0.09119 | 0.11 + 0.066 |
-| Initial dash length (frames) / pivot dash | 10 / 12 | 10 / 12 | 13 / 15 | 10 / 12 | 13 / 15 | 15 / 17 |
-| Traction (ground friction) | 0.102 | 0.115 | 0.104 | 0.114 | 0.087 | 0.105 |
-| Air speed (max sideways) | 1.208 | 1.11 | 1.155 | 1.071 | 1.332 | 1.218 |
-| Air accel base / additional (sum) | 0.01 / 0.07 (0.08) | 0.01 / 0.08 (0.09) | 0.01 / 0.04 (0.05) | 0.01 / 0.07 (0.08) | 0.05 / 0.08 (0.13) | 0.01 / 0.065 (0.075) |
-| Air friction | 0.015 | 0.015 | 0.0075 | 0.00375 | 0.0375 | 0.0075 |
-| Gravity | 0.087 | 0.23 | 0.125 | 0.075 | 0.053 | 0.12 |
-| Fall speed | 1.5 | 2.1 | 1.77 | 1.58 | 0.98 | 1.865 |
-| Fast fall speed | 2.4 | 3.36 | 2.832 | 2.528 | 1.568 | 2.984 |
-| Gravity during vertical launch (max fall 1.8 for all) | 0.074928 | 0.067872 | 0.08736 | 0.07224 | 0.064848 | 0.076944 |
-| Jumpsquat (frames) | 3 | 3 | 3 | 3 | 3 | 3 |
-| Full hop height | 36.33 | 35.0 | 33.0 | 33.66 | 19.79 | 37.31 |
-| Full hop: height covered in first 4 frames | 19.98 | 19.25 | 18.15 | 18.51 | 10.88 | 20.52 |
-| Short hop height | 17.54 | 16.4 | 15.7 | 16.26 | 11.26 | 17.98 |
-| Midair jump height | 36.33 | 37.0 | 32.61 | 33.66 | 19.79 ([SW] says 24.87, conflict) | 37.31 |
-| Midair jumps | 1 | 1 | 1 | 1 | 5 | 1 |
-| Air time SH / FH / SH-fast-fall / FH-fast-fall (frames) [UFD] | 40 / 56 / 28 / 39 | 24 / 36 / 17 / 27 | 31 / 45 / 22 / 31 | 41 / 55 / 28 / 38 | 41 / 51 / 29 / 35 | 34 / 48 / 24 / 34 |
-| Soft / hard landing lag (frames) | 2 / 4 | 2 / 4 | 2 / 6 | 2 / 4 | 2 / 4 | 2 / 4 |
-| Aerial landing lag N / F / B / U / D | 6 / 17 / 6 / 6 / 15 | 7 / 18 / 9 / 13 / 17 | 15 / 14 / 24 / 17 / 34 | 7 / 10 / 10 / 8 / 14 | 9 / 9 / 8 / 9 / 12 | 7 / 18 / 10 / 10 / 12 |
-| Wall jump / crawl | yes / no | yes / no | no / yes | no / no | no / no | yes / no |
-| Wall jump height, first jump (u) [SW] | 31.563 | 25.35 | n/a | n/a | n/a | 41.6 |
-| Crawl speed forward / back (u/f) [SW] | n/a | n/a | 0.7 / 0.5 | n/a | n/a | n/a |
-| Body size multiplier | 1.0 | 1.08 | 0.82 | 0.95 | 1.0 | 1.03 |
-| Shield radius at full HP (u) | 9.7 | 9.2 | 18.5 | 11.9 | 9.6 | 11.1 |
-| Shield break launch height (u) | 44.1 | 58.0 | 39.61 | 38.0 | 936.84 | 45.3 |
+| Attribute | Mario | Fox | Bowser | Marth | Jigglypuff | Captain Falcon | R.O.B. |
+|---|---|---|---|---|---|---|---|
+| Weight | 98 | 77 | 135 | 90 | 68 | 104 | 106 |
+| Walk speed | 1.155 | 1.523 | 0.901 | 1.575 | 0.735 | 0.987 | 1.178 |
+| Initial dash speed | 1.936 | 2.09 | 2.255 | 2.255 | 1.65 | 1.98 | 2.002 |
+| Run speed | 1.76 | 2.402 | 1.971 | 1.964 | 1.271 | 2.552 | 1.725 |
+| Run accel base + additional | 0.044 + 0.10978 | 0.044 + 0.12221 | 0.044 + 0.07128 | 0.044 + 0.0902 | 0.044 + 0.09119 | 0.11 + 0.066 | 0.044 + 0.12408 |
+| Initial dash length (frames) / pivot dash | 10 / 12 | 10 / 12 | 13 / 15 | 10 / 12 | 13 / 15 | 15 / 17 | ? |
+| Traction (ground friction) | 0.102 | 0.115 | 0.104 | 0.114 | 0.087 | 0.105 | 0.105 |
+| Air speed (max sideways) | 1.208 | 1.11 | 1.155 | 1.071 | 1.332 | 1.218 | 1.134 |
+| Air accel base / additional (sum) | 0.01 / 0.07 (0.08) | 0.01 / 0.08 (0.09) | 0.01 / 0.04 (0.05) | 0.01 / 0.07 (0.08) | 0.05 / 0.08 (0.13) | 0.01 / 0.065 (0.075) | 0.04 / 0.045 (0.085) |
+| Air friction | 0.015 | 0.015 | 0.0075 | 0.00375 | 0.0375 | 0.0075 | 0.015 |
+| Gravity | 0.087 | 0.23 | 0.125 | 0.075 | 0.053 | 0.12 | 0.09 |
+| Fall speed | 1.5 | 2.1 | 1.77 | 1.58 | 0.98 | 1.865 | 1.6 |
+| Fast fall speed | 2.4 | 3.36 | 2.832 | 2.528 | 1.568 | 2.984 | 2.56 |
+| Gravity during vertical launch (max fall 1.8 for all) | 0.074928 | 0.067872 | 0.08736 | 0.07224 | 0.064848 | 0.076944 | 0.077616 |
+| Jumpsquat (frames) | 3 | 3 | 3 | 3 | 3 | 3 | 3 |
+| Full hop height | 36.33 | 35.0 | 33.0 | 33.66 | 19.79 | 37.31 | 38.0 |
+| Full hop: height covered in first 4 frames | 19.98 | 19.25 | 18.15 | 18.51 | 10.88 | 20.52 | ? |
+| Short hop height | 17.54 | 16.4 | 15.7 | 16.26 | 11.26 | 17.98 | 18.38 |
+| Midair jump height | 36.33 | 37.0 | 32.61 | 33.66 | 19.79 ([SW] says 24.87, conflict) | 37.31 | 38.0 |
+| Midair jumps | 1 | 1 | 1 | 1 | 5 | 1 | 1 |
+| Air time SH / FH / SH-fast-fall / FH-fast-fall (frames) [UFD] | 40 / 56 / 28 / 39 | 24 / 36 / 17 / 27 | 31 / 45 / 22 / 31 | 41 / 55 / 28 / 38 | 41 / 51 / 29 / 35 | 34 / 48 / 24 / 34 | 40 / 56 / 28 / 38 |
+| Soft / hard landing lag (frames) | 2 / 4 | 2 / 4 | 2 / 6 | 2 / 4 | 2 / 4 | 2 / 4 | 2 / 4 |
+| Aerial landing lag N / F / B / U / D | 6 / 17 / 6 / 6 / 15 | 7 / 18 / 9 / 13 / 17 | 15 / 14 / 24 / 17 / 34 | 7 / 10 / 10 / 8 / 14 | 9 / 9 / 8 / 9 / 12 | 7 / 18 / 10 / 10 / 12 | 7 / 9 / 13 / 13 / 13 |
+| Wall jump / crawl | yes / no | yes / no | no / yes | no / no | no / no | yes / no | no / no |
+| Wall jump height, first jump (u) [SW] | 31.563 | 25.35 | n/a | n/a | n/a | 41.6 | n/a |
+| Crawl speed forward / back (u/f) [SW] | n/a | n/a | 0.7 / 0.5 | n/a | n/a | n/a | n/a |
+| Body size multiplier | 1.0 | 1.08 | 0.82 | 0.95 | 1.0 | 1.03 | 1.0 |
+| Shield radius at full HP (u) | 9.7 | 9.2 | 18.5 | 11.9 | 9.6 | 11.1 | 13.4 |
+| Shield break launch height (u) | 44.1 | 58.0 | 39.61 | 38.0 | 936.84 | 45.3 | 41.0 |
 
 Melee, same six fighters (for comparison; from the SmashWiki ranking tables):
 
@@ -556,6 +556,60 @@ Specials
 | Dolphin Slash (up B) | 5 | 5-6 early (11.0), 6-11 late (7.0) | landing lag 24 | 11.0 / 7.0 | 74 or * | 70 / 20 | 74 / 90 | intangible 4-5 on the ground, 1-5 in the air |
 | Counter (down B) | 6 | counter window 6-27 | 65 on whiff | counter hit: 8% minimum, or x1.2 of the blocked hit | * | 90 | 60 | counter hit starts frame 4 after trigger, FAF 41; intangible 1-7 plus freeze frames |
 
+### 3.5 R.O.B.
+
+Timing (start, active, FAF, landing lag, auto-cancel) from [UFD]. Damage, angle, BKB, KBG from [KH] (patch 3.1.0 page). Attributes in section 2 come from [CALC] `Data/robot/data.json`, which holds fighter parameters only and no move data for R.O.B. Special-move behavior (fuel, charge levels, reflect) from [UFD], [KH] and [SW] (R.O.B._(SSBU), Robo_Burner, Robo_Beam, Gyro, Arm_Rotor pages). Where UFD and KH differ by 1 frame of FAF I used UFD.
+
+Ground
+
+| Move | Start | Active | FAF | Dmg | Angle | BKB | KBG | Notes |
+|---|---|---|---|---|---|---|---|---|
+| Jab 1 | 3 | 3-4 | 21 | 3.0 | * / * / 180 / * | 18 / 18 / 40 / 18 | 15 | jab 2 from frame 11; no rapid jab |
+| Jab 2 | 3 | 3-4 | 21 | 3.0 | * | 40 | 120 | |
+| Ftilt | 7 | 7-9 | 34 | 7.0 body / 8.0 arm / 10.0 tip | * | 48 | 77 | can be angled; KH FAF 34, UFD total 33 |
+| Utilt | 4 / 6 | 4-5 / 6-7 | 27 | hit 1: 3.0; hit 2: 5.0 tip / 6.0 middle | hit 1: 90 / 105 / 105; hit 2: 90 | hit 1: FKB 60 / 50 / 50; hit 2: 55 | 100 / 80 | |
+| Dtilt | 3 | 3 | 15 | 5.0 | * | 2 | 100 | 20% trip chance [KH] |
+| Dash attack | 7 | 7-8 | 32 | 7.0 | 60 | 70 / 65 | 70 | |
+| Fsmash | 16 | 16-17 | 55 | 15.0 close / 11.5 far / 6.0 farther | 41 | 32 | 105 / 110 / 110 | charge hold frame 6; can be angled; [SW] text says frame 19, UFD and KH say 16 |
+| Usmash | 10 / 14 | launcher 10-11; flames 14-18 | 49 | launcher 3.0; flames 14.0 close / 13.0 far | launcher 111; flames 80 / 85 | launcher FKB 135; flames 40 | 100; 98 | launcher hits grounded targets only; charge hold frame 7 |
+| Dsmash | 7 / 11 / 16 | 7-8 / 11-12 / 16 | 46 | 3.5 / 3.0 / 5.0 | 170 / 170 / 33 | 20 / 20 / 37 | 20 / 20 / 160 | charge hold frame 3; the last hit launches behind R.O.B. [SW] |
+
+Aerials
+
+| Move | Start | Active | FAF | LL | AC | Dmg | Angle | BKB | KBG | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Nair | 14 | 14-32 | 48 | 7 | 33+ | 7.5 body / 9.5 tip | 70 / 60 | 52 / 48 | 83 / 90 | |
+| Fair | 6 | 6-8 | 36 | 9 | 25+ | 7.0 | * | 30 | 90 | |
+| Bair | 19 | 19-23 clean, 24-32 late | 53 | 13 | 46+ | 15.0 / 13.0; late 9.0 / 7.5 | 35 | 41 / 35; late 35 | 87 / 83; late 76 / 74 | pushes R.O.B. forward a little [SW] |
+| Uair | 7, 9, 13, 17; 23 | 1 frame each; 23-24 | 52 | 13 | 40+ | 1.5 x4 / 4.0 | 120 or 240 / 70 | 70 or 25 / 45 | 20 / 180 | |
+| Dair | 20 | 20-21 clean, 22-26 late | 70 | 13 | 45+ | clean 12.0 / 11.0 / 11.0 / 6.0; late 8.0 / 11.0 / 8.0 / 6.0 | clean 80 / 280 / 45 / *; late * / 280 / * / * | clean 10 / 20 / 30 / 10; late 30 / 20 / 30 / 10 | 100 / 110 / 100 / 100 | order: close, middle on aerial targets (meteor), middle on grounded targets, far |
+
+Grabs and throws
+
+| Move | Start | Active | FAF | Dmg | Angle | BKB | KBG | Notes |
+|---|---|---|---|---|---|---|---|---|
+| Standing grab | 6 | 6-7 | 38 | | | | | |
+| Dash grab | 9 | 9-10 | 46 | | | | | |
+| Pivot grab | 10 | 10-11 | 41 | | | | | |
+| Pummel | 1 | | 19 | 1.3 | | | | total includes 13 hitlag frames |
+| Fthrow | release 11 | | 24 | 8.0 | 45 | 60 | 65 | |
+| Bthrow | release 12 | | 27 | 10.0 | 45 | 60 | 65 | |
+| Uthrow | release 59 | | 82 | 12.0 | 80 | 60 | 70 | UFD release 58 |
+| Dthrow | release 50 | | 76 | 5.0 | ? | ? | ? | buries: 30 + 0.4 x percent before the throw frames [KH] |
+
+Specials
+
+| Move | Start | Active | FAF | Dmg | Angle | BKB | KBG | Notes |
+|---|---|---|---|---|---|---|---|---|
+| Robo Beam (neutral B), no charge | 25 | 25-27 | 50 | 7.0 | * | 40 | 95 | a short burst at the eye only; the same burst comes out with every beam |
+| Robo Beam, charged | 25 | beam 25-43 | 50 | 4.5 beam; 11.5 point blank (burst + beam) | 60 | 70 | 40 | needs 160 frames since the last shot; the counter starts at 300 at match start [KH]; pierces and ricochets [SW] |
+| Super Robo Beam | 25 | beam 25-66 | 50 | 15.0 beam; 22.0 point blank | 45 | 50 | 43 | needs 860 frames (14.3 s) since the last shot [KH, SW] |
+| Arm Rotor (side B) | 13 | loop 13, 14-37 (rehit 5); final 44 | 86 | 1.5 loop / 3.0 final | 367 loop / 45 final | FKB 40-50 loop / 40 final | 65-70 / 210 | reflects frames 13-35 (x1.5 [SW]); mashing extends the loop to 107 frames total [UFD] |
+| Robo Burner (up B) | | | can act on frame 25 | | | | | fuel lasts up to 143 frames [UFD]; refills on the ground in about 1.5 s [SW]; not helpless; intangible 2-4 on the ground; flight speed: ? |
+| Gyro (down B) | 9 (uncharged; 3 after the 6-frame start into the charge) | | 37 (43 at full charge) | 6.1-8.7 uncharged, 7.2-10.8 full charge [SW] (UFD 3.6-10.7) | ? | ? | ? | full charge on frame 98 [UFD] (KH 90); damage depends on the top's speed; one top at a time; it becomes an item |
+
+Ledge attack 9%, getup attacks 7% (trip 5%) [SW]. Their frames: ?
+
 ---
 
 ## 4. Stages
@@ -587,10 +641,10 @@ Coordinates are in game units. x = 0 is the center. y = 0 is the main platform t
 
 ## Sources
 
-- SmashWiki: https://www.ssbwiki.com/ pages Knockback, Hitlag, Hitstun, Rage, Directional_influence, Smash_directional_influence, Sakurai_angle, Shield, Shieldstun, Stun, Perfect_shield, Stale_Moves, Jump, Lag, L-canceling, Crouch_cancel, Air_dodge, Spot_dodge, Roll, Ledge, Grab, Tech, Meteor_smash, Blast_line, Revival_platform, Initial_dash, Weight, Traction, Gravity, Falling_speed, Air_speed, Air_acceleration, Walk_speed, Wall_jump, Crawl, Landing_lag, Mario_(SSBU), Fox_(SSBU), Bowser_(SSBU).
-- Ultimate Frame Data: https://ultimateframedata.com/ (mario, fox, bowser, marth, captain_falcon, jigglypuff)
-- Kurogane Hammer: https://kuroganehammer.com/Ultimate/Fox, /Bowser, /Marth, /Stages (use the host without "www"; the www host has a bad certificate)
-- SSBU-Calculator (datamined fighter parameters, hitboxes, stage level files, decompiled formulas): https://github.com/rubendal/SSBU-Calculator (Data/<fighter>/data.json, Data/Stages/ssbustagedata.json, js/formulas.js, js/knockback.js)
+- SmashWiki: https://www.ssbwiki.com/ pages Knockback, Hitlag, Hitstun, Rage, Directional_influence, Smash_directional_influence, Sakurai_angle, Shield, Shieldstun, Stun, Perfect_shield, Stale_Moves, Jump, Lag, L-canceling, Crouch_cancel, Air_dodge, Spot_dodge, Roll, Ledge, Grab, Tech, Meteor_smash, Blast_line, Revival_platform, Initial_dash, Weight, Traction, Gravity, Falling_speed, Air_speed, Air_acceleration, Walk_speed, Wall_jump, Crawl, Landing_lag, Mario_(SSBU), Fox_(SSBU), Bowser_(SSBU), R.O.B._(SSBU), Robo_Burner, Robo_Beam, Gyro, Arm_Rotor.
+- Ultimate Frame Data: https://ultimateframedata.com/ (mario, fox, bowser, marth, captain_falcon, jigglypuff, rob)
+- Kurogane Hammer: https://kuroganehammer.com/Ultimate/Fox, /Bowser, /Marth, /R.O.B, /Stages (use the host without "www"; the www host has a bad certificate)
+- SSBU-Calculator (datamined fighter parameters, hitboxes, stage level files, decompiled formulas): https://github.com/rubendal/SSBU-Calculator (Data/<fighter>/data.json, including Data/robot/data.json for R.O.B., Data/Stages/ssbustagedata.json, js/formulas.js, js/knockback.js)
 - Dragdown: https://dragdown.wiki/wiki/SSBU/System_Mechanics/Ledge, /Knockdown, /Defense, /Attacks
 - libmelee: https://github.com/altf4/libmelee/blob/master/melee/stages.py (Melee stage numbers, originally from Magus420 on Smashboards)
 - Smashboards (search snippet only, not opened): Melee tech frames, https://smashboards.com/threads/techs-missed-techs-everything-you-need-to-know.286855/
