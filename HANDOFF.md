@@ -74,6 +74,11 @@ done
 - **Loops with no limit in the browser's JavaScript tool.** They return "Internal error". Always cap the loop count.
 - **`rm` with a wildcard.** A safety check blocks it. Write test output into a new folder with a timestamp in its name instead.
 - **One shell variable holding two words.** The shell is zsh, so `$p` holding "volt kestrel" stays one argument. Use `for a b in volt kestrel granite blaze; do ...; done` for pairs.
+- **Making every CPU smarter to close KESTREL's lead (tried 2026-09-30, reverted).** Chris chose this over weakening her. Three changes, measured with `tools/round-robin.sh 12` (288 games, 144 per fighter; KESTREL won 128 before):
+  - Fear of attacks that leave the CPU open inside the opponent's reach, plus waiting just outside a longer reach. KESTREL 129, BLAZE fell from 55 to 41 wins, and the "punish a missed forward smash" score dropped from 18 to 12.
+  - Dodging or hitting back while coming back to the stage, and mixing high and low aim when the ledge is guarded. GRANITE's failed returns fell from 39 to 25, but KESTREL rose to 135, because she uses the same brain.
+  - Lesson: any change to the shared CPU also makes KESTREL better, so her lead stays near 90%. The diff is saved at `out/smarter-cpu-experiment-2026-09-30.patch`.
+  - Key finding: VOLT and GRANITE lose most stocks to hits that land while they are off the stage (VOLT 51 of 71 deaths, GRANITE 52 of 67). `ko-causes` now marks these "(hit while off the stage)".
 - **The preview tool's config.** `preview_start` reads `~/.claude/launch.json`, not the repo's `.claude/launch.json`. The `instinct` dev server entry (port 5199) lives there.
 
 ## Next steps

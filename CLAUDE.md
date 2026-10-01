@@ -19,7 +19,8 @@ A local platform fighter in the style of Smash Ultimate. Chris plays against CPU
 - `node tools/strip.ts <character> <move>` draws every frame of a move into `out/`, with its hit circles, so you can check an animation by eye.
 - `node tools/cpu-test.ts 9 9 6 final volt granite` plays CPU against CPU (levels, games, stage, fighters) and prints wins, KOs, self-KOs and the moves each CPU chose.
 - `node tools/ai-scenarios.ts 9 20` sets up fixed situations (recover, punish, tech, edgeguard) and counts how often the CPU handles each one. The CPU plays BLAZE unless you name a fighter: `node tools/ai-scenarios.ts 9 20 '' volt`.
-- `node tools/ko-causes.ts volt kestrel 6 final` prints how every KO in CPU games happened (percent, move, side, frames since the last hit). Add `TRACE=1` to see the last moves before a failed return to the stage.
+- `node tools/ko-causes.ts volt kestrel 6 final` prints how every KO in CPU games happened (percent, move, side, frames since the last hit, and whether the hit landed off the stage). Add `TRACE=1` to see the last moves before a failed return to the stage (`TRACE=90` shows 90 lines).
+- `tools/round-robin.sh 12` plays every pair of fighters on every stage at CPU level 9 and prints total wins. 12 games per pair per stage gives 144 games per fighter in about 20 seconds. Use 12, not 3: at 3 the totals swing by 4 or more by luck.
 - `npm run app` builds the game and installs `~/Applications/Instinct.app`. The app opens the game full screen in its own Chrome window. Run it again after any change.
 
 ## Rules for changes

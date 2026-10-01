@@ -29,7 +29,7 @@ for (let g = 0; g < Number(gamesArg); g++) {
     seed,
   });
   const cpus = m.fighters.map((f, i) => new Cpu(f, LEVEL, seed * 31 + i * 7919));
-  const last = [0, 1].map(() => ({ move: '-', frame: 0, pct: 0, kb: 0, ang: 0 }));
+  const last = [0, 1].map(() => ({ move: '-', frame: 0, pct: 0, kb: 0, ang: 0, off: false }));
   const trail: string[][] = [[], []];
   let frame = 0;
   while (m.phase !== 'end' && frame < 60 * 60 * 6) {
@@ -44,7 +44,9 @@ for (let g = 0; g < Number(gamesArg); g++) {
     });
     for (const e of m.events) {
       if (e.t === 'hit') {
-        last[e.v] = { move: m.fighters[e.a].moveId ?? 'projectile', frame, pct: m.fighters[e.v].percent, kb: e.kb, ang: e.ang };
+        const v = m.fighters[e.v];
+        const [x1, x2] = m.stage.mainEdges();
+        last[e.v] = { move: m.fighters[e.a].moveId ?? 'projectile', frame, pct: v.percent, kb: e.kb, ang: e.ang, off: v.x < x1 || v.x > x2 || v.y < m.stage.def.solids[0].top - 1 };
       }
       if (e.t !== 'ko') continue;
       const l = last[e.v];
@@ -54,13 +56,13 @@ for (let g = 0; g < Number(gamesArg); g++) {
       const cause = `${who} by ${fell ? 'falling' : l.move}`;
       byCause.set(cause, (byCause.get(cause) ?? 0) + 1);
       koPercents[e.v].push(l.pct);
-      console.log(`game ${g + 1} ${who.padEnd(8)} KO at ${l.pct.toFixed(0).padStart(3)}% by ${l.move.padEnd(12)} kb ${l.kb.toFixed(0).padStart(3)} angle ${l.ang.toFixed(0).padStart(3)} side ${e.side} ${gap}f after the hit`);
+      console.log(`game ${g + 1} ${who.padEnd(8)} KO at ${l.pct.toFixed(0).padStart(3)}% by ${l.move.padEnd(12)} kb ${l.kb.toFixed(0).padStart(3)} angle ${l.ang.toFixed(0).padStart(3)} side ${e.side} ${gap}f after the hit${l.off ? ' (hit while off the stage)' : ''}`);
       if (fell && process.env.TRACE) {
         // One line per change of state, for me or the foe.
         const key = (t: string) => t.split('@')[0] + '|' + t.split('| foe ')[1].split('@')[0];
         const compact: string[] = [];
         for (const t of trail[e.v]) if (!compact.length || key(compact[compact.length - 1]) !== key(t)) compact.push(t);
-        console.log('   ' + compact.slice(-40).join('\n   '));
+        console.log('   ' + compact.slice(-(Number(process.env.TRACE) > 1 ? Number(process.env.TRACE) : 40)).join('\n   '));
       }
     }
   }
