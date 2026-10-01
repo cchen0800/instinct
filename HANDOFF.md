@@ -1,0 +1,97 @@
+# Instinct handoff (2026-09-30)
+
+Read this first, then the repo's `CLAUDE.md`. `CLAUDE.md` explains the code layout, the tools, and the words this repo uses (frame, hitbox, knockback, hitstun).
+
+## Goal
+
+Chris wants his own Smash Bros. Ultimate on this Mac. It must be fun and engaging, and he plays it against CPU opponents with a keyboard or a PS5 controller. He picked the Ultimate feel and the name Instinct. His rules:
+
+- **Original characters and art.** No Nintendo names or art.
+- **Ultimate's real numbers.** Movement, attack timing, damage and launch values come from `docs/smash-reference.md`, which lists its sources.
+- **Local only.** The game runs on this MacBook. It is not deployed to the Mac Mini.
+
+## Current progress
+
+The game is complete and playable. All work is committed and pushed (latest commit 5bdc4a7), except three things: this file, `tools/ko-causes.ts`, and the line about that tool in `CLAUDE.md`.
+
+- **Fighters:** BLAZE (Mario's numbers), VOLT (Fox), GRANITE (Bowser), KESTREL (Marth). One file each in `src/characters/`.
+- **Stages:** proving, final, skyline, forge.
+- **Screens and modes:** title, main menu, fighter select, stage select, battle, pause, results, gauntlet (a run of CPU fights, including 2 against 1), training, options, controls.
+- **CPU:** levels 1 to 9, in `src/sim/ai/cpu.ts`.
+- **Sound:** music, hit sounds and an announcer, all made in code (`src/audio/`). There are no audio files.
+- **Mac app:** `npm run app` builds the game and installs `~/Applications/Instinct.app`. The app opens the game full screen in its own Chrome window, so Google Chrome must stay installed. Saves live in that window's Chrome profile at `~/Library/Application Support/Instinct/chrome`.
+- **Backup:** private GitHub repo `cchen0800/instinct`. `origin` points only at GitHub, so a push deploys nothing.
+
+Checks that pass on the latest commit:
+
+- `npx tsc --noEmit` is clean, `npm test` passes 12 of 12, and `node tools/smoke.ts` is OK.
+- Scenario scores at CPU level 9, 20 tries each (`node tools/ai-scenarios.ts 9 20 '' <fighter>`). Use these as the baseline to spot a regression:
+
+| Situation | BLAZE | VOLT | GRANITE | KESTREL |
+|---|---|---|---|---|
+| Block a close forward smash | 19 | 15 | 19 | 17 |
+| Punish a missed forward smash | 18 | 18 | 13 | 18 |
+| All four recovery tests and the ledge test | 20 | 20 | 20 | 20 |
+| Hit a falling opponent again (juggle) | 20 | 20 | 19 | 20 |
+| Hit an opponent who is coming back to the stage | 16 | 20 | 16 | 19 |
+| Catch yourself when slammed into the floor (tech) | 18 | 18 | 18 | 18 |
+
+- CPU against CPU, both at level 9, 3 games for every pair of fighters on every stage (36 games per fighter): KESTREL won 34, BLAZE 15, GRANITE 15, VOLT 8. No fighter fell off the stage with nobody's help, and no game ran out of time.
+
+## What worked
+
+- **Characters as data.** A fighter is body sizes, speeds, and a list of moves with frame timings and hit circles. One builder agent can make a whole fighter alone in one file.
+- **Testing with no screen.** The game logic runs in Node, so these tools test it fast:
+  - `tools/cpu-test.ts` plays CPU against CPU and prints wins, KOs and the moves each CPU chose.
+  - `tools/ai-scenarios.ts` sets up one situation many times. The 4th argument picks the CPU's fighter.
+  - `tools/ko-causes.ts` (new) prints how every KO happened: percent, move, side, and frames since the last hit. With `TRACE=1` it also prints the last states before each failed return to the stage. This tool found all the recovery bugs listed below.
+  - `tools/strip.ts` draws every frame of a move, so you can check an animation by eye.
+- **The full round robin in parallel.** Run this with bash, not zsh (zsh counts arrays from 1). It finishes all 72 games in a few minutes. Each output file has one line that starts with `{"wins"` and holds the totals as JSON.
+
+```bash
+C=(blaze volt granite kestrel)
+for s in proving final skyline forge; do
+  for ((i = 0; i < 4; i++)); do for ((j = i + 1; j < 4; j++)); do
+    node tools/cpu-test.ts 9 9 3 "$s" "${C[$i]}" "${C[$j]}" > "out/rr-$s-${C[$i]}-${C[$j]}.txt" 2>&1 &
+  done; done
+  wait
+done
+```
+
+- **Fixing the engine, not the character.** KESTREL's builder worked around an engine bug inside her move script. Fixing the engine rule instead fixed it for every fighter.
+- **GitHub on the personal account without switching.** The active `gh` account on this Mac is the work account (scchen080). Prefix one command with `GH_TOKEN="$(gh auth token -u cchen0800)"` to run it as the personal account. `git push` works without this, because both tokens are in the macOS keychain.
+- **A quick start link.** Add `?quick&char=kestrel&foe=volt&stage=final&level=9` to the game's URL to start a fight at once.
+
+## What didn't work (do not repeat)
+
+- **Recovery tests with BLAZE only.** `ai-scenarios` used to put every CPU on BLAZE. All recovery tests passed, while CPU VOLT and KESTREL fell to their deaths in real games. Test each fighter, and run `ko-causes` on real matches.
+- **The CPU's old recovery rules.** Commit 5bdc4a7 fixed three bugs:
+  - The CPU used any side special to cover distance. VOLT's side special leaves him unable to act until he lands, and KESTREL's barely moves her. Now the CPU uses a side special like VOLT's only when it reaches the ledge, and KESTREL has `sideBRecovery: false`.
+  - While a move ran off the stage, the recovery code held the stick flat toward the stage. So VOLT's rocket always fired flat, under the ledge. Now the move's own aiming code (`duringMove` in `cpu.ts`) steers.
+  - The "too fast to tech" limit counted the fighter's own falling speed. Fast fallers like VOLT could almost never tech. The reference says only the launch speed counts, and the code now does that.
+- **Charge and counter power left out.** `applyHit` in `src/sim/match.ts` ignored charge and counter power for shield damage and launch power. This is fixed.
+- **The browser pane as a live view.** When the pane is not focused, the game loop runs in slow motion, and screenshots can show old frames. Step the game by hand in the page: call `window.app.tick()` many times, then `window.app.draw()`, then take the screenshot.
+- **Loops with no limit in the browser's JavaScript tool.** They return "Internal error". Always cap the loop count.
+- **`rm` with a wildcard.** A safety check blocks it. Write test output into a new folder with a timestamp in its name instead.
+- **One shell variable holding two words.** The shell is zsh, so `$p` holding "volt kestrel" stays one argument. Use `for a b in volt kestrel granite blaze; do ...; done` for pairs.
+- **The preview tool's config.** `preview_start` reads `~/.claude/launch.json`, not the repo's `.claude/launch.json`. The `instinct` dev server entry (port 5199) lives there.
+
+## Next steps
+
+1. **Ask Chris about balance.** KESTREL wins 34 of 36 CPU games. Her moves and body stats match Marth's exactly. Do not change her numbers unless Chris chooses even fights over exact Ultimate numbers. If he wants balance, these are better levers than her data:
+   - Teach the other CPUs to respect sword reach. They approach with risky dash-into-up-smash moves and walk into her forward smash and down tilt.
+   - Look at VOLT's way back to the stage. His rocket charges for 42 frames, so KESTREL hits him out of it at the ledge. `ko-causes` lists these KOs as "falling", because the KO comes long after the hit.
+2. **Commit the three uncommitted files** with the personal identity. End the commit message with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`, then push.
+3. **Fix small known problems if there is time.** None of them breaks the game.
+   - KESTREL's neutral special (Shatterpoint) breaks a full shield after about 5 frames of charge. Ultimate needs about 12. It uses `shieldMult: 3.6` (`src/characters/kestrel.ts:544`) as an approximation.
+   - The counter math (`src/sim/match.ts:361`) divides by a fixed 10. KESTREL's `mult: 1.5` makes her counter deal 1.2 times the blocked hit. A second fighter with a counter needs this to use its own counter hit's damage.
+   - A held opponent sits at KESTREL's sword hand (`holdVictim`, `src/sim/fighter.ts:1458`). It looks odd but does not change play.
+   - `tools/strip.ts` cuts off long blades at the cell edge and skips move scripts. So KESTREL's back air shows a jump at frame 12 that the game does not have.
+   - On a few KESTREL frames her arm nearly covers her face: up tilt 9 to 13, up air 8 to 10, up special 15 to 18, forward smash 10, back air 7. On turn-around frames she squeezes side-on and the blade crosses her head: back air 3, down smash 14 to 17, get-up attack 19 to 21, back throw 9 and 28.
+4. **After any change,** run the checks in "Current progress", then `npm run app` so the installed game updates.
+
+## Chris's rules for this work
+
+- Plain words, active voice, no em dashes anywhere. Reply in one short paragraph.
+- File decisions and findings into `~/context/` and memory without asking, then say what you saved in one line. This project's entries: the Instinct row in `~/context/INDEX.md`, the hobbies line in `~/context/personal.md`, and the memory file `instinct-fighting-game.md`.
+- Use the personal git identity (cchen0800) only. Never the work identity.
