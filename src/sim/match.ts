@@ -377,7 +377,7 @@ export class Match {
 
     // Shield.
     if (v.isShielding()) {
-      const sd = h.dmg * stale * SHIELD_DMG_MULT * (mv?.shieldMult ?? 1) + (h.shieldDmg ?? 0);
+      const sd = base * stale * SHIELD_DMG_MULT * (mv?.shieldMult ?? 1) + (h.shieldDmg ?? 0);
       v.shield -= sd;
       const shl = Math.floor(hl * SHIELD_HITLAG_MULT);
       if (!proj) a.hitlag = shl;
@@ -430,8 +430,8 @@ export class Match {
       const ty = (proj ? proj.y : hit.y) - v.centerY();
       launch = { kb: 0, ang: 0, hitstun: 12, tumble: false, vel: [tx * 0.18 + (proj ? 0 : a.vx + a.kbx), ty * 0.18 + (proj ? 0 : a.vy)] };
     } else {
-      // Only 30% of staling reaches knockback.
-      const dKb = h.dmg * (mv?.charge && a.chargeFrames > 0 ? base / h.dmg : 1) * (1 - 0.3 * (1 - stale));
+      // Only 30% of staling reaches knockback. Charge and counter power count in full.
+      const dKb = base * (1 - 0.3 * (1 - stale));
       kb = Match.knockback(h, dKb, pAfter, v.attrs.weight, Match.rage(a.percent));
       const la = this.launchAngle(h, a, v, kb, proj);
       launch = { kb, ang: la.ang, hitstun: Match.hitstun(kb), tumble: kb > TUMBLE_KB, speedMult: la.speed };

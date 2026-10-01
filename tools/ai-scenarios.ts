@@ -1,5 +1,5 @@
 // Small staged situations to check single CPU skills, each run many times with different seeds.
-// Usage: node tools/ai-scenarios.ts [level=9] [trials=20] [only=<scenario name>]
+// Usage: node tools/ai-scenarios.ts [level=9] [trials=20] [only=<scenario name or empty>] [cpu fighter=blaze]
 import { charById } from '../src/characters/index.ts';
 import { Cpu } from '../src/sim/ai/cpu.ts';
 import type { Fighter } from '../src/sim/fighter.ts';
@@ -8,7 +8,7 @@ import { Rng } from '../src/sim/rng.ts';
 import { stageById } from '../src/sim/stage.ts';
 import { type InputFrame, NEUTRAL_INPUT } from '../src/sim/types.ts';
 
-const [levelArg = '9', trialsArg = '20', only = ''] = process.argv.slice(2);
+const [levelArg = '9', trialsArg = '20', only = '', cpuChar = 'blaze'] = process.argv.slice(2);
 const LEVEL = Number(levelArg);
 const TRIALS = Number(trialsArg);
 
@@ -54,7 +54,7 @@ function run(name: string, mk: (rng: Rng) => Setup): void {
     const m = new Match({
       stage: stageById('proving'),
       players: [
-        { char: charById('blaze'), palette: 0, team: 0, cpu: LEVEL, name: 'CPU' },
+        { char: charById(cpuChar), palette: 0, team: 0, cpu: LEVEL, name: 'CPU' },
         { char: charById('blaze'), palette: 1, team: 1, cpu: 0, name: 'Dummy' },
       ],
       stocks: 3, time: 0, teams: false, seed: 900 + i,
@@ -146,6 +146,26 @@ run('recover-low', (r) => {
     dummy: { x: -side * 40 },
     frames: 400,
     done: (_m, c) => c.state === 'ledgeHang' || (c.grounded && c.state !== 'dead'),
+    pass: (_m, c) => c.stocks === 3 && c.state !== 'dead' && c.state !== 'respawn',
+  };
+});
+
+// A medium hit near the ledge launches the CPU off-stage, the way most real stocks are lost. Pass = it gets back.
+run('recover-launched', (r) => {
+  const side = r.chance(0.5) ? -1 : 1;
+  const kb = 100 + r.next() * 60;
+  const ang = 30 + r.next() * 20;
+  return {
+    cpu: { x: side * (55 + r.next() * 20), percent: 40 + r.next() * 40 },
+    dummy: { x: -side * 40 },
+    prep: (_m, c) => {
+      c.grounded = false;
+      c.go('air');
+      c.takeLaunch({ kb, ang: side > 0 ? ang : 180 - ang, hitstun: Match.hitstun(kb), tumble: true }, 0);
+      c.tumbling = true;
+    },
+    frames: 600,
+    done: (_m, c) => c.state === 'ledgeHang' || (c.grounded && c.state !== 'dead' && c.state !== 'respawn'),
     pass: (_m, c) => c.stocks === 3 && c.state !== 'dead' && c.state !== 'respawn',
   };
 });

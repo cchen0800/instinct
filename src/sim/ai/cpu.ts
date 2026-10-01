@@ -1531,8 +1531,10 @@ export class Cpu {
     const below = top - f.y;
     if (beyond <= 0 && below <= 1) return null;
     const toward = -side;
-    out.x = this.recoveryDrift(m);
     const st = f.state;
+    // A move already running steers itself: duringMove aims recovery specials at the ledge.
+    if (st === 'attack' && !f.isActionable()) return null;
+    out.x = this.recoveryDrift(m);
     if (st !== 'air' && st !== 'tumble') return out;
     const ai = f.char.ai;
     const vy = f.vy + f.kby;
@@ -1546,10 +1548,15 @@ export class Cpu {
     if (this.chance((1 - this.sk.recover) * 0.15)) return out;
     const upX = ai.upBx;
     const upY = ai.upBy;
-    const usedSide = f.usedOnce.has('sspecial');
+    // Side special: a move that leaves the fighter helpless is only worth it when it reaches the stage or ledge.
+    const sideMi = this.k.moves.get('sspecialAir') ?? this.k.moves.get('sspecial');
+    const usedSide = f.usedOnce.has('sspecial') || f.usedOnce.has('sspecialAir');
+    const sideX = sideMi ? Math.abs(sideMi.dx[sideMi.def.len] ?? 0) : 0;
+    const sideReaches = beyond <= sideX - 2 && below > -20 && below < 8;
+    const canSide = ai.sideBRecovery && !usedSide && !!sideMi && (!sideMi.def.helpless || sideReaches);
     // Too far sideways: side special or jump early to cover distance.
     if (beyond > upX + 30 && below < 25) {
-      if (ai.sideBRecovery && !usedSide && this.k.moves.has('sspecial') && below > -40) {
+      if (canSide && below > -40) {
         this.plan = [{ n: 1, special: true, x: toward }, { n: 20, x: toward }];
         return this.runPlan(m, out);
       }
@@ -1581,7 +1588,7 @@ export class Cpu {
       return this.runPlan(m, out);
     }
     // Side special as a last boost.
-    if (beyond > upX + 6 && ai.sideBRecovery && !usedSide && this.k.moves.has('sspecial')) {
+    if (beyond > upX + 6 && canSide) {
       this.plan = [{ n: 1, special: true, x: toward }, { n: 16, x: toward }];
       return this.runPlan(m, out);
     }
@@ -1733,7 +1740,7 @@ export class Cpu {
       y += vy + kby;
       if (vy + kby <= 0 && this.landY(m, x, py, y) !== null) {
         hit = t;
-        speed = Math.hypot(kbx, vy + kby);
+        speed = Math.hypot(kbx, kby);
         break;
       }
     }

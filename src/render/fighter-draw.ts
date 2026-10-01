@@ -153,11 +153,14 @@ export function drawFighter(ctx: Ctx, f: Fighter, o: DrawOpts): void {
   const limbW = L.limb * 2;
   const moving = Math.max(-1.5, Math.min(1.5, (f.vx + f.kbx) * f.facing));
 
-  // Behind the body: tail, scarf, ponytail.
+  // Behind the body: tail, scarf, ponytail. They trail behind the body, so a mirrored frame flips them too.
+  // On the ground they rest on the floor instead of hanging through it.
+  const back = p.sx < 0 ? -1 : 1;
+  const floor = f.grounded ? 0 : -Infinity;
   for (const part of L.parts) {
-    if (part.kind === 'tail') drawTail(ctx, j, part.len, col, t, moving);
-    if (part.kind === 'scarf') drawScarf(ctx, j, part.len, col, t, moving, f.vy + f.kby);
-    if (part.kind === 'ponytail') drawPonytail(ctx, j, part.len, col, t, moving, f.vy + f.kby);
+    if (part.kind === 'tail') drawTail(ctx, j, part.len, col, t, moving, back, floor);
+    if (part.kind === 'scarf') drawScarf(ctx, j, part.len, col, t, moving, f.vy + f.kby, back, floor);
+    if (part.kind === 'ponytail') drawPonytail(ctx, j, part.len, col, t, moving, f.vy + f.kby, back, floor);
   }
 
   // Far arm and leg.
@@ -484,44 +487,48 @@ function drawPads(ctx: Ctx, j: Joints, size: number, c: Colors): void {
   ctx.fill();
 }
 
-function drawTail(ctx: Ctx, j: Joints, len: number, c: Colors, t: number, moving: number): void {
-  const base = { x: j.hip.x - 0.8, y: j.hip.y + 0.4 };
+function drawTail(ctx: Ctx, j: Joints, len: number, c: Colors, t: number, moving: number, back: number, floor: number): void {
+  const base = { x: j.hip.x - 0.8 * back, y: j.hip.y + 0.4 };
   const pts: Pt[] = [base];
+  const lo = floor + 1.2 + OUT;
   for (let i = 1; i <= 5; i++) {
     const k = i / 5;
     const sway = Math.sin(t * 0.12 + k * 2.4) * 0.6 * k;
-    pts.push({ x: base.x - k * len * (0.75 + Math.abs(moving) * 0.2), y: base.y + Math.sin(k * 2.2) * len * 0.35 + sway });
+    pts.push({ x: base.x - back * k * len * (0.75 + Math.abs(moving) * 0.2), y: Math.max(lo, base.y + Math.sin(k * 2.2) * len * 0.35 + sway) });
   }
   strokePath(ctx, pts, 2.4 + OUT * 2, OUTLINE);
   strokePath(ctx, pts, 2.4, c.main);
   strokePath(ctx, pts.slice(3), 2.0, c.light);
 }
 
-function drawScarf(ctx: Ctx, j: Joints, len: number, c: Colors, t: number, moving: number, vy: number): void {
-  const base = { x: j.neck.x - 0.2, y: j.neck.y - 0.3 };
-  strokePath(ctx, [{ x: base.x + 1.1, y: base.y }, { x: base.x - 0.9, y: base.y - 0.1 }], 1.4 + OUT * 2, OUTLINE);
-  strokePath(ctx, [{ x: base.x + 1.1, y: base.y }, { x: base.x - 0.9, y: base.y - 0.1 }], 1.4, c.accent);
+function drawScarf(ctx: Ctx, j: Joints, len: number, c: Colors, t: number, moving: number, vy: number, back: number, floor: number): void {
+  const base = { x: j.neck.x - 0.2 * back, y: j.neck.y - 0.3 };
+  const knot = [{ x: base.x + 1.1 * back, y: base.y }, { x: base.x - 0.9 * back, y: base.y - 0.1 }];
+  strokePath(ctx, knot, 1.4 + OUT * 2, OUTLINE);
+  strokePath(ctx, knot, 1.4, c.accent);
   const pts: Pt[] = [base];
   const lift = Math.max(-1, Math.min(1, -vy * 0.4));
+  const lo = floor + 0.6 + OUT;
   for (let i = 1; i <= 6; i++) {
     const k = i / 6;
     const wave = Math.sin(t * 0.3 - i * 0.8) * 0.7 * k;
-    pts.push({ x: base.x - k * len * (0.6 + Math.abs(moving) * 0.35), y: base.y - k * len * 0.25 + wave + lift * k * 2 });
+    pts.push({ x: base.x - back * k * len * (0.6 + Math.abs(moving) * 0.35), y: Math.max(lo, base.y - k * len * 0.25 + wave + lift * k * 2) });
   }
   strokePath(ctx, pts, 1.2 + OUT * 2, OUTLINE);
   strokePath(ctx, pts, 1.2, c.accent);
 }
 
-function drawPonytail(ctx: Ctx, j: Joints, len: number, c: Colors, t: number, moving: number, vy: number): void {
+function drawPonytail(ctx: Ctx, j: Joints, len: number, c: Colors, t: number, moving: number, vy: number, back: number, floor: number): void {
   const R = 2.3;
   const a = j.headAng * DEG;
-  const base = { x: j.head.x - Math.cos(a) * R * 0.9 + Math.sin(a) * R * 0.3, y: j.head.y + Math.sin(a) * R * 0.9 + Math.cos(a) * R * 0.3 };
+  const base = { x: j.head.x + back * (-Math.cos(a) * R * 0.9 + Math.sin(a) * R * 0.3), y: j.head.y + Math.sin(a) * R * 0.9 + Math.cos(a) * R * 0.3 };
   const pts: Pt[] = [base];
   const lift = Math.max(-1, Math.min(1, -vy * 0.5));
+  const lo = floor + 0.95 + OUT;
   for (let i = 1; i <= 5; i++) {
     const k = i / 5;
     const wave = Math.sin(t * 0.18 - i * 0.7) * 0.5 * k;
-    pts.push({ x: base.x - k * len * (0.45 + Math.abs(moving) * 0.3), y: base.y - k * len * 0.75 + wave + lift * k * 2.5 });
+    pts.push({ x: base.x - back * k * len * (0.45 + Math.abs(moving) * 0.3), y: Math.max(lo, base.y - k * len * 0.75 + wave + lift * k * 2.5) });
   }
   strokePath(ctx, pts, 1.9 + OUT * 2, OUTLINE);
   strokePath(ctx, pts, 1.9, c.accent);

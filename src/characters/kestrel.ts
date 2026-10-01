@@ -486,8 +486,6 @@ const airMoves: Record<string, MoveDef> = {
 
 const NB0: P2 = [-1.4, hs * 0.84];
 const NB1: P2 = [2.4, hs * 0.72];
-/** Neutral special: shield damage that the engine's charge does not scale. Added by the move script. */
-const NB_SHIELD_EXTRA = 46;
 
 /** Side special parts: holding up or down when pressing special picks the high or low next part. */
 const dance = (next: string, from: number, to: number) => [
@@ -543,19 +541,12 @@ const specials: Record<string, MoveDef> = {
     len: 50,
     charge: { f: 11, max: 60 },
     chargeMult: 2.7,
-    shieldMult: 3.9,
+    shieldMult: 3.6,
     gravity: 0.6,
     drift: 0.4,
-    // A full charge breaks any shield: the engine scales damage with charge but not shield damage, so add the rest here.
-    script: (f, frame, m) => {
+    // Shield damage grows with charge. An uncharged tip takes about 40 of a shield's 50 points. A short charge breaks a full shield.
+    script: (f, frame) => {
       if (frame === 18 && f.grounded) f.vx = 0.9 * f.facing;
-      if (frame !== 21 || f.chargeFrames <= 0) return;
-      const k = Math.min(1, f.chargeFrames / 60);
-      for (const o of m.fighters) {
-        if (o === f || o.state !== 'shieldStun' || !f.hitList.has(o.id)) continue;
-        o.shield -= NB_SHIELD_EXTRA * k;
-        if (o.shield <= 0) o.breakShield(m);
-      }
     },
     hit: [
       hb([19, 20], { bone: 'wpn', along: TIP, r: 2.2, dmg: 9, ang: 361, bkb: 60, kbg: 100, hitlag: 2, fx: 'slash', sweet: true }),
@@ -1179,5 +1170,5 @@ export const KESTREL: CharacterDef = {
   ],
   anims,
   moves: { ...groundMoves, ...airMoves, ...specials, ...holdMoves },
-  ai: { aggression: 0.5, range: 15, zoner: false, upBx: 12, upBy: 38, sideBRecovery: true },
+  ai: { aggression: 0.5, range: 15, zoner: false, upBx: 12, upBy: 38, sideBRecovery: false },
 };

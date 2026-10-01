@@ -1868,7 +1868,8 @@ export class Fighter {
       case 'hitstun':
       case 'tumble':
         if (this.tumbling || was === 'tumble') {
-          const speed = Math.hypot(this.kbx, impact);
+          // Only the launch counts toward the tech speed limit, not the fighter's own falling speed.
+          const speed = Math.hypot(this.kbx, this.kby);
           this.kbx *= 0.3;
           this.tumbling = false;
           this.hitstun = 0;
