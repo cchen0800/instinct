@@ -5,10 +5,12 @@ import { ROSTER, charById } from '../../characters/index.ts';
 import { rgba, shade } from '../../render/colors.ts';
 import { drawFighterGuide } from '../../render/guide-draw.ts';
 import { BODY, type Glyph, Puppet, UI, backdrop, hints, outBack, outCubic, portColor, setScreen, slant, text } from '../../render/ui.ts';
+import { TRAINING_STAGE } from '../../sim/stage.ts';
 import type { CharacterDef } from '../../sim/types.ts';
 import type { App, Scene } from '../app.ts';
 import type { DeviceId } from '../input.ts';
 import type { SlotSave } from '../save.ts';
+import { BattleScene } from './battle-scene.ts';
 import { GauntletScene } from './gauntlet.ts';
 import { MainMenu } from './main-menu.ts';
 import { StageSelect } from './stage-select.ts';
@@ -44,7 +46,6 @@ export function resolveChar(id: string): CharacterDef {
 }
 
 export class CharacterSelect implements Scene {
-  music = 'menu' as const;
   readonly mode: SelectMode;
   private t = 0;
   private slots: Slot[] = [];
@@ -312,6 +313,11 @@ export class CharacterSelect implements Scene {
     }
     if (this.mode === 'gauntlet') {
       app.go(new GauntletScene(slots[0]));
+      return;
+    }
+    // Training always opens in its own arena. The Training menu can move it to another stage.
+    if (this.mode === 'training') {
+      app.go(new BattleScene({ mode: this.mode, slots }, TRAINING_STAGE));
       return;
     }
     app.go(new StageSelect({ mode: this.mode, slots }));

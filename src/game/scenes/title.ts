@@ -6,7 +6,6 @@ import type { App, Scene } from '../app.ts';
 import { MainMenu } from './main-menu.ts';
 
 export class TitleScene implements Scene {
-  music = 'menu' as const;
   private t = 0;
   private puppets: Puppet[] = [];
   private taunt = 0;

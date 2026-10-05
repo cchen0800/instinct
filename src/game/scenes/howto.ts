@@ -1,5 +1,5 @@
 // How to play: a short book of pages, from the goal of a match to each fighter's special moves.
-// A and D (or left and right) turn the pages. The keys shown are the keyboard defaults.
+// A and D (or left and right) turn the pages. The keys shown are those of the layout in use.
 import { audio } from '../../audio/index.ts';
 import { ROSTER } from '../../characters/index.ts';
 import { rgba } from '../../render/colors.ts';
@@ -7,6 +7,7 @@ import { drawFighterGuide, keyCombo, para } from '../../render/guide-draw.ts';
 import { Puppet, UI, backdrop, hints, setScreen, slant, text } from '../../render/ui.ts';
 import type { CharacterDef } from '../../sim/types.ts';
 import type { App, Scene } from '../app.ts';
+import { labels, layout } from '../keys.ts';
 import { MainMenu } from './main-menu.ts';
 
 interface Page {
@@ -16,75 +17,89 @@ interface Page {
   fighter?: CharacterDef;
 }
 
-const BASE: Page[] = [
-  {
-    title: 'THE GOAL',
-    intro: 'Knock the other fighters off the stage. Each hit adds to the percent under their portrait. The higher the percent, the farther the next hit launches them.',
-    rows: [
-      [['%'], 'Low percent: hits barely move them. Over 100%: a strong hit can send them off the screen.'],
-      [['KO'], 'A fighter who flies past the edge of the screen loses a stock (one life).'],
-      [['★'], 'The last fighter with stocks left wins.'],
-    ],
-  },
-  {
-    title: 'MOVING',
-    intro: 'Move with W, A, S and D. Tap a direction for a quick dash, and keep holding it to run.',
-    rows: [
-      [['A', '/', 'D'], 'Run left or right. Hold Shift with it to walk slowly.'],
-      [['Space'], 'Jump. Tap it for a short hop, hold it for a full jump.'],
-      [['Space'], 'Press it again in the air for a second jump.'],
-      [['S'], 'Crouch. In the air, press it to fall faster.'],
-      [['S'], 'On a floating platform, press it to drop through.'],
-    ],
-  },
-  {
-    title: 'ATTACKING',
-    intro: 'J is your normal attack and K is your special. Hold a direction while you press them to get a different move.',
-    rows: [
-      [['J'], 'Quick attack. Press it a few times for a combo.'],
-      [['W', '/', 'S', '/', 'D', '+', 'J'], 'A stronger hit up, low, or forward.'],
-      [['I', '+', 'D'], 'Smash attack: the strongest hits. Hold I to charge. The arrow keys also smash.'],
-      [['J'], 'In the air: an aerial attack. Hold a direction to pick which one.'],
-      [['K'], 'Special move. Each fighter has four: K alone, and K with W, S, or A/D.'],
-    ],
-  },
-  {
-    title: 'DEFENDING',
-    intro: 'Hold L to put up a shield. It blocks hits but shrinks while you hold it, and breaks if it gets too small.',
-    rows: [
-      [['L', '+', 'A', '/', 'D'], 'Roll away or behind the opponent.'],
-      [['L', '+', 'S'], 'Dodge in place.'],
-      [['L'], 'In the air: air dodge. Add a direction to move while you dodge.'],
-      [['L'], 'Let go of shield right as a hit lands to parry it and get a free hit back.'],
-      [['U'], 'Grab. A grab goes through a shield. Then press a direction to throw.'],
-    ],
-  },
-  {
-    title: 'GETTING BACK',
-    intro: 'When you get knocked off the stage, use your jumps and your up special to get back. Do not jump too early.',
-    rows: [
-      [['Space'], 'Use your second jump to get closer.'],
-      [['W', '+', 'K'], 'Up special: your best move to get back. Most fighters cannot act again until they land.'],
-      [['A', '/', 'D'], 'Hold toward the stage to grab the ledge.'],
-      [['W', '/', 'J', '/', 'L'], 'From the ledge: climb up, attack as you climb, or roll onto the stage. Space jumps.'],
-      [['L'], 'Press it just as you hit the floor or a wall after a big hit, to land safely.'],
-    ],
-  },
-  {
-    title: 'BEATING THE CPU',
-    intro: 'The CPU gets smarter as its level goes up, from 1 to 9. Start around level 3, then climb.',
-    rows: [
-      [['1'], 'Most attacks leave you open for a moment if they miss. Shield, then hit back.'],
-      [['2'], 'Throw the CPU off the stage, then wait at the ledge and hit it as it comes back.'],
-      [['3'], 'Use Training to try moves on a CPU that stands still.'],
-      [['H'], 'Press H in any match to see the hit circles of every attack.'],
-      [['Enter'], 'Pause shows your fighter\'s special moves at any time.'],
-    ],
-  },
-];
+/** The basics pages, written with the keys of the layout in use. */
+function basePages(): Page[] {
+  const k = labels();
+  const aim = layout().id === 'aim';
+  return [
+    {
+      title: 'THE GOAL',
+      intro: 'Knock the other fighters off the stage. Each hit adds to the percent under their portrait. The higher the percent, the farther the next hit launches them.',
+      rows: [
+        [['%'], 'Low percent: hits barely move them. Over 100%: a strong hit can send them off the screen.'],
+        [['KO'], 'A fighter who flies past the edge of the screen loses a stock (one life).'],
+        [['★'], 'The last fighter with stocks left wins.'],
+      ],
+    },
+    {
+      title: 'MOVING',
+      intro: 'Move with W, A, S and D. Tap a direction for a quick dash, and keep holding it to run.',
+      rows: [
+        [['A', '/', 'D'], 'Run left or right. Hold Shift with it to walk slowly.'],
+        [['W'], 'Jump. Tap it for a short hop, hold it for a full jump.'],
+        [['W'], 'Press it again in the air for a second jump.'],
+        [['S'], 'Crouch. In the air, press it to fall faster.'],
+        [['S'], 'On a floating platform, hold it to drop through.'],
+      ],
+    },
+    {
+      title: 'ATTACKING',
+      intro: aim
+        ? 'The left and right arrows attack to that side, and the up arrow is your special. Hold W, A, S or D while you press them to get a different move.'
+        : `${k.attack} is your normal attack and ${k.special} is your special. Hold W, A, S or D while you press them to get a different move.`,
+      rows: aim
+        ? [
+            [['←', '/', '→'], 'Quick attack to that side. Press it a few times for a combo.'],
+            [['D', 'then', '→'], 'A running attack: hold the direction first, then press the arrow. Hold S first for a low hit.'],
+            [k.smash, 'Smash attack: the strongest hits. Press both keys at the same moment. Hold the arrow to charge.'],
+            [['←', '/', '→'], 'In the air: an attack to that side. Hold W or S for up or down. Both arrows hit all around.'],
+            [[k.special], 'Special move. Each fighter has four: the key alone, and with W, S, or A/D.'],
+          ]
+        : [
+            [[k.attack], 'Quick attack. Press it a few times for a combo.'],
+            [['W', '/', 'S', '/', 'D', '+', k.attack], 'A stronger hit up, low, or forward. For up, press both keys at the same moment.'],
+            [k.smash, 'Smash attack: the strongest hits. Hold a direction to aim it, and hold the key to charge.'],
+            [[k.attack], 'In the air: an aerial attack. Hold a direction to pick which one.'],
+            [[k.special], 'Special move. Each fighter has four: the key alone, and with W, S, or A/D.'],
+          ],
+    },
+    {
+      title: 'DEFENDING',
+      intro: `Hold ${k.shield} to put up a shield. It blocks hits but shrinks while you hold it, and breaks if it gets too small.`,
+      rows: [
+        [[k.shield, '+', 'A', '/', 'D'], 'Roll away or behind the opponent.'],
+        [[k.shield, '+', 'S'], 'Dodge in place.'],
+        [[k.shield], 'In the air: air dodge. Add a direction to move while you dodge.'],
+        [[k.shield], 'Let go of shield right as a hit lands to parry it and get a free hit back.'],
+        [k.grab, 'Grab. A grab goes through a shield. Then press a direction to throw.'],
+      ],
+    },
+    {
+      title: 'GETTING BACK',
+      intro: 'When you get knocked off the stage, use your jumps and your up special to get back. Do not jump too early.',
+      rows: [
+        [['W'], 'Use your second jump to get closer.'],
+        [['W', '+', k.special], 'Up special: your best move to get back. Most fighters cannot act again until they land.'],
+        [['A', '/', 'D'], 'Hold toward the stage to grab the ledge.'],
+        [[k.attack, '/', k.shield, '/', 'W'], 'From the ledge: attack as you climb, roll onto the stage, or jump. Hold toward the stage to climb up.'],
+        [[k.shield], 'Press it just as you hit the floor or a wall after a big hit, to land safely.'],
+      ],
+    },
+    {
+      title: 'BEATING THE CPU',
+      intro: 'The CPU gets smarter as its level goes up, from 1 to 9. Start around level 3, then climb.',
+      rows: [
+        [['1'], 'Most attacks leave you open for a moment if they miss. Shield, then hit back.'],
+        [['2'], 'Throw the CPU off the stage, then wait at the ledge and hit it as it comes back.'],
+        [['3'], 'Use Training to try moves on a CPU that stands still.'],
+        [['H'], 'Press H in any match to see the hit circles of every attack.'],
+        [['Enter'], 'Pause shows your fighter\'s special moves at any time.'],
+      ],
+    },
+  ];
+}
 
 export class HowToScene implements Scene {
-  music = 'menu' as const;
   private t = 0;
   private page = 0;
   private turnT = 0;
@@ -94,7 +109,7 @@ export class HowToScene implements Scene {
 
   constructor(back = 0, page = 0) {
     this.back = back;
-    this.pages = [...BASE, ...ROSTER.map((c) => ({ title: c.name, intro: '', fighter: c }))];
+    this.pages = [...basePages(), ...ROSTER.map((c) => ({ title: c.name, intro: '', fighter: c }))];
     this.page = page;
   }
 

@@ -36,6 +36,10 @@ export const THEMES: Record<StageTheme, ThemeArt> = {
     sky: [[0, '#080303'], [0.5, '#220806'], [0.85, '#4a1208'], [1, '#7a2208']],
     far: '#1c0806', near: '#120403', edge: '#ff8a3a', top: '#c8a08a', body1: '#3a2a26', body2: '#120a08', plat: '#4a3630', platTop: '#ff9a4a', accent: '#ff6a1a',
   },
+  grid: {
+    sky: [[0, '#1b2433'], [1, '#2a3648']],
+    far: '#243044', near: '#1f2a3b', edge: '#8fe3c0', top: '#dfe7ee', body1: '#44546a', body2: '#1a2230', plat: '#55667e', platTop: '#8fe3c0', accent: '#33d17a',
+  },
 };
 
 interface Deco {

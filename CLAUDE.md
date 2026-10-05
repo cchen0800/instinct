@@ -11,7 +11,9 @@ A local platform fighter in the style of Smash Ultimate. Chris plays against CPU
 - Each character is one file in `src/characters/`. A character is data: body sizes, speeds, and a list of moves with frame timings and hit circles. The roster: BLAZE (Mario's numbers), WRAITH (Snake), HARRIER (Duck Hunt), KESTREL (Marth). VOLT (Fox), GRANITE (Bowser) and TALOS (R.O.B.) still sit in `volt.ts`, `granite.ts` and `talos.ts` but are out of the roster.
 - Screens live in `src/game/scenes/` (title, menus, character and stage select, battle, results, gauntlet, options, controls). `src/game/app.ts` switches between them and saves settings and records in the browser.
 - The CPU player is `src/sim/ai/cpu.ts`. It reads each move's real hit circles and motion from `src/sim/ai/knowledge.ts`, and it sees the game through a delay that shrinks with its level (1 to 9).
-- Sound is made live in code (`src/audio/`). There are no audio files.
+- Sound is made live in code (`src/audio/`): hit sounds, effects and the announcer. There are no audio files and no music (Chris had all music removed on 2026-10-05).
+- Keyboard: W, A, S and D always move, and W jumps. The four arrow keys are the buttons. `src/game/keys.ts` holds the two layouts and every key label shown on screen. "Four buttons" makes each arrow one button (left attack, down special, right shield, up smash). "Arrows aim" makes left and right attack to that side, up special, down shield. The Controls screen and the Training menu switch between them. Never write a key name into a screen or a guide: use `labels()` or the `{attack}`, `{special}`, `{shield}` marks.
+- Training opens in its own stage, the Training Arena (`TRAINING_STAGE` in `src/sim/stage.ts`, a flat floor with a measuring grid, one square is 10 units). The pause menu there sets what the CPU does (stand, jump, shield, or fight at a level), its damage, the game speed, the layout and the stage. R resets.
 
 ## Run
 - `npm install` once.

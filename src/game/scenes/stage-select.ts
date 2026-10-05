@@ -17,7 +17,6 @@ interface Preview {
 }
 
 export class StageSelect implements Scene {
-  music = 'menu' as const;
   private t = 0;
   private sel = 0;
   private previews: Preview[] = [];

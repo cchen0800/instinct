@@ -30,7 +30,7 @@ export interface StageDef {
   theme: StageTheme;
 }
 
-export type StageTheme = 'dusk' | 'void' | 'city' | 'forge';
+export type StageTheme = 'dusk' | 'void' | 'city' | 'forge' | 'grid';
 
 export interface Ledge {
   id: number;
@@ -187,6 +187,27 @@ export const STAGES: StageDef[] = [
   },
 ];
 
+/**
+ * The Training Arena: a long flat floor with a measuring grid behind it (one square is 10 units),
+ * and one platform on each side. It is only used by Training, so it is not in STAGES.
+ */
+export const TRAINING_STAGE: StageDef = {
+  id: 'arena',
+  name: 'Training Arena',
+  subtitle: 'A long flat floor and a measuring grid.',
+  solids: [{ x1: -110, x2: 110, top: 0, bottom: -32, ledges: true }],
+  platforms: [
+    { x1: -98, x2: -64, y: 24.1 },
+    { x1: 64, x2: 98, y: 24.1 },
+  ],
+  blast: { left: -270, right: 270, top: 190, bottom: -140 },
+  cam: { left: -200, right: 200, top: 130, bottom: -60 },
+  spawns: [[-20, 0], [20, 0], [-45, 0], [45, 0]],
+  respawn: [[0, 60], [-30, 60], [30, 60], [0, 78]],
+  theme: 'grid',
+};
+
 export function stageById(id: string): StageDef {
+  if (id === TRAINING_STAGE.id) return TRAINING_STAGE;
   return STAGES.find((s) => s.id === id) ?? STAGES[0];
 }

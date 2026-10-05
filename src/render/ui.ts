@@ -212,7 +212,7 @@ export type Glyph = 'ok' | 'back' | 'start' | 'x' | 'y' | 'l' | 'r' | 'move' | '
 export function glyphLabel(g: Glyph, dev: DeviceId): string {
   const pad = dev.startsWith('pad');
   if (pad) return { ok: '✕', back: '○', start: 'OPTIONS', x: '□', y: '△', l: 'L1', r: 'R1', move: '◆', lr: 'L1/R1', info: 'R3' }[g];
-  return { ok: 'J', back: 'ESC', start: 'ENTER', x: 'X', y: 'C', l: 'Q', r: 'E', move: 'ARROWS', lr: 'Q/E', info: 'M' }[g];
+  return { ok: 'SPACE', back: 'ESC', start: 'ENTER', x: 'X', y: 'C', l: 'Q', r: 'E', move: 'W A S D', lr: 'Q/E', info: 'M' }[g];
 }
 
 /** A row of [button, meaning] hints along the bottom of the screen. */

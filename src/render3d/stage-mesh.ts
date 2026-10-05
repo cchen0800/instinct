@@ -27,6 +27,7 @@ export const STAGE_LOOKS: Record<StageTheme, StageLook> = {
   void: { top: 0xe9e4f5, tiers: [0xc9bfe6, 0xa99bd6, 0x8a7cc4, 0x6d60a8], shade: 0x2d2550, trim: 0xffd98a, glow: 1.6 },
   city: { top: 0xf1f0e4, tiers: [0xa8d8cf, 0x86c4bd, 0x6aaeb0, 0x55969f], shade: 0x2f5a66, trim: 0xffffff, glow: 0 },
   forge: { top: 0xf3d9b8, tiers: [0xe0a070, 0xcc8358, 0xb06a48, 0x8f533c], shade: 0x4a2a24, trim: 0xffc070, glow: 1.2 },
+  grid: { top: 0xe6ecf2, tiers: [0x9fb0c4, 0x8496ad, 0x6b7d95, 0x55667e], shade: 0x2a3648, trim: 0x8fe3c0, glow: 1.2 },
 };
 
 export interface StageMeshes {

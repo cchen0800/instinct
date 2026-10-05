@@ -1,8 +1,9 @@
 // The app: owns the renderer, input, settings and records, and switches between scenes
 // (title, menus, character select, battle, results) with a short fade.
-import { audio, type TrackId } from '../audio/index.ts';
+import { audio } from '../audio/index.ts';
 import type { Renderer } from '../render/renderer.ts';
 import type { DeviceId, Input, MenuEvents } from './input.ts';
+import { keys } from './keys.ts';
 import { type Records, type Settings, loadRecords, loadSettings, saveRecords, saveSettings } from './save.ts';
 
 export interface Scene {
@@ -11,8 +12,6 @@ export interface Scene {
   /** One 60 Hz step. */
   tick(app: App): void;
   draw(app: App): void;
-  /** Music while this scene is up (null = silence, undefined = keep what is playing). */
-  music?: TrackId | null;
 }
 
 const NO_MENU: MenuEvents = { up: false, down: false, left: false, right: false, ok: false, back: false, start: false, pause: false, x: false, y: false, l: false, r: false, info: false, dev: null };
@@ -40,7 +39,6 @@ export class App {
     this.applySettings();
     this.scene = first;
     first.enter?.(this);
-    if (first.music !== undefined) audio.music(first.music);
   }
 
   /** The device that drives menus: whichever pressed something last. */
@@ -66,7 +64,6 @@ export class App {
         this.scene = this.pending;
         this.pending = null;
         this.scene.enter?.(this);
-        if (this.scene.music !== undefined) audio.music(this.scene.music);
         this.fading = -1;
       }
     } else {
@@ -92,10 +89,10 @@ export class App {
 
   applySettings(): void {
     const s = this.settings;
-    audio.setVolume('music', s.music);
     audio.setVolume('sfx', s.sfx);
     audio.setVolume('voice', s.voice);
     this.input.rumbleOn = s.rumble;
+    keys.layout = s.layout;
     this.input.settings.kb = { tapJump: s.tapJumpKb };
     for (let i = 0; i < 4; i++) this.input.settings['pad' + i] = { tapJump: s.tapJumpPad };
     this.r.cam.shakeScale = s.shake;

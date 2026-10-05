@@ -20,7 +20,6 @@ interface Round {
 type Phase = 'intro' | 'won' | 'lost' | 'over' | 'clear';
 
 export class GauntletScene implements Scene {
-  music = 'menu' as const;
   private t = 0;
   private readonly me: Slot;
   private rounds: Round[] = [];

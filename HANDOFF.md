@@ -57,6 +57,18 @@ HARRIER is a hound with a bird on its head. It uses Duck Hunt's Ultimate numbers
 - **Still open:** one KESTREL self-KO (forge, against WRAITH, game 4). She falls too deep after a back air and her up special hits the underside. It happened before HARRIER existed. HARRIER deals as much damage as BLAZE but gets fewer KOs, like Duck Hunt.
 - **Guesses, marked (approx) in the file:** gourd and disc speeds and lifetimes, the updraft's flight path, the archer's arrow speed and place. The header lists every simplification.
 
+## Keyboard layouts, Training Arena, no music (2026-10-05, not committed yet)
+
+Chris asked for Smash-like controls on W, A, S, D plus the arrow keys only, and a place to practice.
+
+- **Two layouts with a switch** (his choice, so he can feel both): "Four buttons" and "Arrows aim". The layout lives in `src/game/keys.ts` and in the saved settings. He has not picked a winner yet. Ask him which one he kept before you remove the other.
+- **Keyboard help in `src/game/input.ts`:** an attack, special or smash press with no direction held waits 2 frames, so a direction key that lands just after still aims the move. A key tapped faster than one frame still counts once.
+- **Engine rules for the keyboard (`src/sim/fighter.ts`):** W also jumps, so up and attack together give an up tilt, and up and special on the same frame give the up special. An input can carry `aim` (the side an arrow points to); the fighter turns to that side first. CPUs and controllers never send these, and the round robin totals did not change (KESTREL 126, WRAITH 70, BLAZE 65, HARRIER 27).
+- **Limits of "Arrows aim":** a smash needs the direction key and the arrow within 5 frames. There is no up tilt from the ground, and a forward tilt needs Shift (walk).
+- **Training Arena:** see `CLAUDE.md`. The settings (`TRAIN` in `battle-scene.ts`) last until the game closes. A partner that does not fight returns to its set damage 2 seconds after the last hit.
+- **Music is gone:** `music.ts`, `tracks.ts`, `score.ts` and `instruments.ts` were deleted. They are in git history before this change.
+- **Checks on this version:** `npm test` passes 22 of 22 (10 new tests for the keyboard rules), and both layouts were played in the browser with real key presses.
+
 ## What worked
 
 - **Characters as data.** A fighter is body sizes, speeds, and a list of moves with frame timings and hit circles. One builder agent can make a whole fighter alone in one file.

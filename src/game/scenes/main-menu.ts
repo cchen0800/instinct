@@ -4,7 +4,8 @@ import { ROSTER } from '../../characters/index.ts';
 import { BODY, Puppet, UI, backdrop, hints, outCubic, setScreen, slant, text } from '../../render/ui.ts';
 import { rgba, shade } from '../../render/colors.ts';
 import type { App, Scene } from '../app.ts';
-import { KEY_BASICS, keyCombo } from '../../render/guide-draw.ts';
+import { keyBasics, keyCombo } from '../../render/guide-draw.ts';
+import { layout } from '../keys.ts';
 import { ControlsScene } from './controls.ts';
 import { HowToScene } from './howto.ts';
 import { OptionsScene } from './options.ts';
@@ -21,14 +22,13 @@ interface Item {
 const ITEMS: Item[] = [
   { id: 'battle', label: 'BATTLE', blurb: 'Fight CPUs your way. Pick the fighters, their levels, and the stage.', color: '#ff3b4e' },
   { id: 'gauntlet', label: 'GAUNTLET', blurb: 'Six fights in a row against tougher and tougher CPUs. Chase a high score.', color: '#ff9a3d' },
-  { id: 'training', label: 'TRAINING', blurb: 'Practice on a CPU that stands still or fights back. Hitboxes and frame data on screen.', color: '#33d17a' },
+  { id: 'training', label: 'TRAINING', blurb: 'A practice arena. Set what the CPU does, its damage and the game speed. Hitboxes and frame data on screen.', color: '#33d17a' },
   { id: 'howto', label: 'HOW TO PLAY', blurb: 'A step-by-step guide: the goal, moving, attacking, defending, and every fighter\'s special moves.', color: '#d9b26a' },
-  { id: 'controls', label: 'CONTROLS', blurb: 'Keyboard and PS5 controller layouts, plus the inputs that matter.', color: '#3b8bff' },
+  { id: 'controls', label: 'CONTROLS', blurb: 'Pick what the arrow keys do. Keyboard and PS5 controller layouts.', color: '#3b8bff' },
   { id: 'options', label: 'OPTIONS', blurb: 'Stocks, time limit, sound, rumble, tap jump, screen shake.', color: '#a66bff' },
 ];
 
 export class MainMenu implements Scene {
-  music = 'menu' as const;
   private t = 0;
   private sel = 0;
   private selT = 0;
@@ -115,7 +115,7 @@ export class MainMenu implements Scene {
     slant(ctx, x0, by, 560 * s, 64 * s, 14 * s, rgba('#000000', 0.45));
     text(ctx, item.blurb, x0 + 24 * s, by + 32 * s, { size: 17 * s, weight: 600, color: UI.ink, font: BODY, maxWidth: 520 * s });
 
-    // Keyboard basics: the seven keys a new player needs, always on screen.
+    // Keyboard basics: the keys a new player needs, always on screen.
     this.drawBasics(app, s, W - 24 * s - 500 * s, 28 * s);
 
     // Records line.
@@ -133,7 +133,8 @@ export class MainMenu implements Scene {
     slant(ctx, x, y, 500 * s, h, 0, rgba('#000000', 0.35));
     text(ctx, 'PLAY WITH THE KEYBOARD', x + 24 * s, y + 24 * s, { size: 13 * s, color: UI.gold });
     // Two rows of keys and what they do.
-    const rows = [KEY_BASICS.slice(0, 4), KEY_BASICS.slice(4)];
+    const basics = keyBasics();
+    const rows = [basics.slice(0, 4), basics.slice(4)];
     rows.forEach((row, r) => {
       let cx = x + 24 * s;
       const ry = y + 56 * s + r * 32 * s;
@@ -142,6 +143,6 @@ export class MainMenu implements Scene {
         cx += text(ctx, label, cx, ry, { size: size * 0.95, font: BODY, color: UI.ink }) + 20 * s;
       }
     });
-    text(ctx, 'Hold a direction with J or K for other moves. New? Open How to Play.', x + 24 * s, y + h - 16 * s, { size: 13 * s, font: BODY, color: UI.dim, maxWidth: 452 * s });
+    text(ctx, `Layout: ${layout().name}. Change it in Controls. New? Open How to Play.`, x + 24 * s, y + h - 16 * s, { size: 13 * s, font: BODY, color: UI.dim, maxWidth: 452 * s });
   }
 }

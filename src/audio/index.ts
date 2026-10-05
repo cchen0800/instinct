@@ -1,20 +1,16 @@
-// Sound for Instinct: sound effects, hit sounds, music and the announcer, all synthesized live with
+// Sound for Instinct: sound effects, hit sounds and the announcer, all synthesized live with
 // the Web Audio API (no audio files).
 // Safe to import anywhere, including Node: browser features are checked before use, nothing starts
 // until unlock() runs from a key press or click, and no call here ever throws.
 import type { HitEffect } from '../sim/types.ts';
 import { Announcer, playImpact } from './announcer.ts';
 import { Engine, type VolumeKind } from './engine.ts';
-import { MusicPlayer } from './music.ts';
 import { SFX_NAMES, playHit, playSfx, type SfxOpts } from './sfx.ts';
 
-export type TrackId = 'menu' | 'dusk' | 'void' | 'city' | 'forge' | 'results';
 export type { VolumeKind } from './engine.ts';
 
 const vols: Record<VolumeKind, number> = { master: 0.8, sfx: 0.8, music: 0.5, voice: 0.9 };
 let eng: Engine | null = null;
-let player: MusicPlayer | null = null;
-let wanted: TrackId | null = null;
 const announcer = new Announcer();
 /** Last time each sound started, to soften exact repeats in the same instant. */
 const lastPlayed = new Map<string, number>();
@@ -58,8 +54,6 @@ export const audio = {
           ctx = new AC();
         }
         eng = new Engine(ctx, vols);
-        player = new MusicPlayer(eng);
-        if (wanted) player.play(wanted);
       }
       const ctx = eng.ctx as AudioContext;
       if (ctx.state !== 'running' && typeof ctx.resume === 'function') void ctx.resume().catch(() => {});
@@ -105,19 +99,7 @@ export const audio = {
     }
   },
 
-  /** Crossfade to a looping track; null fades the music out. Safe to call before unlock (it starts then). */
-  music(track: TrackId | null): void {
-    wanted = track;
-    if (!player || !eng) return;
-    try {
-      eng.setPaused(false);
-      player.play(track);
-    } catch {
-      // Never let music break the game.
-    }
-  },
-
-  /** The announcer voice with a big impact under it. Ducks the music while it speaks. */
+  /** The announcer voice with a big impact under it. */
   announce(text: string): void {
     const e = live();
     if (!e) return;
@@ -153,11 +135,6 @@ export const audio = {
     } catch {
       // Ignore.
     }
-  },
-
-  /** The track that is playing or asked for (null when silent). */
-  track(): TrackId | null {
-    return wanted;
   },
 
   /** True once the audio context is running. */

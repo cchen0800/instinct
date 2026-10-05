@@ -1,5 +1,6 @@
 // How to play each fighter, in plain words, for the fighter select screen and the pause menu.
-// Keys are the keyboard defaults: K is Special, and W, A, S, D aim it.
+// W, A, S and D aim. {attack}, {special} and {shield} stand for those keys in the layout in use
+// (src/game/keys.ts fills them in).
 
 export interface Guide {
   /** One line on how the fighter wins. */
@@ -14,80 +15,80 @@ export const GUIDES: Record<string, Guide> = {
   blaze: {
     style: 'An all-rounder. Good at everything, best up close with fast combos.',
     specials: [
-      ['K', 'Ember', 'Throws a fireball that bounces along the floor.'],
-      ['A or D + K', 'Comet Kick', 'A flying kick that also turns you back to the stage.'],
-      ['W + K', 'Rising Blaze', 'A rising uppercut that hits many times. Use it to get back.'],
-      ['S + K', 'Cyclone', 'A spinning attack that pulls you up a little in the air.'],
+      ['{special}', 'Ember', 'Throws a fireball that bounces along the floor.'],
+      ['A or D + {special}', 'Comet Kick', 'A flying kick that also turns you back to the stage.'],
+      ['W + {special}', 'Rising Blaze', 'A rising uppercut that hits many times. Use it to get back.'],
+      ['S + {special}', 'Cyclone', 'A spinning attack that pulls you up a little in the air.'],
     ],
     tips: [
       'Throw an opponent up, then jump and hit them again with up air.',
-      'Down air in the air (S + J) spikes opponents near the ledge.',
+      'Down air (S + {attack} in the air) spikes opponents near the ledge.',
       'Use the fireball to make CPUs come to you.',
     ],
   },
   volt: {
     style: 'A speedster. Very fast and light, so hit first and do not get hit.',
     specials: [
-      ['K', 'Pulse Shot', 'Fast laser shots that do small damage and do not make the target flinch.'],
-      ['A or D + K', 'Lightning Dash', 'Dashes far in a straight line. You cannot act after it until you land.'],
-      ['W + K', 'Rocket', 'Charges, then flies in the direction you hold. Use it to get back.'],
-      ['S + K', 'Reflector', 'Sends projectiles back at the thrower.'],
+      ['{special}', 'Pulse Shot', 'Fast laser shots that do small damage and do not make the target flinch.'],
+      ['A or D + {special}', 'Lightning Dash', 'Dashes far in a straight line. You cannot act after it until you land.'],
+      ['W + {special}', 'Rocket', 'Charges, then flies in the direction you hold. Use it to get back.'],
+      ['S + {special}', 'Reflector', 'Sends projectiles back at the thrower.'],
     ],
     tips: [
       'Run in, attack, and run out before they can hit back.',
       'You fall fast. Jump early when you come back to the stage.',
-      'Up smash (W + I) launches far for a light fighter.',
+      'Up smash launches far for a light fighter.',
     ],
   },
   talos: {
     style: 'A heavy robot. Hard to launch, strong at long range, and returns from far away.',
     specials: [
-      ['K', 'Eye Ray', 'Fires a laser. It gets stronger the longer you wait between shots.'],
-      ['A or D + K', 'Rotor', 'Spins your arms. It hits many times and bounces projectiles back.'],
-      ['W + K', 'Thruster', 'Flies up for a long time. Hold a direction to steer. Fuel refills when you land.'],
-      ['S + K', 'Spinning Top', 'Sets a top on the floor that rolls into opponents.'],
+      ['{special}', 'Eye Ray', 'Fires a laser. It gets stronger the longer you wait between shots.'],
+      ['A or D + {special}', 'Rotor', 'Spins your arms. It hits many times and bounces projectiles back.'],
+      ['W + {special}', 'Thruster', 'Flies up for a long time. Hold a direction to steer. Fuel refills when you land.'],
+      ['S + {special}', 'Spinning Top', 'Sets a top on the floor that rolls into opponents.'],
     ],
     tips: [
       'Throw the top, then attack while the opponent deals with it.',
-      'Hold W + K longer to fly farther. Watch the fuel.',
+      'Hold W + {special} longer to fly farther. Watch the fuel.',
       'You are big, so shield more and punish missed attacks.',
     ],
   },
   kestrel: {
     style: 'A swordswoman. Long reach, and the tip of the blade hits hardest.',
     specials: [
-      ['K', 'Shatterpoint', 'Hold to charge a thrust. Fully charged, it breaks a shield.'],
-      ['A or D + K', 'Gale Dance', 'A chain of up to four slashes. Press again, with W or S to change the hit.'],
-      ['W + K', 'Rising Crescent', 'A fast rising slash. Use it to get back.'],
-      ['S + K', 'Still Wind', 'A counter. If you get hit during it, you strike back harder.'],
+      ['{special}', 'Shatterpoint', 'Hold to charge a thrust. Fully charged, it breaks a shield.'],
+      ['A or D + {special}', 'Gale Dance', 'A chain of up to four slashes. Press again, with W or S to change the hit.'],
+      ['W + {special}', 'Rising Crescent', 'A fast rising slash. Use it to get back.'],
+      ['S + {special}', 'Still Wind', 'A counter. If you get hit during it, you strike back harder.'],
     ],
     tips: [
       'Stay at sword length so only the tip hits. It launches much farther.',
-      'Forward smash (D + I) at the right distance KOs early.',
+      'Forward smash at the right distance KOs early.',
       'Counter only when you expect a hit. Missing leaves you open.',
     ],
   },
   wraith: {
     style: 'A soldier with explosives. Slow to move, so set traps and make the opponent come to you.',
     specials: [
-      ['K', 'Frag', 'Pulls out a grenade. Let go to throw it. Hold to cook it, but it blows up in your hand if you wait too long.'],
-      ['A or D + K', 'Seeker', 'Fires a missile you fly with W and S. You stand still while you steer. Press L to stop.'],
-      ['W + K', 'Rotor Pack', 'A rotor lifts you up slowly. Attack to let go early. Use it to get back.'],
-      ['S + K', 'Breach Charge', 'Sticks a bomb on the floor, or on an opponent next to you. Press S + K again to set it off.'],
+      ['{special}', 'Frag', 'Pulls out a grenade. Let go to throw it. Hold to cook it, but it blows up in your hand if you wait too long.'],
+      ['A or D + {special}', 'Seeker', 'Fires a missile you fly with W and S. You stand still while you steer. Press {shield} to stop.'],
+      ['W + {special}', 'Rotor Pack', 'A rotor lifts you up slowly. Attack to let go early. Use it to get back.'],
+      ['S + {special}', 'Breach Charge', 'Sticks a bomb on the floor, or on an opponent next to you. Press S + {special} again to set it off.'],
     ],
     tips: [
       'Stick the charge near the ledge, then set it off when the opponent climbs up.',
       'Fly the missile at opponents who are off the stage.',
-      'Up tilt (W + J) and forward smash (D + I) KO early. Forward smash is slow, so use it on a missed attack.',
+      'Up tilt and forward smash KO early. Forward smash is slow, so use it on a missed attack.',
     ],
   },
   harrier: {
     style: 'A hound and a bird. Fill the screen with tricks from afar, and win the long way home.',
     specials: [
-      ['K', 'Hop Gourd', 'The hound kicks a gourd. Press K to shoot it along. It blows up on an opponent, or soon after the last shot.'],
-      ['A or D + K', 'Clay Disc', 'Throws a clay disc: flat if you stand still, high if you move. Press K to shoot it. A slow disc bursts into shards.'],
-      ['W + K', 'Updraft', 'The bird carries the hound high and far. Steer with A and D. Attack to let go early. You cannot act again until you land.'],
-      ['S + K', 'Phantom Archer', 'Calls a ghost archer in front of you. It fires one arrow after a short wait. Each archer is a little different.'],
+      ['{special}', 'Hop Gourd', 'The hound kicks a gourd. Press {special} to shoot it along. It blows up on an opponent, or soon after the last shot.'],
+      ['A or D + {special}', 'Clay Disc', 'Throws a clay disc: flat if you stand still, high if you move. Press {special} to shoot it. A slow disc bursts into shards.'],
+      ['W + {special}', 'Updraft', 'The bird carries the hound high and far. Steer with A and D. Attack to let go early. You cannot act again until you land.'],
+      ['S + {special}', 'Phantom Archer', 'Calls a ghost archer in front of you. It fires one arrow after a short wait. Each archer is a little different.'],
     ],
     tips: [
       'Kick the gourd, then shoot it into the opponent as they come at you.',

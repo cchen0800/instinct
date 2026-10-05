@@ -635,8 +635,15 @@ export class Fighter {
       this.jumpByTap = !jb && jt;
       this.forceShortHop = false;
       this.queuedAerial = false;
+      // Up and special on the same frame: the special reads the stick now, while it still points up.
+      if (this.jumpByTap && this.pressed('special', 1)) {
+        this.consume('special');
+        return this.doSpecial(m);
+      }
       if (this.pressed('attack', 1)) {
         this.consume('attack');
+        // Keyboard: the up key also jumps, so up and attack together mean an up tilt.
+        if (this.jumpByTap && inp.digital && !inp.aim) return this.startMove('utilt', m);
         this.forceShortHop = true;
         this.queuedAerial = true;
       }
@@ -650,15 +657,16 @@ export class Fighter {
     if (this.pressed('grab') || (this.pressed('attack') && inp.shield)) {
       this.consume('grab');
       this.consume('attack');
+      if (inp.aim && ctx !== 'dash' && ctx !== 'run') this.facing = sign(inp.aim) as Facing;
       return this.startMove(ctx === 'dash' || ctx === 'run' ? 'dashGrab' : 'grab', m);
     }
     if (this.pressed('attack')) {
       this.consume('attack');
-      return this.doGroundAttack(m, ctx);
+      return inp.aim ? this.doAimedAttack(m, ctx) : this.doGroundAttack(m, ctx);
     }
     if (this.pressed('smash')) {
       this.consume('smash');
-      return this.doSmash(m, this.cdx, this.cdy);
+      return inp.aim ? this.doAimedSmash(m) : this.doSmash(m, this.cdx, this.cdy);
     }
     if (inp.shield && ctx !== 'brake') {
       this.go('shield');
@@ -712,6 +720,7 @@ export class Fighter {
       if (inp.digital) {
         this.consume('attack');
         this.vx *= 0.4;
+        if (inp.aim) this.facing = sign(inp.aim) as Facing;
         this.startMove('ftilt', m);
         return;
       }
@@ -814,12 +823,19 @@ export class Fighter {
     }
     if (this.pressed('smash') && this.cdy > 0.5) {
       this.consume('smash');
+      if (this.input.aim) this.facing = sign(this.input.aim) as Facing;
       this.startMove('usmash', m);
       return;
     }
     if (this.pressed('attack') && !this.queuedAerial && this.input.y > 0.5 && this.flickAgeY <= 4 && !this.input.digital) {
       this.consume('attack');
       this.startMove('usmash', m);
+      return;
+    }
+    // Keyboard: the up key started this jump, and attack came right after. That is an up tilt.
+    if (this.pressed('attack', 1) && !this.queuedAerial && this.jumpByTap && this.input.digital && !this.input.aim && this.input.y > 0.5) {
+      this.consume('attack');
+      this.startMove('utilt', m);
       return;
     }
     if (this.pressed('attack', 1) && !this.queuedAerial) {
@@ -859,7 +875,7 @@ export class Fighter {
     m.emit({ t: 'jump', v: this.id, x: this.x, y: this.y, air: false });
     if (this.queuedAerial) {
       this.queuedAerial = false;
-      this.doAerial(m, this.stickDir());
+      this.doAerial(m, this.input.aim ? this.aimedAir() : this.stickDir());
     }
   }
 
@@ -894,6 +910,38 @@ export class Fighter {
     if (d === 'down') return this.startMove('dsmash', m);
     if (d === 'back') this.facing = -this.facing as Facing;
     return this.startMove('fsmash', m);
+  }
+
+  /**
+   * Keyboard layout "arrows aim": the attack key points left or right. Turn to that side, then
+   * pick the move from the held direction: up or down for those tilts, the same side for a
+   * forward tilt, and nothing held for a jab.
+   */
+  private doAimedAttack(m: Match, ctx: string): boolean {
+    const inp = this.input;
+    const side = sign(inp.aim ?? 0) as Facing;
+    const running = (ctx === 'dash' || ctx === 'run') && side === this.facing;
+    this.facing = side;
+    if (running) return this.startMove('dashAttack', m);
+    if (inp.y > 0.5) return this.startMove('utilt', m);
+    if (inp.y < -0.5) return this.startMove('dtilt', m);
+    if (inp.x * side > 0.3) return this.startMove('ftilt', m);
+    return this.startMove('jab1', m);
+  }
+
+  /** The smash for an aimed press: up or down if that was held, or else forward to the aimed side. */
+  private doAimedSmash(m: Match): boolean {
+    this.facing = sign(this.input.aim ?? 0) as Facing;
+    if (this.cdy > 0.5) return this.startMove('usmash', m);
+    if (this.cdy < -0.5) return this.startMove('dsmash', m);
+    return this.startMove('fsmash', m);
+  }
+
+  /** The aerial for an aimed press: up or down if held, or else toward the aimed side. */
+  private aimedAir(): StickDir {
+    if (this.input.y > 0.5) return 'up';
+    if (this.input.y < -0.5) return 'down';
+    return (this.input.aim ?? 0) * this.facing > 0 ? 'fwd' : 'back';
   }
 
   doAerial(m: Match, d: StickDir): boolean {
@@ -1001,11 +1049,11 @@ export class Fighter {
   private airActions(m: Match): boolean {
     if (this.pressed('attack')) {
       this.consume('attack');
-      return this.doAerial(m, this.stickDir());
+      return this.doAerial(m, this.input.aim ? this.aimedAir() : this.stickDir());
     }
     if (this.pressed('smash')) {
       this.consume('smash');
-      return this.doAerial(m, this.stickDir(this.cdx, this.cdy, 0.2));
+      return this.doAerial(m, this.input.aim ? this.aimedAir() : this.stickDir(this.cdx, this.cdy, 0.2));
     }
     if (this.pressed('special')) {
       this.consume('special');
@@ -1162,6 +1210,7 @@ export class Fighter {
     if (this.pressed('attack') || this.pressed('grab')) {
       this.consume('attack');
       this.consume('grab');
+      if (this.input.aim) this.facing = sign(this.input.aim) as Facing;
       this.startMove('grab', m);
       return;
     }

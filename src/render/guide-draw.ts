@@ -1,5 +1,6 @@
 // Drawing for the instructions: keycaps, rows of "keys + what they do", and one fighter's guide.
 import { GUIDES } from '../characters/guides.ts';
+import { fillKeys, labels } from '../game/keys.ts';
 import type { CharacterDef } from '../sim/types.ts';
 import { BODY, UI, roundRect, text } from './ui.ts';
 
@@ -30,7 +31,7 @@ export function keycap(ctx: Ctx, key: string, x: number, y: number, size: number
 export function keyCombo(ctx: Ctx, keys: string[], x: number, y: number, size: number, hot = false): number {
   let cx = x;
   for (const k of keys) {
-    if (k === '+' || k === '/' || k === 'or') {
+    if (k === '+' || k === '/' || k === 'or' || k === 'then') {
       const w = text(ctx, k, cx + size * 0.25, y, { size: size * 0.75, font: BODY, color: UI.dim });
       cx += w + size * 0.5;
     } else cx += keycap(ctx, k, cx, y, size, hot) + size * 0.2;
@@ -69,9 +70,9 @@ export function para(ctx: Ctx, s: string, x: number, y: number, w: number, size:
   return lines.length * lh;
 }
 
-/** Turn a guide's key text like "A or D + K" into keycaps. */
+/** Turn a guide's key text like "A or D + {special}" into keycaps for the layout in use. */
 export function splitKeys(s: string): string[] {
-  return s.split(' ').filter(Boolean);
+  return s.split(' ').filter(Boolean).map(fillKeys);
 }
 
 /**
@@ -90,25 +91,28 @@ export function drawFighterGuide(ctx: Ctx, c: CharacterDef, x: number, y: number
   for (const [keys, name, what] of g.specials) {
     keyCombo(ctx, splitKeys(keys), x, cy, size * 0.85);
     text(ctx, name, x + keyW, cy, { size: size * 0.95, font: BODY, weight: 600, color: UI.gold, maxWidth: nameW - size * 0.4 });
-    const h = para(ctx, what, x + keyW + nameW, cy, w - keyW - nameW, size * 0.88);
+    const h = para(ctx, fillKeys(what), x + keyW + nameW, cy, w - keyW - nameW, size * 0.88);
     cy += Math.max(size * 1.75, h + size * 0.55);
   }
   cy += size * 0.5;
   text(ctx, 'TIPS', x, cy, { size: size * 0.8, color: UI.gold });
   cy += size * 1.5;
   for (const tip of g.tips) {
-    cy += para(ctx, '·  ' + tip, x, cy, w, size * 0.88, UI.dim) + size * 0.25;
+    cy += para(ctx, '·  ' + fillKeys(tip), x, cy, w, size * 0.88, UI.dim) + size * 0.25;
   }
   return cy - y;
 }
 
-/** The short list of keyboard keys every player needs first. */
-export const KEY_BASICS: [string[], string][] = [
-  [['W', 'A', 'S', 'D'], 'Move'],
-  [['Space'], 'Jump'],
-  [['J'], 'Attack'],
-  [['K'], 'Special'],
-  [['L'], 'Shield'],
-  [['U'], 'Grab'],
-  [['Enter'], 'Pause'],
-];
+/** The short list of keyboard keys every player needs first, for the layout in use. */
+export function keyBasics(): [string[], string][] {
+  const k = labels();
+  return [
+    [['W', 'A', 'S', 'D'], 'Move'],
+    [['W'], 'Jump'],
+    [[k.attack], 'Attack'],
+    [[k.special], 'Special'],
+    [[k.shield], 'Shield'],
+    [k.smash, 'Smash'],
+    [k.grab, 'Grab'],
+  ];
+}

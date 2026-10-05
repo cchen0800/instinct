@@ -27,6 +27,11 @@ export interface InputFrame {
   digital: boolean;
   /** Stick up makes you jump. */
   tapJump: boolean;
+  /**
+   * Keyboard layout "arrows aim": the side the attack or smash press points to (-1 left, 1 right).
+   * The fighter turns to that side first. 0 or missing means the stick aims, as usual.
+   */
+  aim?: number;
 }
 
 export const NEUTRAL_INPUT: InputFrame = Object.freeze({

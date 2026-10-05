@@ -2,6 +2,7 @@
 // (hit freeze on KO blows, slow motion on the last KO, rumble, sound).
 import { audio } from '../audio/index.ts';
 import { Cpu } from '../sim/ai/cpu.ts';
+import type { Fighter } from '../sim/fighter.ts';
 import { Match, type MatchConfig } from '../sim/match.ts';
 import { NEUTRAL_INPUT, type InputFrame } from '../sim/types.ts';
 import type { Renderer } from '../render/renderer.ts';
@@ -12,7 +13,14 @@ import type { DeviceId, Input } from './input.ts';
 export class Battle {
   readonly m: Match;
   readonly devices: (DeviceId | null)[];
+  /** One CPU brain per fighter, or null. Training swaps these while the match runs. */
   readonly cpus: (Cpu | null)[];
+  /** Training: a fixed script for a fighter (jump, shield). It wins over the CPU brain and the device. */
+  readonly scripts: (((f: Fighter, m: Match) => InputFrame) | null)[];
+  /** Training: 1 is full speed, 2 is half speed, 4 is quarter speed. */
+  speed = 1;
+  /** Training starts at once, with no countdown and no "Go!". */
+  private noIntro = false;
   /** Whole-game freeze frames (dramatic KO hits). */
   freeze = 0;
   /** Slow motion: frames remaining, stepping every other frame. */
@@ -26,6 +34,20 @@ export class Battle {
     this.m = new Match(cfg);
     this.devices = devices;
     this.cpus = cfg.players.map((p, i) => (p.cpu > 0 ? new Cpu(this.m.fighters[i], p.cpu, cfg.seed * 31 + i * 7919) : null));
+    this.scripts = cfg.players.map(() => null);
+  }
+
+  /** Skip the countdown: everyone stands ready and the match is live. */
+  skipIntro(): void {
+    this.noIntro = true;
+    this.m.phase = 'play';
+    this.m.countdown = 0;
+    for (const f of this.m.fighters) f.go('idle');
+  }
+
+  /** Give fighter i a CPU brain of this level, or take it away with level 0. */
+  setCpu(i: number, level: number): void {
+    this.cpus[i] = level > 0 ? new Cpu(this.m.fighters[i], level, this.m.cfg.seed * 31 + i * 7919 + this.m.frame) : null;
   }
 
   /** Advance one display tick (60 Hz). Pausing is handled by the scene that owns the battle. */
@@ -40,7 +62,10 @@ export class Battle {
       this.slow--;
       if (++this.slowTick % 3 !== 0) return;
     }
+    if (this.speed > 1 && this.t % this.speed !== 0) return;
     const inputs: InputFrame[] = this.m.fighters.map((f, i) => {
+      const script = this.scripts[i];
+      if (script) return script(f, this.m);
       const cpu = this.cpus[i];
       if (cpu) return cpu.think(this.m);
       const d = this.devices[i];
@@ -118,7 +143,7 @@ export class Battle {
       if (c === 99) audio.announce('2');
       if (c === 49) audio.announce('1');
     }
-    if (m.phase === 'play' && m.frame === 151) audio.announce('Go!');
+    if (m.phase === 'play' && m.frame === 151 && !this.noIntro) audio.announce('Go!');
   }
 
   draw(r: Renderer): void {

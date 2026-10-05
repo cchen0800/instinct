@@ -14,7 +14,7 @@ interface Row {
 }
 
 const pct = (v: number) => `${Math.round(v * 10)} / 10`;
-const vol = (k: 'music' | 'sfx' | 'voice') => (s: Settings, d: number) => {
+const vol = (k: 'sfx' | 'voice') => (s: Settings, d: number) => {
   s[k] = Math.max(0, Math.min(1, Math.round((s[k] + d * 0.1) * 10) / 10));
 };
 const TIMES = [0, 3, 5, 7, 10];
@@ -22,12 +22,11 @@ const TIMES = [0, 3, 5, 7, 10];
 const ROWS: Row[] = [
   { label: 'STOCKS', help: 'Lives each fighter has in Battle.', get: (s) => `${s.stocks}`, step: (s, d) => (s.stocks = Math.max(1, Math.min(5, s.stocks + d))) },
   { label: 'TIME LIMIT', help: 'When time runs out, the most stocks (then the lowest damage) wins.', get: (s) => (s.time ? `${s.time} MIN` : 'OFF'), step: (s, d) => (s.time = TIMES[(TIMES.indexOf(s.time) + d + TIMES.length) % TIMES.length]) },
-  { label: 'MUSIC', help: 'Music volume.', get: (s) => pct(s.music), step: vol('music') },
   { label: 'EFFECTS', help: 'Hits, jumps, menus.', get: (s) => pct(s.sfx), step: vol('sfx') },
   { label: 'ANNOUNCER', help: 'The voice that calls GO, GAME and the winner.', get: (s) => pct(s.voice), step: vol('voice') },
   { label: 'RUMBLE', help: 'Controller vibration on hits and KOs.', get: (s) => (s.rumble ? 'ON' : 'OFF'), step: (s) => (s.rumble = !s.rumble) },
   { label: 'TAP JUMP (CONTROLLER)', help: 'Push the stick up to jump. Off means only the jump buttons jump.', get: (s) => (s.tapJumpPad ? 'ON' : 'OFF'), step: (s) => (s.tapJumpPad = !s.tapJumpPad) },
-  { label: 'TAP JUMP (KEYBOARD)', help: 'Press W to jump as well as Space.', get: (s) => (s.tapJumpKb ? 'ON' : 'OFF'), step: (s) => (s.tapJumpKb = !s.tapJumpKb) },
+  { label: 'W JUMPS (KEYBOARD)', help: 'W jumps. Off means only Space jumps.', get: (s) => (s.tapJumpKb ? 'ON' : 'OFF'), step: (s) => (s.tapJumpKb = !s.tapJumpKb) },
   { label: 'SCREEN SHAKE', help: 'How much the camera shakes on big hits.', get: (s) => (s.shake === 0 ? 'OFF' : s.shake < 1 ? 'LOW' : 'FULL'), step: (s, d) => (s.shake = [0, 0.5, 1][([0, 0.5, 1].indexOf(s.shake) + d + 3) % 3]) },
   { label: 'HITBOXES', help: 'Draw the hit circles in every match (H or CREATE toggles them too).', get: (s) => (s.showHitboxes ? 'ON' : 'OFF'), step: (s) => (s.showHitboxes = !s.showHitboxes) },
 ];

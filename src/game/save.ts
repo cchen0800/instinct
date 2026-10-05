@@ -1,11 +1,16 @@
 // Settings and records, kept in this browser's local storage. Every read and write is guarded:
 // a private window or blocked storage just means nothing is remembered.
 
+import type { LayoutId } from './keys.ts';
+
 export interface Settings {
+  /** Settings format. 2 = W jumps on the keyboard and the arrow keys are the buttons. */
+  v: number;
+  /** What the arrow keys do (see keys.ts). */
+  layout: LayoutId;
   stocks: number;
   /** Minutes; 0 = no time limit. */
   time: number;
-  music: number;
   sfx: number;
   voice: number;
   rumble: boolean;
@@ -38,14 +43,15 @@ export interface Records {
 }
 
 const DEFAULT_SETTINGS: Settings = {
+  v: 2,
+  layout: 'buttons',
   stocks: 3,
   time: 0,
-  music: 0.5,
   sfx: 0.8,
   voice: 0.9,
   rumble: true,
   tapJumpPad: true,
-  tapJumpKb: false,
+  tapJumpKb: true,
   shake: 1,
   showHitboxes: false,
 };
@@ -81,7 +87,14 @@ function write(key: string, v: unknown): void {
 }
 
 export function loadSettings(): Settings {
-  return read('instinct.settings', DEFAULT_SETTINGS);
+  const s = read<Settings & { v?: number }>('instinct.settings', { ...DEFAULT_SETTINGS, v: 0 });
+  // Settings saved before the arrow-key layouts had W jump turned off. W is now the jump key.
+  if ((s.v ?? 0) < 2) {
+    s.v = 2;
+    s.tapJumpKb = true;
+  }
+  if (s.layout !== 'buttons' && s.layout !== 'aim') s.layout = 'buttons';
+  return s as Settings;
 }
 
 export function saveSettings(s: Settings): void {

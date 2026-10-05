@@ -27,7 +27,33 @@ const SKIES: Record<StageTheme, Sky> = {
   void: { stops: [[0, '#1d1640'], [0.5, '#3a2a6b'], [0.85, '#6a4f99'], [1, '#9a78b8']], haze: '#5a4589', stars: true, sun: '#ffe7b0' },
   city: { stops: [[0, '#cfeee6'], [0.5, '#a9dcd8'], [0.85, '#86c3cf'], [1, '#6aa6c4']], haze: '#b4e0da', stars: false, sun: null },
   forge: { stops: [[0, '#f6c79a'], [0.45, '#ee9f74'], [0.8, '#d27560'], [1, '#a25a5a']], haze: '#eaa47e', stars: false, sun: '#ffe2b0' },
+  grid: { stops: [[0, '#1b2433'], [1, '#2a3648']], haze: '#243044', stars: false, sun: null },
 };
+
+/**
+ * The Training Arena's back wall: a grid of lines just behind the stage. One small square is
+ * 10 units and every fifth line is brighter, so you can read how far a move reaches or launches.
+ */
+function gridWall(): THREE.Group {
+  const g = new THREE.Group();
+  const Z = -26;
+  const X = 400;
+  const Y0 = -200;
+  const Y1 = 300;
+  const fine: number[] = [];
+  const bold: number[] = [];
+  for (let x = -X; x <= X; x += 10) (x % 50 === 0 ? bold : fine).push(x, Y0, Z, x, Y1, Z);
+  for (let y = Y0; y <= Y1; y += 10) (y % 50 === 0 ? bold : fine).push(-X, y, Z, X, y, Z);
+  const lines = (pts: number[], color: number, opacity: number) => {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    return new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color, transparent: true, opacity, fog: false }));
+  };
+  g.add(lines(fine, 0x8fa3bd, 0.22), lines(bold, 0xb9c9dc, 0.5));
+  // The floor line and the middle line stand out.
+  g.add(lines([-X, 0, Z, X, 0, Z, 0, Y0, Z, 0, Y1, Z], 0x8fe3c0, 0.8));
+  return g;
+}
 
 function skyTexture(stops: [number, string][]): THREE.CanvasTexture {
   const c = document.createElement('canvas');
@@ -113,6 +139,11 @@ export function buildBackdrop(theme: StageTheme, scene: THREE.Scene): Backdrop {
   scene.fog = new THREE.Fog(new THREE.Color(sky.haze), 300, 2200);
   const mats = [flat(look.tiers[0]), flat(look.tiers[2]), flat(look.top), flat(look.tiers[1])];
   const drift: { o: THREE.Object3D; y: number; k: number }[] = [];
+
+  if (theme === 'grid') {
+    root.add(gridWall());
+    return { root, update(): void {} };
+  }
 
   if (sky.stars) {
     const n = 900;

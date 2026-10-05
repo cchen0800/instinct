@@ -1,5 +1,6 @@
 // Keyboard and gamepad reading. Turns raw devices into per-frame InputFrames and menu events.
 import type { InputFrame } from '../sim/types.ts';
+import { keys as keyState } from './keys.ts';
 
 export type DeviceId = string; // 'kb' or 'pad0'..'pad3'
 
@@ -24,10 +25,17 @@ export interface MenuEvents {
 }
 
 const GAME_KEYS = new Set([
-  'KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'KeyJ', 'KeyK', 'KeyL', 'KeyI', 'KeyU', 'KeyO', 'ShiftLeft', 'ShiftRight',
-  'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Escape', 'Tab', 'Semicolon', 'Backspace', 'KeyP',
-  'KeyX', 'KeyC', 'KeyQ', 'KeyE',
+  'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight',
+  'Enter', 'Escape', 'Tab', 'Backspace', 'KeyP', 'KeyX', 'KeyC', 'KeyQ', 'KeyE', 'KeyT', 'KeyR',
 ]);
+
+/**
+ * Frames an attack, special or smash press waits when no direction is held. Two keys pressed
+ * "together" land a frame or two apart, so a direction key that comes just after still aims the move.
+ */
+const WAIT = 2;
+/** "Arrows aim" layout: a direction key pressed this many frames or fewer before the arrow makes it a smash. */
+const TOGETHER = 5;
 
 interface PadState {
   buttons: boolean[];
@@ -53,7 +61,19 @@ export class Input {
   private prevPads: (PadState | null)[] = [null, null, null, null];
   private gamepads: (Gamepad | null)[] = [];
   private repeat = new Map<string, number>();
-  settings: Record<DeviceId, DeviceSettings> = { kb: { tapJump: false } };
+  /** Game frames since the app started, counted in poll(). */
+  private frameNo = 0;
+  /** The frame each key went down. */
+  private downAt = new Map<string, number>();
+  /** Keys the fight has seen as held since they went down. */
+  private seen = new Set<string>();
+  /** Keys let go before the fight saw them. They still count as one short press. */
+  private owed = new Set<string>();
+  /** "Arrows aim" layout: what each attack arrow turned into for this press. */
+  private arrowMode = new Map<string, 'attack' | 'smash' | 'both'>();
+  /** Training: the reset key (R, or L3 on a controller) went down this frame. */
+  resetPressed = false;
+  settings: Record<DeviceId, DeviceSettings> = { kb: { tapJump: true } };
   /** Most recent device that pressed something. */
   lastDevice: DeviceId = 'kb';
   onToggleBoxes: (() => void) | null = null;
@@ -67,18 +87,29 @@ export class Input {
       if (e.repeat) return;
       this.keys.add(e.code);
       this.keyEdges.add(e.code);
+      this.downAt.set(e.code, this.frameNo);
+      this.seen.delete(e.code);
+      this.owed.delete(e.code);
+      this.arrowMode.delete(e.code);
       this.lastDevice = 'kb';
       if (e.code === 'KeyH') this.onToggleBoxes?.();
       if (e.code === 'KeyF') this.onFullscreen?.();
     });
     target.addEventListener('keyup', (e) => {
       this.keys.delete(e.code);
+      if (!this.seen.has(e.code)) this.owed.add(e.code);
     });
-    target.addEventListener('blur', () => this.keys.clear());
+    target.addEventListener('blur', () => {
+      this.keys.clear();
+      this.owed.clear();
+    });
   }
 
   /** Read gamepads. Call once per game frame. */
   poll(): void {
+    this.frameNo++;
+    // A short press that no fight picked up (a key tapped in a menu) is dropped.
+    for (const c of this.owed) if (this.since(c) > 12) this.owed.delete(c);
     this.gamepads = navigator.getGamepads ? Array.from(navigator.getGamepads()) : [];
     for (let i = 0; i < 4; i++) {
       this.prevPads[i] = this.pads[i];
@@ -98,6 +129,25 @@ export class Input {
   /** Clear one-frame key edges. Call after menus and game logic have read them. */
   endFrame(): void {
     this.keyEdges.clear();
+    for (const c of this.owed) if (this.seen.has(c)) this.owed.delete(c);
+  }
+
+  /** Frames since this key went down. */
+  private since(code: string): number {
+    return this.frameNo - (this.downAt.get(code) ?? -999);
+  }
+
+  /** Held now, or tapped so fast that the fight has not seen it yet. */
+  private live(code: string): boolean {
+    return this.keys.has(code) || this.owed.has(code);
+  }
+
+  /** A button for the fight. With `wait`, a fresh press is held back for WAIT frames. */
+  private button(code: string, wait: boolean): boolean {
+    if (!this.live(code)) return false;
+    if (wait && !this.seen.has(code) && this.since(code) < WAIT) return false;
+    this.seen.add(code);
+    return true;
   }
 
   connectedPads(): number[] {
@@ -126,24 +176,71 @@ export class Input {
     const k = this.keys;
     let x = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0);
     let y = (k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 1 : 0);
+    const aiming = x !== 0 || y !== 0;
     if (k.has('ShiftLeft') || k.has('ShiftRight')) {
       x *= 0.5;
       y *= 0.5;
     }
-    const cx = (k.has('ArrowRight') ? 1 : 0) - (k.has('ArrowLeft') ? 1 : 0);
-    const cy = (k.has('ArrowUp') ? 1 : 0) - (k.has('ArrowDown') ? 1 : 0);
-    return {
-      x, y, cx, cy,
-      attack: k.has('KeyJ'),
-      special: k.has('KeyK'),
+    const base = {
+      x, y, cx: 0, cy: 0,
       jump: k.has('Space'),
-      shield: k.has('KeyL') || k.has('Semicolon'),
-      grab: k.has('KeyU'),
-      smash: k.has('KeyI'),
-      taunt: k.has('KeyO'),
+      grab: false,
+      taunt: k.has('KeyT'),
       digital: true,
-      tapJump: this.settings.kb?.tapJump ?? false,
+      tapJump: this.settings.kb?.tapJump ?? true,
     };
+    if (keyState.layout === 'aim') return { ...base, ...this.aimButtons(aiming) };
+    // Four buttons: each arrow is one button, and W, A, S and D aim it.
+    const shield = this.button('ArrowRight', false);
+    // With a direction or the shield already held, the press means what it says: no wait.
+    const wait = !aiming && !shield;
+    return {
+      ...base,
+      shield,
+      attack: this.button('ArrowLeft', wait),
+      special: this.button('ArrowDown', wait),
+      smash: this.button('ArrowUp', wait),
+    };
+  }
+
+  /**
+   * "Arrows aim" layout: left and right arrows attack to that side, up is special, down is shield.
+   * An arrow pressed at the same moment as its direction key (A with left, D with right, or W or S
+   * with either) is a smash attack. Both arrows together are a plain attack with no side.
+   */
+  private aimButtons(aiming: boolean): Pick<InputFrame, 'attack' | 'special' | 'shield' | 'smash' | 'aim'> {
+    const k = this.keys;
+    const shield = this.button('ArrowDown', false);
+    const special = this.button('ArrowUp', !aiming && !shield);
+    const fresh = (code: string) => k.has(code) && this.since(code) <= TOGETHER;
+    const arrows: [string, number, string][] = [['ArrowLeft', -1, 'KeyA'], ['ArrowRight', 1, 'KeyD']];
+    for (const [code, , pair] of arrows) {
+      if (!this.live(code) || this.arrowMode.has(code)) continue;
+      const other = code === 'ArrowLeft' ? 'ArrowRight' : 'ArrowLeft';
+      if (fresh(pair) || fresh('KeyW') || fresh('KeyS')) this.arrowMode.set(code, 'smash');
+      else if (this.live(other) && Math.abs(this.since(code) - this.since(other)) <= WAIT + 1 && this.arrowMode.get(other) !== 'smash') {
+        this.arrowMode.set(code, 'both');
+        this.arrowMode.set(other, 'both');
+      } else if (shield || aiming || this.since(code) >= WAIT) this.arrowMode.set(code, 'attack');
+    }
+    let attack = false;
+    let smash = false;
+    let aim = 0;
+    let newest = Infinity;
+    let both = false;
+    for (const [code, side] of arrows) {
+      const mode = this.arrowMode.get(code);
+      if (!mode || !this.live(code)) continue;
+      this.seen.add(code);
+      if (mode === 'smash') smash = true;
+      else attack = true;
+      if (mode === 'both') both = true;
+      if (this.since(code) < newest) {
+        newest = this.since(code);
+        aim = side;
+      }
+    }
+    return { attack, special, shield, smash, aim: both ? 0 : aim };
   }
 
   private padFrame(i: number): InputFrame {
@@ -202,9 +299,9 @@ export class Input {
     set('down', this.dirRepeat('kb-down', k.has('KeyS') || k.has('ArrowDown')) || this.keyEdge('KeyS', 'ArrowDown'), 'kb');
     set('left', this.dirRepeat('kb-left', k.has('KeyA') || k.has('ArrowLeft')) || this.keyEdge('KeyA', 'ArrowLeft'), 'kb');
     set('right', this.dirRepeat('kb-right', k.has('KeyD') || k.has('ArrowRight')) || this.keyEdge('KeyD', 'ArrowRight'), 'kb');
-    // Keyboard: J or Space confirms (J is the attack key), Esc or K goes back, Enter starts.
-    set('ok', this.keyEdge('KeyJ', 'Space'), 'kb');
-    set('back', this.keyEdge('KeyK', 'Escape', 'Backspace'), 'kb');
+    // Keyboard menus: W A S D or the arrows move, Space confirms, Esc goes back, Enter starts.
+    set('ok', this.keyEdge('Space'), 'kb');
+    set('back', this.keyEdge('Escape', 'Backspace'), 'kb');
     set('start', this.keyEdge('Enter', 'KeyP'), 'kb');
     set('pause', this.keyEdge('Enter', 'KeyP', 'Escape'), 'kb');
     set('x', this.keyEdge('KeyX'), 'kb');
@@ -212,6 +309,7 @@ export class Input {
     set('l', this.keyEdge('KeyQ'), 'kb');
     set('r', this.keyEdge('KeyE'), 'kb');
     set('info', this.keyEdge('KeyM'), 'kb');
+    this.resetPressed = this.keyEdge('KeyR');
     for (let i = 0; i < 4; i++) {
       const p = this.pads[i];
       if (!p) continue;
@@ -232,6 +330,7 @@ export class Input {
       set('r', this.padEdge(i, 5), dev);
       set('info', this.padEdge(i, 11), dev);
       if (this.padEdge(i, 8)) this.onToggleBoxes?.();
+      if (this.padEdge(i, 10)) this.resetPressed = true;
     }
     return ev;
   }

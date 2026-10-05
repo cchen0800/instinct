@@ -12,7 +12,6 @@ import { CharacterSelect, type Lineup } from './select.ts';
 const PLACE = ['1ST', '2ND', '3RD', '4TH'];
 
 export class ResultsScene implements Scene {
-  music = 'results' as const;
   private t = 0;
   private winner: Puppet | null = null;
   private readonly lineup: Lineup;
