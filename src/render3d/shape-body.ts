@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import type { Fighter } from '../sim/fighter.ts';
 import type { Joints, Pt } from '../sim/rig.ts';
 import type { LookPart, Palette } from '../sim/types.ts';
-import { flatMat } from './flat.ts';
+import { type BodyMat, flatMat, halo, isReal } from './flat.ts';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const dirV = new THREE.Vector3();
@@ -59,23 +59,25 @@ class Segment {
 function mesh(g: THREE.BufferGeometry, m: THREE.Material): THREE.Mesh {
   const x = new THREE.Mesh(g, m);
   x.castShadow = true;
+  // Lifelike: an arm or a blade also throws its shadow on the body behind it.
+  x.receiveShadow = isReal();
   return x;
 }
 
 /** A round tube from y = 0 to y = 1. */
 function tube(rBottom: number, rTop: number, m: THREE.Material): THREE.Mesh {
-  const g = new THREE.CylinderGeometry(rTop, rBottom, 1, 16);
+  const g = new THREE.CylinderGeometry(rTop, rBottom, 1, 28, 1, true);
   g.translate(0, 0.5, 0);
   return mesh(g, m);
 }
 
 function ball(r: number, m: THREE.Material): THREE.Mesh {
-  return mesh(new THREE.SphereGeometry(r, 18, 12), m);
+  return mesh(new THREE.SphereGeometry(r, 28, 20), m);
 }
 
 /** An egg shape from y = 0 to y = 1, stretched with the bone. */
 function egg(w: number, d: number, m: THREE.Material): THREE.Mesh {
-  const g = new THREE.SphereGeometry(0.5, 18, 12);
+  const g = new THREE.SphereGeometry(0.5, 28, 20);
   g.translate(0, 0.5, 0);
   const x = mesh(g, m);
   x.scale.set(w, 1, d);
@@ -100,30 +102,32 @@ interface Mats {
   eye: THREE.Material;
   white: THREE.Material;
   steel: THREE.Material;
-  glow: THREE.MeshToonMaterial;
+  glow: BodyMat;
   pad: THREE.Material;
 }
 
 /** All of the body's materials, from the palette. Far-side limbs are a little darker, so they read behind. */
 function makeMats(pal: Palette, parts: LookPart[]): Mats {
   const has = (k: LookPart['kind']) => parts.some((p) => p.kind === k);
-  const pair = (c: THREE.Color) => [flatMat(c), flatMat(c.clone().multiplyScalar(0.8))] as const;
+  // Lifelike: real light already shades the far side, so far limbs are only a touch darker.
+  const farK = isReal() ? 0.93 : 0.8;
+  const pair = (c: THREE.Color, kind: Parameters<typeof flatMat>[2] = 'cloth') => [flatMat(c, 0, kind), flatMat(c.clone().multiplyScalar(farK), 0, kind)] as const;
   const [main, mainFar] = pair(new THREE.Color(pal.main));
   const [pants, pantsFar] = pair(mix(pal.dark, pal.main, 0.32));
-  const [skin, skinFar] = pair(new THREE.Color(pal.skin));
-  const [glove, gloveFar] = pair(has('gloves') ? mix(pal.dark, pal.light, 0.35) : new THREE.Color(pal.skin));
-  const [boot, bootFar] = pair(has('boots') ? mix(pal.main, pal.dark, 0.6) : new THREE.Color(pal.skin));
+  const [skin, skinFar] = pair(new THREE.Color(pal.skin), 'skin');
+  const [glove, gloveFar] = pair(has('gloves') ? mix(pal.dark, pal.light, 0.35) : new THREE.Color(pal.skin), has('gloves') ? 'leather' : 'skin');
+  const [boot, bootFar] = pair(has('boots') ? mix(pal.main, pal.dark, 0.6) : new THREE.Color(pal.skin), has('boots') ? 'leather' : 'skin');
   return {
     main, mainFar, pants, pantsFar, skin, skinFar, glove, gloveFar, boot, bootFar,
-    hair: flatMat(mix(pal.dark, pal.main, 0.15)),
+    hair: flatMat(mix(pal.dark, pal.main, 0.15), 0, 'hair'),
     accent: flatMat(pal.accent),
     light: flatMat(pal.light),
-    dark: flatMat(pal.dark),
-    eye: flatMat(pal.eye),
+    dark: flatMat(pal.dark, 0, 'leather'),
+    eye: flatMat(pal.eye, 0, 'leather'),
     white: flatMat('#ffffff'),
-    steel: flatMat(STEEL),
+    steel: flatMat(STEEL, 0, 'metal'),
     glow: flatMat(pal.glow, 1.4),
-    pad: flatMat(mix(pal.light, pal.main, 0.45)),
+    pad: flatMat(mix(pal.light, pal.main, 0.45), 0, 'leather'),
   };
 }
 
@@ -132,6 +136,10 @@ class Trail {
   readonly root = new THREE.Group();
   private links: THREE.Group[] = [];
   private len: number;
+  /** Where the chain points now, and how fast it is swinging. It chases its target like a rope. */
+  private cur = NaN;
+  private vel = 0;
+  private lastT = -1;
   constructor(n: number, len: number, r0: number, r1: number, m: THREE.Material, flat = false) {
     this.len = len / n;
     let parent: THREE.Object3D = this.root;
@@ -151,8 +159,25 @@ class Trail {
   }
   /** Point the chain at `base` radians from straight down, bending more with each link. */
   pose(base: number, wave: number, t: number, phase: number): void {
+    let swing = 0;
+    if (isReal()) {
+      // Follow through: the chain lags behind a sudden move, overshoots, and settles.
+      const dt = t - this.lastT;
+      if (Number.isNaN(this.cur) || dt < 0 || dt > 6) {
+        this.cur = base;
+        this.vel = 0;
+      } else if (dt > 0) {
+        for (let k = 0; k < dt; k++) {
+          this.vel = (this.vel + (base - this.cur) * 0.085) * 0.84;
+          this.cur += this.vel;
+        }
+      }
+      this.lastT = t;
+      swing = Math.max(-0.5, Math.min(0.5, -this.vel * 2.2));
+      base = this.cur;
+    }
     this.links.forEach((g, i) => {
-      g.rotation.z = (i === 0 ? base : 0) + Math.sin(t * 0.12 + phase + i * 0.9) * wave * (0.4 + i * 0.25);
+      g.rotation.z = (i === 0 ? base : swing * (0.5 + i * 0.3)) + Math.sin(t * 0.12 + phase + i * 0.9) * wave * (0.4 + i * 0.25);
     });
   }
 }
@@ -162,7 +187,9 @@ export class ShapeBody {
   f: Fighter;
   private inner = new THREE.Group();
   private mats: Mats;
-  private all: THREE.MeshToonMaterial[] = [];
+  private all: BodyMat[] = [];
+  private chest: THREE.Mesh | null = null;
+  private eyes: THREE.Mesh[] = [];
   private segs: Record<string, Segment> = {};
   private head = new THREE.Group();
   private sword: Segment | null = null;
@@ -181,7 +208,7 @@ export class ShapeBody {
     const parts = L.parts;
     const has = (k: LookPart['kind']) => parts.some((p) => p.kind === k);
     const M = (this.mats = makeMats(f.palette, parts));
-    for (const m of Object.values(M)) if (m instanceof THREE.MeshToonMaterial) this.all.push(m);
+    for (const m of Object.values(M)) if (m instanceof THREE.MeshToonMaterial || m instanceof THREE.MeshStandardMaterial) this.all.push(m);
 
     const limb = L.limb * 0.92;
     const armZ = L.chest * 0.62;
@@ -210,7 +237,8 @@ export class ShapeBody {
         .addFixed(ball(limb * 1.12, pants), 0);
       const shin = seg('shin' + side, zl)
         .addStretch(tube(limb * 1.0, limb * 0.92, pants))
-        .addFixed(ball(limb * 1.0, pants), 0);
+        .addFixed(ball(limb * 1.0, pants), 0)
+        .addFixed(ball(limb * 0.92, has('boots') ? boot : pants), 1.0);
       if (has('boots')) {
         const cuff = tube(limb * 1.08, limb * 1.14, boot);
         cuff.scale.y = rig.shin * 0.42;
@@ -239,6 +267,7 @@ export class ShapeBody {
     const chest = ball(L.chest, M.main);
     chest.scale.set(1, 0.62, 0.78);
     torso.addFixed(chest, 0.9);
+    this.chest = chest;
     const hips = ball(L.waist * 1.05, M.pants);
     hips.scale.set(1, 0.7, 0.85);
     torso.addFixed(hips, 0.06);
@@ -316,10 +345,19 @@ export class ShapeBody {
       const line = mesh(new THREE.BoxGeometry(R * 0.1, R * 0.08, R * 1.6), M.glow);
       line.position.set(R * 1.04, R * 0.16, 0);
       h.add(visor, line);
+      const hl = halo(this.f.palette.glow, R * 2.2, 0.45);
+      if (hl) {
+        hl.position.set(R * 1.1, R * 0.16, 0);
+        h.add(hl);
+      }
     } else {
       // Eyes are two narrow slits, angled down toward the nose: calm and a little stern.
       for (const z of [R * 0.36, -R * 0.3]) {
         const eye = mesh(new THREE.BoxGeometry(R * 0.12, R * 0.11, R * 0.34), eyes === 'glow' ? M.glow : M.eye);
+        if (eyes === 'glow') {
+          const hl = halo(this.f.palette.glow, R * 1.1, 0.5);
+          if (hl) eye.add(hl);
+        } else this.eyes.push(eye);
         eye.position.set(R * 0.95, R * 0.12, z);
         eye.rotation.y = z > 0 ? -0.35 : 0.35;
         eye.rotation.x = z > 0 ? 0.22 : -0.22;
@@ -429,7 +467,17 @@ export class ShapeBody {
       b.pose(-back * 0.9, 0.3, t, i * 1.3);
     }
 
-    this.mats.glow.emissiveIntensity = 1.2 + Math.sin(t * 0.06) * 0.3;
+    if (isReal()) {
+      // Breathing: the chest swells a little, deeper while standing still.
+      const calm = f.state === 'idle' || f.state === 'crouch' || f.state === 'shield' ? 1 : 0.35;
+      const br = 1 + Math.sin(t * 0.075 + f.id * 1.7) * 0.03 * calm;
+      this.chest?.scale.set(br, 0.62 * (1 + (br - 1) * 0.6), 0.78 * br);
+      // Blink: the eyes close for a few frames every few seconds.
+      const bt = (t + f.id * 97) % 230;
+      const lid = bt < 7 ? Math.max(0.12, Math.abs(bt - 3.5) / 3.5) : 1;
+      for (const e of this.eyes) e.scale.y = f.display.face === 'closed' || f.display.face === 'hurt' ? 0.25 : lid;
+    }
+    this.mats.glow.emissiveIntensity = (isReal() ? 1.6 : 1.2) + Math.sin(t * 0.06) * 0.3;
     for (const m of this.all) {
       if (m === this.mats.glow) continue;
       if (tint) {

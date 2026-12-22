@@ -7,7 +7,8 @@ import * as THREE from 'three';
 import type { Fighter } from '../sim/fighter.ts';
 import { type DrawOpts, drawFighter } from '../render/fighter-draw.ts';
 import { FighterView } from './fighter-view.ts';
-import { flatLights, flatRenderer } from './flat.ts';
+import { AsciiPass } from './ascii.ts';
+import { flatLights, flatRenderer, inLetters, look, skyLight } from './flat.ts';
 
 /** Largest image one snapshot renders, in device pixels per side. */
 const MAX = 2048;
@@ -18,9 +19,14 @@ interface Shared {
   cam: THREE.OrthographicCamera;
   w: number;
   h: number;
+  /** The look these lights and views were made for. */
+  built: number;
+  lights: THREE.Object3D[];
 }
 
 let shared: Shared | null | undefined;
+/** Letters look: turns the drawn fighter into letters. */
+let letters: AsciiPass | null = null;
 /** One view per character and palette, reused by every fighter that looks the same. */
 const views = new Map<string, FighterView>();
 
@@ -32,16 +38,30 @@ function init(): Shared | null {
     gl.setClearColor(0x000000, 0);
     gl.setPixelRatio(1);
     const scene = new THREE.Scene();
-    flatLights(scene);
+    const lights = flatLights(scene).all ?? [];
+    skyLight(gl, scene);
     const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 600);
     cam.position.set(0, 0, 300);
-    return { gl, scene, cam, w: 0, h: 0 };
+    return { gl, scene, cam, w: 0, h: 0, built: look.version, lights };
   } catch {
     return null;
   }
 }
 
+/** The look changed: drop every body (their materials belong to the old look) and relight. */
+function relook(s: Shared): void {
+  if (s.built === look.version) return;
+  s.built = look.version;
+  for (const v of views.values()) s.scene.remove(v.root);
+  views.clear();
+  for (const o of s.lights) s.scene.remove(o);
+  flatRenderer(s.gl);
+  s.lights = flatLights(s.scene).all ?? [];
+  skyLight(s.gl, s.scene);
+}
+
 function viewFor(s: Shared, f: Fighter): FighterView {
+  relook(s);
   const key = `${f.char.id}:${f.char.palettes.indexOf(f.palette)}`;
   let v = views.get(key);
   if (!v) {
@@ -99,11 +119,20 @@ export function drawFighter3D(ctx: CanvasRenderingContext2D, f: Fighter, o: Draw
   s.cam.top = wy1;
   s.cam.bottom = wy1 - ph / -d;
   s.cam.updateProjectionMatrix();
-  s.gl.setScissorTest(true);
-  s.gl.setViewport(0, s.h - ph, pw, ph);
-  s.gl.setScissor(0, s.h - ph, pw, ph);
-  s.gl.clear();
-  s.gl.render(s.scene, s.cam);
+  if (inLetters(f.char.id)) {
+    // A fighter drawn in letters. A big fighter (a menu) gets about 40 rows of letters; a small one gets the
+    // match's letter size or a little under, never so small that the letters turn to dust.
+    const base = chh / 150;
+    const cell = Math.max(base * 0.8, Math.min(base * 2.4, ph / 80));
+    letters ??= new AsciiPass();
+    letters.render(s.gl, s.scene, s.cam, { x: 0, y: s.h - ph, w: pw, h: ph, cell, time: o.time / 60, bg: false });
+  } else {
+    s.gl.setScissorTest(true);
+    s.gl.setViewport(0, s.h - ph, pw, ph);
+    s.gl.setScissor(0, s.h - ph, pw, ph);
+    s.gl.clear();
+    s.gl.render(s.scene, s.cam);
+  }
 
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);

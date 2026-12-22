@@ -1,28 +1,42 @@
-// Menu drawing in a calm, classical style (Infinity Blade meets Monument Valley): spaced capitals
-// in Optima, straight thin-lined panels, a twilight backdrop with pastel towers, the logo, button
-// hints, and "puppets" (fighters animated outside a match, for character select and results).
+// Menu drawing. The look is a dark instrument panel: a near-black ground, thin grey rules, regular
+// weight type, small capital labels in a fixed-width face, square white buttons, and a little green
+// for "on" or "ready". Behind every menu is the same field of drifting symbols that matches use.
+// Also here: button hints, the logo, and "puppets" (fighters animated outside a match).
 // Older screens still pass comic-style options (italic, skew, outline, shine); text() ignores them.
 import type { DeviceId } from '../game/input.ts';
 import { Fighter, type StateId } from '../sim/fighter.ts';
 import type { CharacterDef } from '../sim/types.ts';
-import { OUTLINE, PORT_COLORS, rgba, shade } from './colors.ts';
+import { PORT_COLORS } from './colors.ts';
+import { MONO, SANS } from './fonts.ts';
 import { drawFighterAny } from '../render3d/snapshot.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
-/** Optima ships with macOS, so the game keeps its typeface offline. */
-export const DISPLAY = `Optima, 'Gill Sans', 'Avenir Next', 'Helvetica Neue', sans-serif`;
-export const BODY = `'Avenir Next', Optima, 'Helvetica Neue', Arial, sans-serif`;
+/** Reading text: Geist, regular weight. */
+export const DISPLAY = SANS;
+export const BODY = SANS;
+export { MONO };
 
 export const UI = {
-  bg0: '#16122b',
-  bg1: '#2c2249',
-  ink: '#f6efe4',
-  dim: '#c2b6cf',
-  faint: '#776d8f',
-  gold: '#d9b26a',
-  hot: '#e2806f',
-  cool: '#78b8c8',
+  /** The ground every screen sits on. */
+  bg0: '#0e0e0e',
+  /** A panel one step lighter than the ground. */
+  bg1: '#131313',
+  /** Thin lines between panels and cells. */
+  rule: '#202020',
+  ink: '#ffffff',
+  /** Second-level text: half white. */
+  dim: '#878787',
+  /** Third-level text and quiet labels. */
+  faint: '#565656',
+  /** "On", "ready", a good number. Small marks only, never a button fill. */
+  green: '#85ed75',
+  /** One loud surface per screen at most (the winner's panel). Black text goes on it. */
+  lime: '#e3ff50',
+  /** Old names, kept so older screens still build. */
+  gold: '#85ed75',
+  hot: '#ffffff',
+  cool: '#878787',
 };
 
 export interface TextOpts {
@@ -32,28 +46,26 @@ export interface TextOpts {
   italic?: boolean;
   align?: CanvasTextAlign;
   baseline?: CanvasTextBaseline;
-  /** Outline width as a share of the size (0 = none). */
   outline?: number;
   outlineColor?: string;
   font?: string;
   alpha?: number;
-  /** Horizontal shear, negative leans right. */
   skew?: number;
-  /** Vertical gradient from white to color (logo style). */
   shine?: boolean;
   maxWidth?: number;
+  /** Letter spacing in pixels. */
+  track?: number;
 }
 
-/** Draw text in screen pixels (call after setting the dpr transform). */
+/** Draw text in screen pixels (call after setting the dpr transform). Returns its width. */
 export function text(ctx: Ctx, s: string, x: number, y: number, o: TextOpts): number {
   ctx.save();
   ctx.translate(x, y);
   ctx.globalAlpha *= o.alpha ?? 1;
-  // Display text is light and widely spaced; body text is regular weight.
-  const display = (o.font ?? DISPLAY) === DISPLAY;
-  const weight = display ? 500 : Math.min(o.weight ?? 500, 600);
+  // Weight stays regular: size, place and brightness carry the order of things.
+  const weight = Math.min(o.weight ?? 400, 500) >= 500 && o.font === MONO ? 500 : 400;
   ctx.font = `${weight} ${o.size}px ${o.font ?? DISPLAY}`;
-  (ctx as Ctx & { letterSpacing: string }).letterSpacing = display ? `${(o.size * 0.14).toFixed(1)}px` : '0px';
+  (ctx as Ctx & { letterSpacing: string }).letterSpacing = `${o.track ?? 0}px`;
   ctx.textAlign = o.align ?? 'left';
   ctx.textBaseline = o.baseline ?? 'middle';
   let w = ctx.measureText(s).width;
@@ -62,145 +74,194 @@ export function text(ctx: Ctx, s: string, x: number, y: number, o: TextOpts): nu
     ctx.scale(k, 1);
     w = o.maxWidth;
   }
-  // A soft shadow keeps text readable over the bright pastel scenes.
-  ctx.shadowColor = 'rgba(10,6,24,0.45)';
-  ctx.shadowBlur = o.size * 0.18;
   ctx.fillStyle = o.color ?? UI.ink;
   ctx.fillText(s, 0, 0);
   ctx.restore();
   return w;
 }
 
+/** A small label in capitals, fixed-width face: section names, values, tags. Returns its width. */
+export function label(ctx: Ctx, s: string, x: number, y: number, size = 12, color: string = UI.dim, align: CanvasTextAlign = 'left', alpha = 1): number {
+  return text(ctx, s.toUpperCase(), x, y, { size, color, align, font: MONO, alpha });
+}
+
+/** A straight 1 pixel line. */
+export function rule(ctx: Ctx, x1: number, y1: number, x2: number, y2: number, color: string = UI.rule): void {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(Math.round(x1) + 0.5, Math.round(y1) + 0.5);
+  ctx.lineTo(Math.round(x2) + 0.5, Math.round(y2) + 0.5);
+  ctx.stroke();
+  ctx.restore();
+}
+
+export interface PanelOpts {
+  /** 'soft' (default) is the ground with a faint lift, 'solid' hides what is behind it, 'white' is a chosen row or a button, 'lime' is the one loud panel, 'none' draws the outline only. */
+  fill?: 'soft' | 'solid' | 'white' | 'lime' | 'none';
+  /** Outline color, or null for no outline. */
+  stroke?: string | null;
+}
+
+/** A square-cornered panel with a thin outline. Panels that touch share their edges. */
+export function panel(ctx: Ctx, x: number, y: number, w: number, h: number, o: PanelOpts = {}): void {
+  const fill = o.fill ?? 'soft';
+  const rx = Math.round(x);
+  const ry = Math.round(y);
+  const rw = Math.round(w);
+  const rh = Math.round(h);
+  ctx.save();
+  if (fill !== 'none') {
+    ctx.fillStyle = fill === 'white' ? '#ffffff' : fill === 'lime' ? UI.lime : fill === 'solid' ? '#101010' : 'rgba(14,14,14,0.82)';
+    ctx.fillRect(rx, ry, rw, rh);
+    if (fill === 'soft') {
+      ctx.fillStyle = 'rgba(255,255,255,0.02)';
+      ctx.fillRect(rx, ry, rw, rh);
+    }
+  }
+  const stroke = o.stroke === undefined ? (fill === 'white' || fill === 'lime' ? null : UI.rule) : o.stroke;
+  if (stroke) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(rx + 0.5, ry + 0.5, rw - 1, rh - 1);
+  }
+  ctx.restore();
+}
+
 /**
- * A panel: a straight rectangle with a thin line (the old slanted look is gone; `lean` is ignored).
- * Bright fills are toned down so panels sit quietly over the scene.
+ * A button or a chosen row's label. `on` draws it white with black capitals and a small arrow;
+ * off draws a quiet see-through box. Width follows the words. Returns the width.
+ */
+export function button(ctx: Ctx, s: string, x: number, y: number, on = true, size = 12): number {
+  ctx.save();
+  ctx.font = `400 ${size}px ${MONO}`;
+  const pad = Math.round(size * 0.67);
+  const h = Math.round(size * 2.33);
+  const arrow = on ? size * 0.9 : 0;
+  const w = Math.round(ctx.measureText(s.toUpperCase()).width + pad * 2 + arrow);
+  ctx.fillStyle = on ? '#ffffff' : 'rgba(255,255,255,0.1)';
+  ctx.fillRect(Math.round(x), Math.round(y - h / 2), w, h);
+  if (!on) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(Math.round(x) + 0.5, Math.round(y - h / 2) + 0.5, w - 1, h - 1);
+  }
+  ctx.restore();
+  text(ctx, s.toUpperCase(), x + pad, y + 0.5, { size, font: MONO, color: on ? '#000000' : 'rgba(255,255,255,0.8)' });
+  if (on) text(ctx, '›', x + w - pad, y, { size: size * 1.2, font: MONO, color: '#000000', align: 'right' });
+  return w;
+}
+
+/** A small filled dot: green for on or ready, grey for off. */
+export function dot(ctx: Ctx, x: number, y: number, color: string = UI.green, r = 3): void {
+  ctx.save();
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+/**
+ * Old name for a panel. Older screens pass a bright fill for the chosen row: a near-solid white
+ * fill still means "chosen" and draws white; every other fill becomes the quiet panel.
  */
 export function slant(ctx: Ctx, x: number, y: number, w: number, h: number, lean: number, fill: string | CanvasGradient, stroke?: string, lw = 3): void {
   void lean;
-  const x0 = x + Math.max(0, lean) * 0.5;
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(x0, y, w, h);
-  ctx.globalAlpha *= 0.82;
-  ctx.fillStyle = fill;
-  ctx.fill();
-  ctx.globalAlpha /= 0.82;
-  // A twilight wash mutes whatever bright color a screen passed in.
-  ctx.fillStyle = 'rgba(44,34,73,0.5)';
-  ctx.fill();
-  ctx.lineWidth = Math.min(lw, 1.5);
-  ctx.strokeStyle = stroke ?? 'rgba(246,239,228,0.18)';
-  ctx.stroke();
-  ctx.restore();
+  void lw;
+  void stroke;
+  const m = typeof fill === 'string' ? /^rgba\(255,\s*255,\s*255,\s*([\d.]+)\)$/.exec(fill) : null;
+  const white = fill === '#ffffff' || (m !== null && Number(m[1]) > 0.8);
+  panel(ctx, x, y, w, h, { fill: white ? 'white' : 'soft' });
 }
 
 export function setScreen(ctx: Ctx, dpr: number): void {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
+/** Set by the renderer: draws the moving field of symbols behind a menu. Returns false if it cannot. */
+export const field: { draw: ((t: number) => boolean) | null } = { draw: null };
+
 /**
- * The menu background: a twilight sky, a pale sun, and layers of pastel towers and arches that
- * drift very slowly, like the far scenery of the stages.
+ * The menu background: the drifting field of symbols, darker on the left where the words go.
+ * The colors older screens pass are ignored.
  */
-export function backdrop(ctx: Ctx, W: number, H: number, t: number, accent: string = UI.hot, accent2: string = UI.cool): void {
+export function backdrop(ctx: Ctx, W: number, H: number, t: number, accent?: string, accent2?: string): void {
   void accent;
   void accent2;
-  const g = ctx.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, '#1b1636');
-  g.addColorStop(0.55, '#3a2c5e');
-  g.addColorStop(0.85, '#8a6a92');
-  g.addColorStop(1, '#d9a3a0');
+  ctx.clearRect(0, 0, W, H);
+  if (!field.draw?.(t)) {
+    ctx.fillStyle = UI.bg0;
+    ctx.fillRect(0, 0, W, H);
+  }
+  const g = ctx.createLinearGradient(0, 0, W, 0);
+  g.addColorStop(0, 'rgba(14,14,14,0.78)');
+  g.addColorStop(0.55, 'rgba(14,14,14,0.3)');
+  g.addColorStop(1, 'rgba(14,14,14,0.1)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, W, H);
-  // Pale sun with a soft halo.
-  const sx = W * 0.72;
-  const sy = H * 0.58;
-  const sr = Math.min(W, H) * 0.16;
-  const halo = ctx.createRadialGradient(sx, sy, sr * 0.8, sx, sy, sr * 3);
-  halo.addColorStop(0, 'rgba(255,226,196,0.35)');
-  halo.addColorStop(1, 'rgba(255,226,196,0)');
-  ctx.fillStyle = halo;
-  ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = '#f7dcc4';
-  ctx.beginPath();
-  ctx.arc(sx, sy, sr, 0, Math.PI * 2);
-  ctx.fill();
-  // Faint stars high up.
-  for (let i = 0; i < 50; i++) {
-    const x = (i * 211.7) % W;
-    const y = ((i * 97.3) % (H * 0.5));
-    ctx.fillStyle = `rgba(255,244,224,${0.25 + 0.2 * Math.sin(t * 0.02 + i)})`;
-    ctx.fillRect(x, y, 1.5, 1.5);
-  }
-  // Two layers of monuments: towers with domes or spires, and arches.
-  const layer = (color: string, base: number, scale: number, speed: number, seed: number) => {
-    ctx.fillStyle = color;
-    const span = W + 400;
-    for (let i = 0; i < 9; i++) {
-      const k = (seed * 31 + i * 57) % 97;
-      const w = (30 + (k % 5) * 12) * scale;
-      const h = (90 + (k % 7) * 40) * scale;
-      const x = ((i * span) / 9 + t * speed) % span - 200;
-      const y = base - h;
-      if (k % 3 === 2) {
-        // An arch.
-        const aw = w * 2.2;
-        ctx.fillRect(x, y + h * 0.3, w * 0.4, h * 0.7);
-        ctx.fillRect(x + aw - w * 0.4, y + h * 0.3, w * 0.4, h * 0.7);
-        ctx.beginPath();
-        ctx.arc(x + aw / 2, y + h * 0.3, aw / 2, Math.PI, 0);
-        ctx.arc(x + aw / 2, y + h * 0.3, aw / 2 - w * 0.4, 0, Math.PI, true);
-        ctx.fill();
-      } else {
-        ctx.fillRect(x, y, w, h + H);
-        ctx.fillRect(x - w * 0.15, y, w * 1.3, w * 0.22);
-        ctx.beginPath();
-        if (k % 2) ctx.arc(x + w / 2, y, w * 0.5, Math.PI, 0);
-        else {
-          ctx.moveTo(x - w * 0.1, y);
-          ctx.lineTo(x + w / 2, y - w * 1.2);
-          ctx.lineTo(x + w * 1.1, y);
-        }
-        ctx.fill();
-      }
-    }
-  };
-  layer('rgba(122,94,142,0.55)', H * 0.86, 1.0, 0.05, 3);
-  layer('rgba(70,52,102,0.85)', H * 1.0, 1.4, 0.09, 7);
-  // Gentle vignette.
-  const v = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.8);
-  v.addColorStop(0, 'rgba(10,6,24,0)');
-  v.addColorStop(1, 'rgba(10,6,24,0.45)');
-  ctx.fillStyle = v;
-  ctx.fillRect(0, 0, W, H);
+  const b = ctx.createLinearGradient(0, H * 0.7, 0, H);
+  b.addColorStop(0, 'rgba(14,14,14,0)');
+  b.addColorStop(1, 'rgba(14,14,14,0.7)');
+  ctx.fillStyle = b;
+  ctx.fillRect(0, H * 0.7, W, H * 0.3);
 }
 
-/** The INSTINCT logo, centered at (x, y): spaced capitals between two thin gold rules. */
-export function logo(ctx: Ctx, x: number, y: number, size: number, t: number, alpha = 1): void {
+const dotCache = new Map<string, HTMLCanvasElement>();
+
+/**
+ * Words drawn as a grid of small dots, like a display made of lamps. Returns the picture, cached.
+ * `step` is the space between dots in pixels.
+ */
+export function dotWords(s: string, size: number, step: number, dpr: number): HTMLCanvasElement {
+  const key = `${s}|${Math.round(size)}|${step}|${dpr}|${document.fonts.check(`500 ${Math.round(size)}px ${MONO}`)}`;
+  let c = dotCache.get(key);
+  if (c) return c;
+  const src = document.createElement('canvas');
+  const sx = src.getContext('2d')!;
+  const font = `500 ${size}px ${MONO}`;
+  sx.font = font;
+  const w = Math.ceil(sx.measureText(s).width + size * 0.2);
+  const h = Math.ceil(size * 1.2);
+  src.width = w;
+  src.height = h;
+  sx.font = font;
+  sx.textBaseline = 'middle';
+  sx.fillStyle = '#fff';
+  sx.fillText(s, size * 0.1, h / 2);
+  const data = sx.getImageData(0, 0, w, h).data;
+  c = document.createElement('canvas');
+  c.width = Math.ceil(w * dpr);
+  c.height = Math.ceil(h * dpr);
+  const cx = c.getContext('2d')!;
+  cx.scale(dpr, dpr);
+  cx.fillStyle = '#fff';
+  const r = Math.max(0.6, step * 0.24);
+  for (let y = step / 2; y < h; y += step) {
+    for (let x = step / 2; x < w; x += step) {
+      const a = data[(Math.floor(y) * w + Math.floor(x)) * 4 + 3];
+      if (a < 110) continue;
+      cx.beginPath();
+      cx.arc(x, y, r, 0, Math.PI * 2);
+      cx.fill();
+    }
+  }
+  dotCache.set(key, c);
+  return c;
+}
+
+/** The INSTINCT name in dots. `align` says which point of the word (x, y) is: its left middle or its center. */
+export function logo(ctx: Ctx, x: number, y: number, size: number, t: number, alpha = 1, align: 'left' | 'center' = 'center'): void {
+  void t;
+  const dpr = ctx.getTransform().a || 1;
+  const step = Math.max(3, Math.round(size / 22));
+  const img = dotWords('INSTINCT', size, step, dpr);
+  const w = img.width / dpr;
+  const h = img.height / dpr;
   ctx.save();
-  ctx.globalAlpha = alpha;
-  const s = size * 0.72;
-  const w = text(ctx, 'INSTINCT', x, y, { size: s, align: 'center', color: '#f6efe4' });
-  const breathe = 0.6 + 0.4 * Math.sin(t * 0.03);
-  ctx.strokeStyle = rgba(UI.gold, 0.5 + 0.3 * breathe);
-  ctx.lineWidth = 1.2;
-  for (const dy of [-s * 0.78, s * 0.78]) {
-    ctx.beginPath();
-    ctx.moveTo(x - w * 0.62, y + dy);
-    ctx.lineTo(x + w * 0.62, y + dy);
-    ctx.stroke();
-  }
-  // A small diamond on each rule.
-  ctx.fillStyle = UI.gold;
-  for (const dy of [-s * 0.78, s * 0.78]) {
-    ctx.beginPath();
-    ctx.moveTo(x, y + dy - 5);
-    ctx.lineTo(x + 5, y + dy);
-    ctx.lineTo(x, y + dy + 5);
-    ctx.lineTo(x - 5, y + dy);
-    ctx.closePath();
-    ctx.fill();
-  }
+  ctx.globalAlpha *= alpha;
+  ctx.drawImage(img, align === 'center' ? x - w / 2 : x, y - h / 2, w, h);
   ctx.restore();
 }
 
@@ -215,51 +276,47 @@ export function glyphLabel(g: Glyph, dev: DeviceId): string {
   return { ok: 'SPACE', back: 'ESC', start: 'ENTER', x: 'X', y: 'C', l: 'Q', r: 'E', move: 'W A S D', lr: 'Q/E', info: 'M' }[g];
 }
 
-/** A row of [button, meaning] hints along the bottom of the screen. */
+/** A row of [button, meaning] hints along the bottom of the screen: the key in a thin box, then what it does. */
 export function hints(ctx: Ctx, items: [Glyph, string][], dev: DeviceId, x: number, y: number, align: 'left' | 'right' | 'center' = 'right', size = 15): void {
   ctx.save();
-  ctx.font = `500 ${size}px ${BODY}`;
-  const pad = size * 0.45;
-  const gap = size * 1.3;
-  const parts = items.map(([g, label]) => {
+  const fs = Math.max(11, Math.round(size * 0.8));
+  const pad = Math.round(fs * 0.5);
+  const gap = fs * 1.6;
+  const font = `400 ${fs}px ${MONO}`;
+  ctx.font = font;
+  const parts = items.map(([g, what]) => {
     const key = glyphLabel(g, dev);
-    ctx.font = `600 ${size * 0.78}px ${BODY}`;
-    const kw = Math.max(size * 1.3, ctx.measureText(key).width + pad * 2);
-    ctx.font = `500 ${size}px ${BODY}`;
-    const lw = ctx.measureText(label).width;
-    return { key, label, kw, lw, w: kw + pad + lw };
+    const kw = Math.round(Math.max(fs * 1.7, ctx.measureText(key).width + pad * 2));
+    const lw = ctx.measureText(what.toUpperCase()).width;
+    return { key, what: what.toUpperCase(), kw, w: kw + pad + lw };
   });
   const total = parts.reduce((a, p) => a + p.w, 0) + gap * (parts.length - 1);
-  let cx = align === 'right' ? x - total : align === 'center' ? x - total / 2 : x;
+  let cx = Math.round(align === 'right' ? x - total : align === 'center' ? x - total / 2 : x);
+  const kh = Math.round(fs * 1.8);
   for (const p of parts) {
-    const kh = size * 1.35;
-    roundRect(ctx, cx, y - kh / 2, p.kw, kh, kh * 0.2);
+    ctx.fillStyle = 'rgba(14,14,14,0.6)';
+    ctx.fillRect(cx, Math.round(y - kh / 2), p.kw, kh);
     ctx.lineWidth = 1;
-    ctx.strokeStyle = 'rgba(246,239,228,0.6)';
-    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+    ctx.strokeRect(cx + 0.5, Math.round(y - kh / 2) + 0.5, p.kw - 1, kh - 1);
+    ctx.font = font;
     ctx.fillStyle = UI.ink;
-    ctx.font = `600 ${size * 0.78}px ${BODY}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(p.key, cx + p.kw / 2, y + 1);
-    ctx.fillStyle = UI.ink;
-    ctx.font = `500 ${size}px ${BODY}`;
+    ctx.fillText(p.key, cx + p.kw / 2, y + 0.5);
+    ctx.fillStyle = UI.dim;
     ctx.textAlign = 'left';
-    ctx.fillText(p.label, cx + p.kw + pad, y + 1);
+    ctx.fillText(p.what, cx + p.kw + pad, y + 0.5);
     cx += p.w + gap;
   }
   ctx.restore();
 }
 
+/** Kept for older callers. Corners are square now, so `r` is ignored. */
 export function roundRect(ctx: Ctx, x: number, y: number, w: number, h: number, r: number): void {
-  const rr = Math.min(r, w / 2, h / 2);
+  void r;
   ctx.beginPath();
-  ctx.moveTo(x + rr, y);
-  ctx.arcTo(x + w, y, x + w, y + h, rr);
-  ctx.arcTo(x + w, y + h, x, y + h, rr);
-  ctx.arcTo(x, y + h, x, y, rr);
-  ctx.arcTo(x, y, x + w, y, rr);
-  ctx.closePath();
+  ctx.rect(Math.round(x) + 0.5, Math.round(y) + 0.5, Math.round(w), Math.round(h));
 }
 
 // ---------------------------------------------------------------- puppets

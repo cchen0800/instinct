@@ -2,8 +2,8 @@
 // Round 4 is two CPUs teaming up on you; round 6 is a dark copy of your own fighter.
 import { audio } from '../../audio/index.ts';
 import { ROSTER, charById } from '../../characters/index.ts';
-import { rgba, shade } from '../../render/colors.ts';
-import { BODY, Puppet, UI, backdrop, hints, outBack, outCubic, setScreen, slant, text } from '../../render/ui.ts';
+import { cell, foot, head, lab, num, page } from '../../render/menu.ts';
+import { BODY, MONO, Puppet, UI, backdrop, dot, hints, label, outCubic, panel, portColor, setScreen, text } from '../../render/ui.ts';
 import { STAGES, stageById } from '../../sim/stage.ts';
 import type { App, Scene } from '../app.ts';
 import type { Battle } from '../battle.ts';
@@ -179,80 +179,127 @@ export class GauntletScene implements Scene {
     const { ctx, W, H, dpr } = app.r;
     setScreen(ctx, dpr);
     const s = Math.min(W / 1280, H / 720);
+    const { m, top, bottom, w } = page(W, H, s);
+    const L = lab(s);
     const r = this.rounds[Math.min(this.round, this.rounds.length - 1)];
-    const foeCol = r ? charById(r.foes[0].char).palettes[r.foes[0].palette % charById(r.foes[0].char).palettes.length].main : UI.hot;
-    backdrop(ctx, W, H, this.t, this.phase === 'clear' ? UI.gold : '#ff9a3d', foeCol);
+    backdrop(ctx, W, H, this.t);
+    head(ctx, W, s, 'MAIN MENU / GAUNTLET', 'Gauntlet');
 
-    slant(ctx, -20, 22 * s, 420 * s, 58 * s, 16 * s, rgba('#000000', 0.55));
-    text(ctx, 'GAUNTLET', 36 * s, 51 * s, { size: 38 * s, italic: true, weight: 900, color: '#ffffff', outline: 0.12, skew: -0.15 });
-    text(ctx, `SCORE ${this.score.toLocaleString()}`, W - 30 * s, 40 * s, { size: 26 * s, italic: true, weight: 900, color: UI.gold, align: 'right', outline: 0.1 });
-    text(ctx, `LIVES ${'●'.repeat(Math.max(0, this.lives))}${'○'.repeat(Math.max(0, 3 - this.lives))}`, W - 30 * s, 70 * s, { size: 16 * s, weight: 800, color: '#ffffff', align: 'right', font: BODY });
+    // Top right: the score, and the lives as three small squares (white for a life left).
+    label(ctx, 'SCORE', W - m, 30 * s, L, UI.faint, 'right');
+    text(ctx, this.score.toLocaleString(), W - m, 64 * s, { size: 30 * s, align: 'right' });
+    const lx = W - m - 300 * s;
+    label(ctx, 'LIVES', lx, 30 * s, L, UI.faint);
+    for (let i = 0; i < 3; i++) {
+      const q = Math.round(12 * s);
+      const qx = Math.round(lx + i * (q + 6 * s));
+      const qy = Math.round(64 * s - q / 2);
+      if (i < this.lives) {
+        ctx.fillStyle = UI.ink;
+        ctx.fillRect(qx, qy, q, q);
+      } else {
+        ctx.strokeStyle = UI.faint;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(qx + 0.5, qy + 0.5, q - 1, q - 1);
+      }
+    }
 
-    // Progress ladder.
-    const lx = W / 2 - 230 * s;
+    // The six rounds as a row of cells: a green dot for a round won, white for the round you are on.
+    const ladH = Math.round(38 * s);
+    const lw = w / this.rounds.length;
     this.rounds.forEach((_, i) => {
       const done = i < this.round || (i === this.round && (this.phase === 'won' || this.phase === 'clear'));
-      const cur = i === this.round;
-      const x = lx + i * 92 * s;
-      ctx.beginPath();
-      ctx.arc(x, H * 0.18, (cur ? 15 : 11) * s, 0, Math.PI * 2);
-      ctx.fillStyle = done ? UI.gold : cur ? '#ffffff' : rgba('#ffffff', 0.15);
-      ctx.fill();
-      text(ctx, `${i + 1}`, x, H * 0.18, { size: 12 * s, weight: 900, color: done || cur ? '#16131f' : UI.dim, align: 'center', font: BODY });
-      if (i < this.rounds.length - 1) {
-        ctx.fillStyle = rgba('#ffffff', 0.2);
-        ctx.fillRect(x + 16 * s, H * 0.18 - 1.5, 60 * s, 3);
+      const cur = i === this.round && !done;
+      const x = m + i * lw;
+      cell(ctx, x, top, lw, ladH, cur ? 'white' : 'soft');
+      label(ctx, num(i + 1), x + 16 * s, top + ladH / 2 + 0.5, L, cur ? '#000000' : done ? UI.dim : UI.faint);
+      if (cur) label(ctx, 'NOW', x + lw - 16 * s, top + ladH / 2 + 0.5, L, '#000000', 'right');
+      if (done) {
+        const tw = label(ctx, 'CLEAR', x + lw - 16 * s, top + ladH / 2 + 0.5, L, UI.dim, 'right');
+        dot(ctx, x + lw - 16 * s - tw - 9 * s, top + ladH / 2, UI.green, 3 * s);
       }
     });
 
-    // My fighter and the opponents.
+    // One row that says what is happening: the round, who you fight, and where.
+    const iy = top + ladH;
+    const ih = Math.round(108 * s);
+    const end = this.phase === 'over' || this.phase === 'clear';
+    const title = this.phase === 'clear' ? 'GAUNTLET CLEAR!' : this.phase === 'over' ? 'GAME OVER' : this.phase === 'won' ? `${r.title} CLEAR!` : r.title;
+    cell(ctx, m, iy, w, ih);
+    label(ctx, `ROUND ${num(Math.min(this.round, this.rounds.length - 1) + 1)} / ${num(this.rounds.length)}`, m + 20 * s, iy + 24 * s, L, UI.faint);
+    text(ctx, title, m + 20 * s, iy + 58 * s, { size: 32 * s });
+    if (!end && this.phase !== 'won') {
+      const foes = r.foes.map((f) => `${charById(f.char).name} (level ${f.level})`).join('  +  ');
+      text(ctx, foes, m + 20 * s, iy + 88 * s, { size: 16 * s, color: UI.dim, font: BODY });
+      label(ctx, stageById(r.stage).name, W - m - 20 * s, iy + 24 * s, L, UI.dim, 'right');
+      if (this.phase === 'lost') text(ctx, 'You lost a life. Try the round again.', W - m - 20 * s, iy + 58 * s, { size: 16 * s, color: UI.ink, align: 'right', font: BODY });
+    }
+
+    // Two cells side by side: your fighter on the left, and the opponents or the score on the right.
+    const cy = iy + ih;
+    const chh = bottom - Math.round(16 * s) - cy;
+    const half = w / 2;
+    cell(ctx, m, cy, half, chh);
+    cell(ctx, m + half, cy, half, chh);
     const me = charById(this.me.char);
-    const px = (H * 0.42) / me.attrs.height;
-    this.mine.draw(ctx, W * 0.24, H * 0.82, px, dpr, { time: this.t });
+    const feet = cy + chh - 54 * s;
+    const px = (chh * 0.56) / me.attrs.height;
+    this.mine.draw(ctx, m + half / 2, feet, px, dpr, { time: this.t });
     setScreen(ctx, dpr);
+    dot(ctx, m + 24 * s, cy + 24 * s, portColor(0), 3.5 * s);
+    label(ctx, `P1  ·  ${me.name}`, m + 36 * s, cy + 24 * s + 0.5, L, UI.ink);
 
     if (this.phase === 'intro' || this.phase === 'lost') {
-      const k = outBack(Math.min(1, this.t / 24));
+      const k = outCubic(Math.min(1, this.t / 24));
       this.puppets.forEach((p, i) => {
         const c = charById(r.foes[i].char);
-        const ppx = (H * 0.42) / c.attrs.height;
+        const ppx = (chh * 0.56) / c.attrs.height;
         const shadow = this.round === this.rounds.length - 1;
-        p.draw(ctx, W * (0.74 + i * 0.12 - (this.puppets.length - 1) * 0.06), H * 0.82, ppx * k, dpr, { time: this.t, tint: shadow ? '#1b1030' : null });
+        p.draw(ctx, m + half * (1.5 + (i - (this.puppets.length - 1) / 2) * 0.4), feet, ppx, dpr, { time: this.t, tint: shadow ? '#1b1030' : null, alpha: k });
         setScreen(ctx, dpr);
       });
-      text(ctx, 'VS', W / 2, H * 0.52, { size: 90 * s * k, italic: true, weight: 900, color: UI.hot, align: 'center', outline: 0.1, skew: -0.15, shine: true });
-      text(ctx, r.title, W / 2, H * 0.3, { size: 40 * s, italic: true, weight: 900, color: '#ffffff', align: 'center', outline: 0.12, skew: -0.15 });
-      const foes = r.foes.map((f) => `${charById(f.char).name} (level ${f.level})`).join('  +  ');
-      text(ctx, foes, W / 2, H * 0.37, { size: 18 * s, weight: 800, color: UI.ink, align: 'center', font: BODY });
-      text(ctx, stageById(r.stage).name, W / 2, H * 0.41, { size: 14 * s, weight: 700, color: UI.dim, align: 'center', font: BODY });
-      if (this.phase === 'lost') text(ctx, 'You lost a life. Try the round again.', W / 2, H * 0.66, { size: 18 * s, weight: 700, color: '#ffb3b3', align: 'center', font: BODY });
-      hints(ctx, [['ok', 'Fight!'], ['back', 'Give up']], app.dev, W - 24, H - 24);
+      const names = r.foes.map((f) => `${charById(f.char).name} · level ${f.level}`).join('  +  ');
+      label(ctx, `CPU  ·  ${names}`, m + half + 24 * s, cy + 24 * s + 0.5, L, UI.ink);
+      // A small "VS" box on the line between the two cells.
+      const q = Math.round(40 * s);
+      panel(ctx, m + half - q / 2, cy + chh / 2 - q / 2, q, q, { fill: 'solid' });
+      label(ctx, 'VS', m + half + 0.5, cy + chh / 2 + 0.5, L, UI.ink, 'center');
+      hints(ctx, [['ok', 'Fight!'], ['back', 'Give up']], app.dev, W - m, H - 26);
     } else if (this.phase === 'won') {
-      text(ctx, `${r.title} CLEAR!`, W / 2 + 60 * s, H * 0.3, { size: 44 * s, italic: true, weight: 900, color: UI.gold, align: 'center', outline: 0.12, skew: -0.15, shine: true });
-      this.drawBreakdown(app, s, W / 2 + 60 * s, H * 0.4);
-      hints(ctx, [['ok', 'Next round']], app.dev, W - 24, H - 24);
+      this.drawBreakdown(app, s, m + half, cy, half);
+      hints(ctx, [['ok', 'Next round']], app.dev, W - m, H - 26);
     } else {
       const clear = this.phase === 'clear';
-      text(ctx, clear ? 'GAUNTLET CLEAR!' : 'GAME OVER', W / 2 + 60 * s, H * 0.3, { size: 54 * s, italic: true, weight: 900, color: clear ? UI.gold : UI.hot, align: 'center', outline: 0.12, skew: -0.15, shine: true });
-      if (clear) this.drawBreakdown(app, s, W / 2 + 60 * s, H * 0.4);
-      text(ctx, `FINAL SCORE ${this.score.toLocaleString()}`, W / 2 + 60 * s, H * 0.72, { size: 30 * s, italic: true, weight: 900, color: '#ffffff', align: 'center', outline: 0.1 });
+      if (clear) this.drawBreakdown(app, s, m + half, cy, half);
+      // The final score. A cleared gauntlet gets the one bright panel.
+      const fh = Math.round(112 * s);
+      const fy = cy + chh - fh;
+      cell(ctx, m + half, fy, half, fh, clear ? 'lime' : 'soft', clear ? null : UI.rule);
+      const ink = clear ? '#000000' : UI.ink;
+      const quiet = clear ? 'rgba(0,0,0,0.6)' : UI.dim;
+      label(ctx, 'FINAL SCORE', m + half + 24 * s, fy + 26 * s, L, quiet);
+      text(ctx, this.score.toLocaleString(), m + half + 24 * s, fy + 70 * s, { size: 36 * s, color: ink });
       const best = app.records.gauntletBest;
-      text(ctx, this.score >= best && this.score > 0 ? 'NEW BEST!' : `Best: ${best.toLocaleString()}`, W / 2 + 60 * s, H * 0.77, { size: 18 * s, weight: 800, color: UI.gold, align: 'center', font: BODY });
-      hints(ctx, [['ok', 'Main menu']], app.dev, W - 24, H - 24);
+      label(ctx, this.score >= best && this.score > 0 ? 'NEW BEST!' : `Best: ${best.toLocaleString()}`, m + w - 24 * s, fy + 26 * s, L, this.score >= best && this.score > 0 ? ink : quiet, 'right');
+      hints(ctx, [['ok', 'Main menu']], app.dev, W - m, H - 26);
     }
+    foot(ctx, W, H, s);
   }
 
-  private drawBreakdown(app: App, s: number, cx: number, y0: number): void {
+  /** The points of the last round: one row for each, the name on the left and the points on the right in green. */
+  private drawBreakdown(app: App, s: number, x: number, y0: number, w: number): void {
     const { ctx } = app.r;
     const k = outCubic(Math.min(1, this.t / 30));
-    this.lastBreakdown.forEach(([label, v], i) => {
-      const y = y0 + i * 28 * s;
+    const rowH = Math.round(40 * s);
+    this.lastBreakdown.forEach(([name, v], i) => {
+      const y = y0 + i * rowH;
       ctx.save();
       ctx.globalAlpha = Math.min(1, Math.max(0, (this.t - i * 6) / 12));
-      text(ctx, label, cx - 160 * s, y, { size: 17 * s, weight: 700, color: UI.ink, font: BODY });
-      text(ctx, `+${Math.round(v * k).toLocaleString()}`, cx + 160 * s, y, { size: 19 * s, weight: 900, color: UI.gold, align: 'right', italic: true });
+      cell(ctx, x, y, w, rowH);
+      label(ctx, num(i + 1), x + 24 * s, y + rowH / 2 + 0.5, lab(s), UI.faint);
+      text(ctx, name, x + 60 * s, y + rowH / 2, { size: 16 * s, color: UI.ink, font: BODY });
+      text(ctx, `+${Math.round(v * k).toLocaleString()}`, x + w - 24 * s, y + rowH / 2 + 0.5, { size: 16 * s, color: UI.green, align: 'right', font: MONO });
       ctx.restore();
     });
-    void shade;
   }
 }

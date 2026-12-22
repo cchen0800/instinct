@@ -1,9 +1,9 @@
 // Stage select: live previews of each stage, plus Random.
 import { audio } from '../../audio/index.ts';
 import { Camera } from '../../render/camera.ts';
-import { rgba, shade } from '../../render/colors.ts';
-import { drawBackground, drawStage, THEMES } from '../../render/stage-draw.ts';
-import { BODY, UI, backdrop, hints, outBack, setScreen, slant, text } from '../../render/ui.ts';
+import { cell, foot, head, num, outline, page } from '../../render/menu.ts';
+import { drawStage } from '../../render/stage-draw.ts';
+import { BODY, MONO, UI, backdrop, hints, setScreen, text } from '../../render/ui.ts';
 import { STAGES, Stage, type StageDef } from '../../sim/stage.ts';
 import type { App, Scene } from '../app.ts';
 import { BattleScene } from './battle-scene.ts';
@@ -76,64 +76,74 @@ export class StageSelect implements Scene {
     cam.x = 0;
     cam.y = 22;
     cam.zoom = w / (span * 1.55);
-    drawBackground(ctx, p.def.theme, cam, w, h, dpr, this.t);
+    // A plain diagram of the stage: its floor and platforms in grey on black, with no painted sky.
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.filter = 'none';
+    ctx.fillStyle = '#0b0b0b';
+    ctx.fillRect(0, 0, cw, ch);
+    ctx.filter = 'grayscale(1) brightness(1.6)';
     const z = cam.zoom * dpr;
     ctx.setTransform(z, 0, 0, -z, (w / 2) * dpr - cam.x * z, (h / 2) * dpr + cam.y * z);
     drawStage(ctx, p.stage, this.t);
+    ctx.filter = 'none';
   }
 
   draw(app: App): void {
     const { ctx, W, H, dpr } = app.r;
     setScreen(ctx, dpr);
     const cur = this.previews[this.sel];
-    const accent = cur.def ? THEMES[cur.def.theme].accent : '#a66bff';
-    backdrop(ctx, W, H, this.t, accent, UI.cool);
+    backdrop(ctx, W, H, this.t);
     const s = Math.min(W / 1280, H / 720);
-    slant(ctx, -20, 22 * s, 420 * s, 58 * s, 16 * s, rgba('#000000', 0.55));
-    text(ctx, 'STAGE', 36 * s, 51 * s, { size: 38 * s, italic: true, weight: 900, color: '#ffffff', outline: 0.12, skew: -0.15 });
-
-    const cols = 3;
+    const { m, top, bottom, w } = page(W, H, s);
     const n = this.previews.length;
+    head(ctx, W, s, 'BATTLE / FIGHTERS / STAGE', 'Stage', `${num(this.sel + 1)} / ${num(n)}`);
+
+    // A grid of cells that share their edges: the stage's picture, and its number and name under it.
+    const cols = 3;
     const rows = Math.ceil(n / cols);
-    const cw = Math.min(360 * s, (W * 0.84) / cols);
-    const chh = cw * 0.56;
-    const gap = cw * 0.06;
-    const totalW = cols * cw + (cols - 1) * gap;
-    const totalH = rows * (chh + 34 * s) + (rows - 1) * gap;
-    const x0 = (W - totalW) / 2;
-    const y0 = Math.max(100 * s, (H - totalH) / 2 + 10 * s);
-    this.previews.forEach((p, i) => {
-      const col = i % cols;
-      const row = Math.floor(i / cols);
-      const x = x0 + col * (cw + gap);
-      const enter = outBack(Math.min(1, (this.t - i * 2) / 16));
+    const infoH = Math.round(64 * s);
+    const nameH = Math.round(38 * s);
+    const cw = w / cols;
+    const chh = Math.min(cw * 0.5, (bottom - 16 * s - infoH - top) / rows - nameH);
+    const rowH = chh + nameH;
+    for (let i = 0; i < rows * cols; i++) {
+      const x = m + (i % cols) * cw;
+      const y = top + Math.floor(i / cols) * rowH;
+      const p = this.previews[i];
       const on = i === this.sel;
-      const y = y0 + row * (chh + 34 * s + gap) + (1 - enter) * 40 - (on ? 6 * s : 0);
+      cell(ctx, x, y, cw, rowH);
+      if (!p) continue;
       ctx.save();
-      ctx.globalAlpha = Math.max(0, Math.min(1, enter));
+      ctx.globalAlpha = Math.max(0, Math.min(1, (this.t - i * 2) / 12));
       if (p.def) {
         if (on || this.t % 3 === i % 3 || p.canvas.width <= 1) this.renderPreview(p, cw, chh, dpr);
         setScreen(ctx, dpr);
-        ctx.drawImage(p.canvas, x, y, cw, chh);
+        ctx.drawImage(p.canvas, Math.round(x) + 1, Math.round(y) + 1, Math.round(cw) - 1, Math.round(chh) - 1);
+        // The stages not chosen sit back in the dark.
+        if (!on) {
+          ctx.fillStyle = 'rgba(14,14,14,0.55)';
+          ctx.fillRect(Math.round(x) + 1, Math.round(y) + 1, Math.round(cw) - 1, Math.round(chh) - 1);
+        }
       } else {
-        const g = ctx.createLinearGradient(x, y, x + cw, y + chh);
-        g.addColorStop(0, '#2a2347');
-        g.addColorStop(1, '#120f22');
-        ctx.fillStyle = g;
-        ctx.fillRect(x, y, cw, chh);
-        text(ctx, '?', x + cw / 2, y + chh / 2, { size: chh * 0.6, italic: true, weight: 900, color: '#ffffff', align: 'center', alpha: 0.8 });
+        text(ctx, '?', x + cw / 2, y + chh / 2, { size: chh * 0.36, font: MONO, color: on ? UI.ink : UI.faint, align: 'center' });
       }
-      ctx.lineWidth = on ? 5 : 2;
-      ctx.strokeStyle = on ? '#ffffff' : rgba('#ffffff', 0.18);
-      ctx.strokeRect(x, y, cw, chh);
-      const name = p.def ? p.def.name.toUpperCase() : 'RANDOM';
-      slant(ctx, x - 6, y + chh - 4, cw * 0.78, 34 * s, 10 * s, on ? shade(accent, 0.95) : rgba('#000000', 0.75));
-      text(ctx, name, x + 12 * s, y + chh + 13 * s, { size: 20 * s, italic: true, weight: 900, color: '#ffffff', skew: -0.12 });
       ctx.restore();
-    });
+      // The name strip: white with black words for the chosen stage.
+      cell(ctx, x, y + chh, cw, nameH, on ? 'white' : 'soft');
+      const name = p.def ? p.def.name : 'RANDOM';
+      text(ctx, num(i + 1), x + 16 * s, y + chh + nameH / 2 + 0.5, { size: Math.max(12, 13 * s), font: MONO, color: on ? 'rgba(0,0,0,0.5)' : UI.faint });
+      text(ctx, name.toUpperCase(), x + 48 * s, y + chh + nameH / 2 + 0.5, { size: Math.max(12, 13 * s), font: MONO, color: on ? '#000000' : UI.ink });
+    }
+    // A white outline around the chosen cell.
+    outline(ctx, m + (this.sel % cols) * cw, top + Math.floor(this.sel / cols) * rowH, cw, rowH);
 
-    const info = cur.def ? cur.def.subtitle : 'Let fate decide.';
-    text(ctx, info, W / 2, H - 64 * s, { size: 17 * s, weight: 700, color: UI.ink, align: 'center', font: BODY });
-    hints(ctx, [['move', 'Choose'], ['ok', 'Fight!'], ['back', 'Fighters']], app.dev, W - 24, H - 24);
+    // Under the grid, in the same frame: what the chosen stage is.
+    const iy = top + rows * rowH;
+    cell(ctx, m, iy, w, infoH);
+    text(ctx, cur.def ? cur.def.name : 'Random', m + 16 * s, iy + infoH / 2, { size: 20 * s });
+    text(ctx, cur.def ? cur.def.subtitle : 'Picks one of the stages for you.', m + cw + 16 * s, iy + infoH / 2, { size: 16 * s, color: UI.dim, font: BODY });
+
+    foot(ctx, W, H, s);
+    hints(ctx, [['move', 'Choose'], ['ok', 'Fight!'], ['back', 'Fighters']], app.dev, W - m, H - 26);
   }
 }

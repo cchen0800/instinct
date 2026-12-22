@@ -10,9 +10,12 @@ import { Fighter } from '../sim/fighter.ts';
 import { basePose, compileAnim, computeJoints, sampleAnim } from '../sim/rig.ts';
 import type { AnimDef, AnimId } from '../sim/types.ts';
 import { FighterView } from '../render3d/fighter-view.ts';
-import { flatLights, flatRenderer } from '../render3d/flat.ts';
+import { flatLights, flatMat, flatRenderer, setLook, skyLight } from '../render3d/flat.ts';
 
 const q = new URLSearchParams(location.search);
+// ?look=flat shows the flat look. Bodies read the look when they are built, so set it first.
+if (q.get('look') === 'flat') setLook('flat');
+else setLook('real');
 const what = q.get('move') ?? 'anim:idle';
 const one = q.get('char');
 const every = Number(q.get('every') ?? 6);
@@ -66,13 +69,21 @@ if (one) {
 }
 
 const gl = new THREE.WebGLRenderer({ antialias: true });
+gl.shadowMap.type = THREE.PCFShadowMap;
 flatRenderer(gl);
 gl.shadowMap.enabled = true;
 document.body.appendChild(gl.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#2a2a38');
-flatLights(scene);
-const floor = new THREE.Mesh(new THREE.BoxGeometry(x + 40, 1, 30), new THREE.MeshToonMaterial({ color: 0x55556a }));
+const sun = flatLights(scene);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -40, right: x + 40, top: 60, bottom: -20, near: 10, far: 500 });
+sun.shadow.normalBias = 0.4;
+sun.shadow.radius = 3.5;
+skyLight(gl, scene);
+const floor = new THREE.Mesh(new THREE.BoxGeometry(x + 40, 1, 30), flatMat(0x55556a, 0, 'stone'));
+floor.receiveShadow = true;
 floor.position.set(x / 2 - 13, -0.5, 0);
 scene.add(floor);
 for (const s of slots) scene.add(s.view.root);

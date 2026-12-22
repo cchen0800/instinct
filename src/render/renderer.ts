@@ -10,6 +10,8 @@ import { Hud, bigText } from './hud.ts';
 import { drawBackground, drawRespawnPlatform, drawStage } from './stage-draw.ts';
 import { World3D } from '../render3d/world.ts';
 import { drawFighterAny } from '../render3d/snapshot.ts';
+import { isAscii } from '../render3d/flat.ts';
+import { field } from './ui.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -31,12 +33,18 @@ export class Renderer {
   private matchRef: Match | null = null;
   /** The 3D view of the stage and fighters, or null if WebGL is missing. The 2D canvas draws on top. */
   world: World3D | null = null;
+  /** Where sparks, trails and shots are drawn: the screen, or a small hidden picture in the Letters look. */
+  private wctx: Ctx;
+  /** Size of that picture next to the screen's (1 = the screen itself). */
+  private wk = 1;
+  private fxCanvas: HTMLCanvasElement | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('no 2d context');
     this.ctx = ctx;
+    this.wctx = ctx;
     canvas.style.position = 'relative';
     try {
       this.world = new World3D(canvas);
@@ -44,6 +52,13 @@ export class Renderer {
       this.world = null;
     }
     this.resize();
+    // Menus ask for the moving field of symbols behind them.
+    field.draw = (t) => {
+      if (!this.world) return false;
+      this.world.show(true);
+      this.world.renderField(this.W, this.H, t);
+      return true;
+    };
   }
 
   /** Called before each screen draws. Only a match shows the 3D view; menus draw in 2D alone. */
@@ -142,14 +157,39 @@ export class Renderer {
     const { ctx, W, H, dpr } = this;
     this.cam.update(m, W, H);
     const w3 = this.world;
-    if (w3) {
+    const letters = !!w3 && isAscii();
+    if (w3 && letters) {
+      // Letters look: sparks, trails, shields and shots go into a small picture first. The 3D view
+      // then turns the scene and that picture into letters together.
+      const k = 1 / 3;
+      const fw = Math.max(2, Math.round(this.canvas.width * k));
+      const fh = Math.max(2, Math.round(this.canvas.height * k));
+      if (!this.fxCanvas) this.fxCanvas = document.createElement('canvas');
+      if (this.fxCanvas.width !== fw || this.fxCanvas.height !== fh) {
+        this.fxCanvas.width = fw;
+        this.fxCanvas.height = fh;
+      }
+      const fctx = this.fxCanvas.getContext('2d')!;
+      fctx.setTransform(1, 0, 0, 1, 0, 0);
+      fctx.clearRect(0, 0, fw, fh);
+      this.wctx = fctx;
+      this.wk = fw / this.canvas.width;
+      this.setWorld();
+      this.drawWorldFx(m, t);
+      this.wctx = ctx;
+      this.wk = 1;
+      w3.show(true);
+      w3.render(m, this.cam, W, H, t, this.fxCanvas, Math.min(1, this.koZoom * 0.07));
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    } else if (w3) {
       w3.show(true);
       w3.render(m, this.cam, W, H, t);
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     } else drawBackground(ctx, m.stage.def.theme, this.cam, W, H, dpr, t);
 
-    if (this.koZoom > 0) {
+    if (this.koZoom > 0 && !letters) {
       // Darken the world behind the dramatic zoom.
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.fillStyle = `rgba(10,0,8,${Math.min(0.75, this.koZoom * 0.05)})`;
@@ -159,22 +199,16 @@ export class Renderer {
     this.setWorld();
     if (!w3) drawStage(ctx, m.stage, t);
 
-    for (const f of m.fighters) {
-      if (f.state === 'respawn') drawRespawnPlatform(ctx, f.x, f.y, fighterColor(m, f), t);
-      if (!w3) this.drawShadow(m, f);
-    }
-    this.drawTrails(m);
+    if (!w3) for (const f of m.fighters) this.drawShadow(m, f);
     if (!w3) {
       const order = [...m.fighters].sort((a, b) => Number(a.state === 'attack') - Number(b.state === 'attack'));
       for (const f of order) this.drawOne(f, t);
     }
-    for (const f of m.fighters) if (f.isShielding()) drawShield(ctx, f, t);
-    for (const p of m.projectiles) this.drawProjectile(p, t);
-    this.fx.draw(ctx);
+    if (!letters) this.drawWorldFx(m, t);
     if (this.showBoxes) for (const f of m.fighters) if (f.state !== 'dead') drawBoxes(ctx, f);
 
     this.drawOffscreen(m, t);
-    if (this.koZoom > 0) this.speedLines(t);
+    if (this.koZoom > 0 && !letters) this.speedLines(t);
     this.hud.draw(ctx, m, W, H, dpr, t);
     this.drawCountdown(m);
 
@@ -186,8 +220,18 @@ export class Renderer {
   }
 
   setWorld(): void {
-    const z = this.cam.zoom * this.dpr;
-    this.ctx.setTransform(z, 0, 0, -z, (this.W / 2 + this.cam.sx) * this.dpr - this.cam.x * z, (this.H / 2 + this.cam.sy) * this.dpr + this.cam.y * z);
+    const z = this.cam.zoom * this.dpr * this.wk;
+    this.wctx.setTransform(z, 0, 0, -z, (this.W / 2 + this.cam.sx) * this.dpr * this.wk - this.cam.x * z, (this.H / 2 + this.cam.sy) * this.dpr * this.wk + this.cam.y * z);
+  }
+
+  /** Everything in the world that is not a body or the stage: respawn plates, weapon trails, shields, shots, sparks. */
+  private drawWorldFx(m: Match, t: number): void {
+    const ctx = this.wctx;
+    for (const f of m.fighters) if (f.state === 'respawn') drawRespawnPlatform(ctx, f.x, f.y, fighterColor(m, f), t);
+    this.drawTrails(m);
+    for (const f of m.fighters) if (f.isShielding()) drawShield(ctx, f, t);
+    for (const p of m.projectiles) this.drawProjectile(p, t);
+    this.fx.draw(ctx);
   }
 
   private drawOne(f: Fighter, t: number): void {
@@ -219,7 +263,7 @@ export class Renderer {
   }
 
   private drawTrails(m: Match): void {
-    const ctx = this.ctx;
+    const ctx = this.wctx;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.lineCap = 'round';
@@ -248,7 +292,7 @@ export class Renderer {
   }
 
   private drawProjectile(p: Projectile, t: number): void {
-    const ctx = this.ctx;
+    const ctx = this.wctx;
     const d = p.def;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
@@ -401,11 +445,12 @@ export class Renderer {
       const by = Math.max(R + 12, Math.min(H - R - 110, sy));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.save();
+      // A square window with a thin outline in the player's color.
       ctx.beginPath();
-      ctx.arc(bx, by, R, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(8,8,16,0.75)';
+      ctx.rect(Math.round(bx - R) + 0.5, Math.round(by - R) + 0.5, R * 2, R * 2);
+      ctx.fillStyle = 'rgba(14,14,14,0.85)';
       ctx.fill();
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 1;
       ctx.strokeStyle = fighterColor(m, f);
       ctx.stroke();
       ctx.clip();

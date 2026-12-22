@@ -55,6 +55,8 @@ export const STICK_FLICK = 0.75;
 export const JUMPSQUAT = 3;
 /** Extra frames after takeoff where letting go of jump still turns it into a short hop. */
 export const SHORT_HOP_GRACE = 2;
+/** The same for a keyboard key: 3 frames after takeoff, so a tap of up to 5 frames (83 ms) is a short hop. Later than that, the full hop is already above a short hop's top. */
+export const SHORT_HOP_GRACE_KEYS = 3;
 /** A full hop covers 55% of its height in its first 4 frames. */
 export const FULL_HOP_BURST = { frames: 4, share: 0.55 };
 

@@ -1,9 +1,9 @@
 // A match on screen: runs the Battle, owns the pause menu, shows training data, and goes to results.
 import { audio } from '../../audio/index.ts';
-import { rgba } from '../../render/colors.ts';
 import { GUIDES } from '../../characters/guides.ts';
 import { drawFighterGuide, keyBasics, keyCombo, splitKeys } from '../../render/guide-draw.ts';
-import { BODY, UI, hints, setScreen, slant, text } from '../../render/ui.ts';
+import { cell, lab, num, row } from '../../render/menu.ts';
+import { BODY, MONO, UI, dot, hints, label, panel, setScreen, text } from '../../render/ui.ts';
 import { SHIELD_MAX } from '../../sim/constants.ts';
 import type { Fighter } from '../../sim/fighter.ts';
 import { STAGES, TRAINING_STAGE, type StageDef } from '../../sim/stage.ts';
@@ -310,54 +310,48 @@ export class BattleScene implements Scene {
     const { ctx, W, H, dpr } = app.r;
     setScreen(ctx, dpr);
     const s = Math.min(W / 1280, H / 720);
+    const L = lab(s);
     if (this.hooks.label && this.battle.m.phase === 'countdown') {
-      text(ctx, this.hooks.label, W / 2, H * 0.2, { size: 30 * s, italic: true, weight: 900, color: '#ffffff', align: 'center', outline: 0.14, skew: -0.15 });
+      text(ctx, this.hooks.label, W / 2, H * 0.2 - 48 * s, { size: 28 * s, color: UI.ink, align: 'center' });
     }
     if (this.training && !this.paused) this.drawTraining(app, s);
     // During the countdown, a reminder of your four special moves.
     const me = this.battle.m.fighters[this.lineup.slots.findIndex((x) => x.kind === 'human')];
     if (me && this.battle.m.phase === 'countdown' && GUIDES[me.char.id]) this.drawSpecialsStrip(app, s, me.char.id);
     if (this.paused) {
-      ctx.fillStyle = 'rgba(5,4,12,0.62)';
+      // The match goes dark behind the menu.
+      ctx.fillStyle = 'rgba(14,14,14,0.8)';
       ctx.fillRect(0, 0, W, H);
-      // The menu sits on the left and your fighter's moves on the right.
-      const mx = me ? W * 0.27 : W / 2;
+      const m = Math.round(40 * s);
       const rows = this.menuRows(app);
-      // Training has more lines, so they sit closer together and start higher.
+      // Training has more lines, so they are shorter and start higher.
       const long = rows.length > 5;
-      const gap = (long ? 42 : 54) * s;
-      const rowH = (long ? 34 : 44) * s;
-      const y0 = H * (long ? 0.2 : 0.36);
-      const half = (long ? 240 : 200) * s;
-      text(ctx, long ? 'TRAINING' : 'PAUSED', mx, H * (long ? 0.11 : 0.24), { size: (long ? 44 : 64) * s, italic: true, weight: 900, color: '#ffffff', align: 'center', outline: 0.12, skew: -0.15 });
-      rows.forEach((row, i) => {
-        const on = i === this.sel;
-        const y = y0 + i * gap;
-        const ink = on ? '#16131f' : UI.ink;
-        slant(ctx, mx - half, y - rowH / 2, half * 2, rowH, 12 * s, on ? '#ffffff' : rgba('#000000', 0.5), on ? undefined : rgba('#ffffff', 0.15), 2);
-        if (row.value === undefined) text(ctx, row.label, mx + 6 * s, y, { size: (long ? 18 : 22) * s, italic: true, weight: 900, color: ink, align: 'center', skew: -0.12 });
-        else {
-          text(ctx, row.label, mx - half + 28 * s, y, { size: 17 * s, italic: true, weight: 900, color: ink, skew: -0.12 });
-          text(ctx, `◀  ${row.value}  ▶`, mx + half - 24 * s, y, { size: 16 * s, italic: true, weight: 900, color: ink, align: 'right' });
-        }
+      const lw = Math.round((long ? 440 : 400) * s);
+      const rowH = Math.round((long ? 40 : 52) * s);
+      const y0 = Math.round(long ? 128 * s : H * 0.3);
+      // The menu sits on the left and your fighter's moves on the right.
+      const mx = me ? m : Math.round((W - lw) / 2);
+      label(ctx, long ? 'TRAINING / PAUSED' : `${this.hooks.label ?? this.stage.name} / PAUSED`, mx, y0 - 78 * s, L, UI.faint);
+      text(ctx, long ? 'Training' : 'Paused', mx, y0 - 42 * s, { size: 30 * s });
+      rows.forEach((r, i) => {
+        row(ctx, r.label, mx, y0 + i * rowH, lw, rowH, i === this.sel, s, { index: num(i + 1), value: r.value });
       });
-      // Centered under the menu, so the hints never sit on top of the damage cards.
-      hints(ctx, [['move', long ? 'Choose and change' : 'Choose'], ['ok', 'Select'], ['back', 'Resume']], app.dev, mx, y0 + rows.length * gap + 4 * s, 'center');
+      // Under the menu, so the hints never sit on top of the damage cards.
+      hints(ctx, [['move', long ? 'Choose and change' : 'Choose'], ['ok', 'Select'], ['back', 'Resume']], app.dev, mx, y0 + rows.length * rowH + 30 * s, 'left');
       if (me && GUIDES[me.char.id]) {
-        const gx = W * 0.5;
-        const gw = W * 0.46;
-        const gy = H * 0.16;
-        const size = 16 * s;
+        const gx = mx + lw + Math.round(40 * s);
+        const gw = W - m - gx;
+        const gy = y0 - Math.round(96 * s);
+        const size = 15 * s;
         // Measure the guide with nothing drawn, so the panel fits it.
         ctx.save();
         ctx.globalAlpha = 0;
-        const gh = drawFighterGuide(ctx, me.char, 0, 0, gw - 56 * s, size) + 96 * s;
+        const gh = drawFighterGuide(ctx, me.char, 0, 0, gw - 56 * s, size) + 110 * s;
         ctx.restore();
-        ctx.fillStyle = 'rgba(27,22,54,0.9)';
-        ctx.fillRect(gx, gy, gw, gh);
-        slant(ctx, gx, gy, gw, gh, 0, rgba('#000000', 0.3));
-        text(ctx, `${me.char.name}  ·  YOUR MOVES`, gx + 28 * s, gy + 34 * s, { size: 20 * s, color: UI.ink });
-        drawFighterGuide(ctx, me.char, gx + 28 * s, gy + 76 * s, gw - 56 * s, size);
+        panel(ctx, gx, gy, gw, gh, { fill: 'solid' });
+        label(ctx, 'YOUR MOVES', gx + 28 * s, gy + 28 * s, L, UI.faint);
+        text(ctx, me.char.name, gx + 28 * s, gy + 60 * s, { size: 24 * s, color: UI.ink });
+        drawFighterGuide(ctx, me.char, gx + 28 * s, gy + 100 * s, gw - 56 * s, size);
       }
     }
   }
@@ -365,26 +359,33 @@ export class BattleScene implements Scene {
   /** Training readout: the last move's timing, the settings in use, and the keys of the layout. */
   private drawTraining(app: App, s: number): void {
     const { ctx, W } = app.r;
+    const L = lab(s);
     const pad = app.dev.startsWith('pad');
-    slant(ctx, -10, 14 * s, 760 * s, 86 * s, 12 * s, rgba('#000000', 0.55));
-    text(ctx, 'TRAINING', 24 * s, 34 * s, { size: 18 * s, italic: true, weight: 900, color: '#33d17a', skew: -0.15 });
-    text(ctx, this.lastMove || 'Use a move to see its frame data.', 24 * s, 58 * s, { size: 13 * s, weight: 700, color: UI.ink, font: BODY, maxWidth: 720 * s });
-    if (this.lastDmg) text(ctx, `last hit ${this.lastDmg.toFixed(1)}%   ·   combo ${this.combo}`, 160 * s, 34 * s, { size: 13 * s, weight: 700, color: UI.dim, font: BODY });
-    const now = `CPU ${PARTNER[TRAIN.partner].toLowerCase()}   ·   ${DAMAGES[TRAIN.damage]}%   ·   ${SPEEDS[TRAIN.speed][1].toLowerCase()} speed`;
-    const keys = pad ? 'L3 reset   ·   OPTIONS settings' : 'R reset   ·   Enter settings';
-    text(ctx, `${now}        ${keys}`, 24 * s, 80 * s, { size: 13 * s, weight: 700, color: UI.dim, font: BODY, maxWidth: 720 * s });
+    const x = Math.round(16 * s);
+    const y = Math.round(16 * s);
+    const w = Math.round(760 * s);
+    panel(ctx, x, y, w, Math.round(88 * s));
+    dot(ctx, x + 18 * s, y + 20 * s, UI.green, 3 * s);
+    label(ctx, 'TRAINING', x + 30 * s, y + 20 * s + 0.5, L, UI.ink);
+    if (this.lastDmg) label(ctx, `last hit ${this.lastDmg.toFixed(1)}%  ·  combo ${this.combo}`, x + w - 16 * s, y + 20 * s + 0.5, L, UI.dim, 'right');
+    text(ctx, this.lastMove || 'Use a move to see its frame data.', x + 16 * s, y + 45 * s, { size: Math.max(12, 13 * s), color: UI.ink, font: BODY, maxWidth: w - 32 * s });
+    const now = `CPU ${PARTNER[TRAIN.partner]}  ·  ${DAMAGES[TRAIN.damage]}%  ·  ${SPEEDS[TRAIN.speed][1]} speed`;
+    const keys = pad ? 'L3 reset  ·  OPTIONS settings' : 'R reset  ·  Enter settings';
+    text(ctx, `${now}      ${keys}`.toUpperCase(), x + 16 * s, y + 69 * s, { size: L, color: UI.dim, font: MONO, maxWidth: w - 32 * s });
     if (pad) return;
-    // The keys of the layout in use, down the right edge.
+    // The keys of the layout in use, down the right edge: one thin row for each.
     const rows = keyBasics();
-    const size = 14 * s;
-    const pw = 190 * s;
-    const px = W - pw - 14 * s;
-    slant(ctx, px, 14 * s, pw + 30 * s, (rows.length * 26 + 40) * s, 0, rgba('#000000', 0.45));
-    text(ctx, LAYOUTS[app.settings.layout].name, px + 16 * s, 34 * s, { size: 12 * s, color: UI.gold });
-    rows.forEach(([k, label], i) => {
-      const y = (62 + i * 26) * s;
-      text(ctx, label, px + 16 * s, y, { size: 13 * s, font: BODY, weight: 600, color: UI.ink });
-      keyCombo(ctx, k, px + 76 * s, y, size);
+    const pw = Math.round(270 * s);
+    const px = W - pw - Math.round(16 * s);
+    const headH = Math.round(30 * s);
+    const rowH = Math.round(28 * s);
+    cell(ctx, px, y, pw, headH);
+    label(ctx, LAYOUTS[app.settings.layout].name, px + 14 * s, y + headH / 2 + 0.5, L, UI.dim);
+    rows.forEach(([k, name], i) => {
+      const ry = y + headH + i * rowH;
+      cell(ctx, px, ry, pw, rowH);
+      label(ctx, name, px + 14 * s, ry + rowH / 2 + 0.5, L, UI.ink);
+      keyCombo(ctx, k, px + 142 * s, ry + rowH / 2, 14 * s);
     });
   }
 
@@ -394,9 +395,9 @@ export class BattleScene implements Scene {
     const g = GUIDES[id];
     const size = 15 * s;
     const y = H * 0.2;
-    const row = (x0: number): number => {
+    const line = (x0: number): number => {
       let x = x0;
-      x += text(ctx, 'SPECIALS', x, y, { size: 12 * s, color: UI.gold }) + 18 * s;
+      x += label(ctx, 'SPECIALS', x, y + 0.5, lab(s), UI.faint) + 18 * s;
       for (const [keys, name] of g.specials) {
         x += keyCombo(ctx, splitKeys(keys), x, y, size) + 6 * s;
         x += text(ctx, name, x, y, { size: size * 0.95, font: BODY, color: UI.ink }) + 22 * s;
@@ -404,14 +405,15 @@ export class BattleScene implements Scene {
       return x - x0 - 22 * s;
     };
     ctx.save();
-    // Measure with nothing drawn, then draw the row centered on a dark band.
+    // Measure with nothing drawn, then draw the row centered on a dark panel.
     ctx.globalAlpha = 0;
-    const w = row(0);
+    const w = line(0);
     ctx.globalAlpha = Math.min(1, this.battle.m.countdown / 30);
     const x0 = (W - w) / 2;
-    slant(ctx, x0 - 20 * s, y - 20 * s, w + 40 * s, 62 * s, 0, rgba('#000000', 0.45));
-    row(x0);
-    text(ctx, 'Pause any time to see all your moves.', W / 2, y + 28 * s, { size: 12 * s, font: BODY, color: UI.dim, align: 'center' });
+    panel(ctx, x0 - 20 * s, y - 22 * s, w + 40 * s, 44 * s, { fill: 'solid' });
+    cell(ctx, x0 - 20 * s, y + 22 * s - 1, w + 40 * s, 30 * s, 'solid');
+    line(x0);
+    label(ctx, 'Pause any time to see all your moves.', W / 2, y + 37 * s, lab(s), UI.dim, 'center');
     ctx.restore();
   }
 }

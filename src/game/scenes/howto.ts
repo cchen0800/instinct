@@ -2,9 +2,9 @@
 // A and D (or left and right) turn the pages. The keys shown are those of the layout in use.
 import { audio } from '../../audio/index.ts';
 import { ROSTER } from '../../characters/index.ts';
-import { rgba } from '../../render/colors.ts';
-import { drawFighterGuide, keyCombo, para } from '../../render/guide-draw.ts';
-import { Puppet, UI, backdrop, hints, setScreen, slant, text } from '../../render/ui.ts';
+import { drawFighterGuide, keyCombo } from '../../render/guide-draw.ts';
+import { cell, foot, head, lab, lines, num, page } from '../../render/menu.ts';
+import { Puppet, UI, backdrop, hints, label, rule, setScreen, text } from '../../render/ui.ts';
 import type { CharacterDef } from '../../sim/types.ts';
 import type { App, Scene } from '../app.ts';
 import { labels, layout } from '../keys.ts';
@@ -21,6 +21,7 @@ interface Page {
 function basePages(): Page[] {
   const k = labels();
   const aim = layout().id === 'aim';
+  const direct = layout().id === 'direct';
   return [
     {
       title: 'THE GOAL',
@@ -35,19 +36,29 @@ function basePages(): Page[] {
       title: 'MOVING',
       intro: 'Move with W, A, S and D. Tap a direction for a quick dash, and keep holding it to run.',
       rows: [
-        [['A', '/', 'D'], 'Run left or right. Hold Shift with it to walk slowly.'],
+        [['A', '/', 'D'], direct ? 'Run left or right.' : 'Run left or right. Hold Shift with it to walk slowly.'],
         [['W'], 'Jump. Tap it for a short hop, hold it for a full jump.'],
         [['W'], 'Press it again in the air for a second jump.'],
-        [['S'], 'Crouch. In the air, press it to fall faster.'],
+        [['S'], direct ? 'Crouch. In the air, hold it to fall faster.' : 'Crouch. In the air, press it to fall faster.'],
         [['S'], 'On a floating platform, hold it to drop through.'],
       ],
     },
     {
       title: 'ATTACKING',
-      intro: aim
+      intro: direct
+        ? 'Each arrow key attacks the way it points. Space is your special. Chain hits: an up attack lifts them, then jump and hit them again in the air.'
+        : aim
         ? 'The left and right arrows attack to that side, and the up arrow is your special. Hold W, A, S or D while you press them to get a different move.'
         : `${k.attack} is your normal attack and ${k.special} is your special. Hold W, A, S or D while you press them to get a different move.`,
-      rows: aim
+      rows: direct
+        ? [
+            [['←', '/', '→'], 'Stand still for a quick jab, and press it again for a combo. Hold A or D toward it for a longer hit. Out of a run it is a running attack.'],
+            [['↑', '/', '↓'], 'An attack up, or a low attack.'],
+            [['←', '↑', '↓', '→'], 'In the air: an attack that way. Press W and an arrow together for a low, fast jump attack.'],
+            [k.smash, 'Smash attack: the strongest hits. Hold E, then press an arrow. Keep the arrow down to charge.'],
+            [[k.special], 'Special move. Each fighter has four: the key alone, and with W, S, or A/D.'],
+          ]
+        : aim
         ? [
             [['←', '/', '→'], 'Quick attack to that side. Press it a few times for a combo.'],
             [['D', 'then', '→'], 'A running attack: hold the direction first, then press the arrow. Hold S first for a low hit.'],
@@ -152,51 +163,55 @@ export class HowToScene implements Scene {
     setScreen(ctx, dpr);
     backdrop(ctx, W, H, this.t);
     const s = Math.min(W / 1280, H / 720);
+    const { m, top, bottom, w } = page(W, H, s);
+    const L = lab(s);
     const p = this.pages[this.page];
     const k = Math.min(1, this.turnT / 10);
+    head(ctx, W, s, 'MAIN MENU / HOW TO PLAY', 'How to play');
 
-    text(ctx, 'HOW TO PLAY', 48 * s, 52 * s, { size: 26 * s, color: UI.dim });
-    // Page dots.
-    const dotGap = 16 * s;
-    const dx = W - 48 * s - (this.pages.length - 1) * dotGap;
+    // The pages as a strip of numbered squares, top right. The open page is white.
+    const tab = Math.round(34 * s);
+    const tx = W - m - this.pages.length * tab;
+    const ty = Math.round(96 * s) - tab;
     for (let i = 0; i < this.pages.length; i++) {
-      ctx.beginPath();
-      ctx.arc(dx + i * dotGap, 52 * s, i === this.page ? 4.5 * s : 3 * s, 0, Math.PI * 2);
-      ctx.fillStyle = i === this.page ? UI.gold : 'rgba(246,239,228,0.35)';
-      ctx.fill();
+      const on = i === this.page;
+      cell(ctx, tx + i * tab, ty, tab, tab, on ? 'white' : 'soft');
+      label(ctx, num(i + 1), tx + i * tab + tab / 2, ty + tab / 2 + 0.5, L, on ? '#000000' : UI.faint, 'center');
     }
 
-    // The page panel. Fighter pages leave room on the right for the fighter.
-    const px = 48 * s;
-    const py = 90 * s;
-    const pw = p.fighter ? W * 0.6 : Math.min(W - 96 * s, 980 * s);
-    const ph = H - py - 70 * s;
+    // The page. A fighter's page leaves the right of the screen dark for the fighter.
+    const pw = p.fighter ? Math.round(w * 0.64) : Math.min(w, Math.round(1000 * s));
+    const ph = bottom - Math.round(16 * s) - top;
     ctx.save();
+    cell(ctx, m, top, pw, ph);
     ctx.globalAlpha = k;
-    slant(ctx, px, py, pw, ph, 0, rgba('#000000', 0.4));
-    const ix = px + 36 * s;
-    const iw = pw - 72 * s;
-    text(ctx, p.title, ix, py + 52 * s, { size: 40 * s, color: UI.ink });
-    let y = py + 110 * s;
-    if (p.intro) y += para(ctx, p.intro, ix, y, iw, 23 * s, UI.ink) + 34 * s;
+    const ix = m + 28 * s;
+    const iw = pw - 56 * s;
+    label(ctx, p.fighter ? `${num(this.page + 1)}  FIGHTER` : `${num(this.page + 1)}  THE BASICS`, ix, top + 30 * s, L, UI.faint);
+    text(ctx, p.title, ix, top + 70 * s, { size: 32 * s });
+    let y = top + 118 * s;
+    if (p.intro) y += lines(ctx, p.intro, ix, y, Math.min(iw, 760 * s), 18 * s, UI.dim) + 22 * s;
     if (p.rows) {
-      const size = 22 * s;
-      const labelX = 250 * s;
-      for (const [keys, label] of p.rows) {
+      // One row for each thing to learn: the keys, then what they do. Thin lines between rows.
+      const size = 17 * s;
+      const labelX = 220 * s;
+      for (const [keys, what] of p.rows) {
+        rule(ctx, m, y - size * 1.2, m + pw, y - size * 1.2);
         keyCombo(ctx, keys, ix, y, size);
-        y += Math.max(size * 2.6, para(ctx, label, ix + labelX, y, iw - labelX, size * 0.95) + size * 1.2);
+        y += Math.max(size * 2.4, lines(ctx, what, ix + labelX, y, iw - labelX, 16 * s, UI.ink) + size * 1.0);
       }
     }
-    if (p.fighter) drawFighterGuide(ctx, p.fighter, ix, y, iw, 19 * s);
+    if (p.fighter) drawFighterGuide(ctx, p.fighter, ix, y - 8 * s, iw, 16 * s);
     ctx.restore();
 
     if (this.puppet) {
-      this.puppet.draw(ctx, W * 0.82, H * 0.82, 22 * s, dpr, { time: this.t, alpha: k });
+      this.puppet.draw(ctx, m + pw + (W - m - m - pw) / 2, H * 0.8, 17 * s, dpr, { time: this.t, alpha: k });
       setScreen(ctx, dpr);
     }
 
+    foot(ctx, W, H, s);
     const last = this.page === this.pages.length - 1;
-    hints(ctx, [['move', 'Turn page'], ['ok', last ? 'Done' : 'Next'], ['back', 'Back']], app.dev, W - 24, H - 26);
-    text(ctx, `${this.page + 1} / ${this.pages.length}`, 48 * s, H - 26, { size: 14 * s, color: UI.dim });
+    hints(ctx, [['move', 'Turn page'], ['ok', last ? 'Done' : 'Next'], ['back', 'Back']], app.dev, W - m, H - 26);
+    label(ctx, `PAGE ${num(this.page + 1)} / ${num(this.pages.length)}`, m, H - 26, L, UI.dim);
   }
 }

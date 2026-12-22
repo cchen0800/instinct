@@ -6,7 +6,7 @@ import {
   LAUNCH_DECAY, LAUNCH_SPEED_MULT, LEDGE_ATTACK_INTAN, LEDGE_CATCH, LEDGE_CLIMB, LEDGE_GRAB_X, LEDGE_HANG_MAX,
   LEDGE_JUMP_INTAN, LEDGE_MAX_GRABS, LEDGE_REGRAB_COOLDOWN, LEDGE_ROLL, LSI_DOWN, LSI_UP, RESPAWN_INVINCIBLE,
   RESPAWN_INVINCIBLE_MIN, RESPAWN_PLATFORM_MAX, ROLL_BACK, ROLL_FWD, SDI_DIST, SDI_GAP, SHIELD_BREAK_RESET,
-  SHIELD_DEPLETE, SHIELD_DROP, SHIELD_MAX, SHIELD_MIN_HOLD, SHIELD_REGEN, SHORT_HOP_GRACE, SPOT_DODGE, STICK_DEAD,
+  SHIELD_DEPLETE, SHIELD_DROP, SHIELD_MAX, SHIELD_MIN_HOLD, SHIELD_REGEN, SHORT_HOP_GRACE, SHORT_HOP_GRACE_KEYS, SPOT_DODGE, STICK_DEAD,
   STICK_FLICK, TECH, TECH_LOCKOUT, TECH_MAX_SPEED, TECH_ROLL, TECH_WINDOW, balloonTicks, ledgeIntangibility,
   shieldBreakStun,
 } from './constants.ts';
@@ -192,8 +192,12 @@ export class Fighter {
   fastFalling = false;
   shortHop = false;
   jumpByTap = false;
+  /** The current jump came off a ledge: it is never cut down to a short hop. */
+  ledgeJumped = false;
   forceShortHop = false;
   queuedAerial = false;
+  /** "Arrows hit" layout: the aerial the arrow asked for when it was pressed in the jump squat. */
+  queuedDir: StickDir | null = null;
   jumpFrame = 99;
   djFrame = 99;
   usedOnce = new Set<string>();
@@ -282,20 +286,25 @@ export class Fighter {
     this.prev = this.input;
     this.input = { ...inp };
     inp = this.input;
+    // "Arrows hit" layout: another arrow while one is held is a new press.
+    const newArrow = !!inp.direct && ((inp.aim ?? 0) !== (this.prev.aim ?? 0) || (inp.aimY ?? 0) !== (this.prev.aimY ?? 0)) && !!(inp.aim || inp.aimY);
     for (const b of BUTTONS) {
-      if (inp[b] && !this.prev[b]) {
+      if (inp[b] && (!this.prev[b] || (b === 'attack' && newArrow))) {
         this.age[b] = 0;
         this.used[b] = false;
       } else this.age[b]++;
     }
     const cm = Math.hypot(inp.cx, inp.cy);
     const pcm = Math.hypot(this.prev.cx, this.prev.cy);
-    if ((cm >= 0.6 && pcm < 0.6) || (inp.smash && !this.prev.smash)) {
+    if ((cm >= 0.6 && pcm < 0.6) || (inp.smash && (!this.prev.smash || newArrow))) {
       this.age.smash = 0;
       this.used.smash = false;
       if (cm >= 0.6) {
         this.cdx = inp.cx;
         this.cdy = inp.cy;
+      } else if (inp.direct) {
+        this.cdx = inp.aim ?? 0;
+        this.cdy = inp.aimY ?? 0;
       } else {
         this.cdx = Math.abs(inp.x) >= STICK_DEAD ? inp.x : 0;
         this.cdy = Math.abs(inp.y) >= STICK_DEAD ? inp.y : 0;
@@ -643,9 +652,10 @@ export class Fighter {
       if (this.pressed('attack', 1)) {
         this.consume('attack');
         // Keyboard: the up key also jumps, so up and attack together mean an up tilt.
-        if (this.jumpByTap && inp.digital && !inp.aim) return this.startMove('utilt', m);
+        if (this.jumpByTap && inp.digital && !inp.aim && !inp.direct) return this.startMove('utilt', m);
         this.forceShortHop = true;
         this.queuedAerial = true;
+        this.queuedDir = inp.direct ? this.directDir() : null;
       }
       this.go('jumpSquat');
       return true;
@@ -662,10 +672,12 @@ export class Fighter {
     }
     if (this.pressed('attack')) {
       this.consume('attack');
+      if (inp.direct) return this.doDirectAttack(m, ctx);
       return inp.aim ? this.doAimedAttack(m, ctx) : this.doGroundAttack(m, ctx);
     }
     if (this.pressed('smash')) {
       this.consume('smash');
+      if (inp.direct) return this.doDirectSmash(m);
       return inp.aim ? this.doAimedSmash(m) : this.doSmash(m, this.cdx, this.cdy);
     }
     if (inp.shield && ctx !== 'brake') {
@@ -716,7 +728,7 @@ export class Fighter {
     const inp = this.input;
     const dir = this.facing;
     // Keyboard: attack in the first frames of a dash is a forward tilt, not a dash attack.
-    if (this.sf <= 4 && this.pressed('attack') && !inp.shield) {
+    if (this.sf <= 4 && this.pressed('attack') && !inp.shield && !inp.direct) {
       if (inp.digital) {
         this.consume('attack');
         this.vx *= 0.4;
@@ -833,7 +845,7 @@ export class Fighter {
       return;
     }
     // Keyboard: the up key started this jump, and attack came right after. That is an up tilt.
-    if (this.pressed('attack', 1) && !this.queuedAerial && this.jumpByTap && this.input.digital && !this.input.aim && this.input.y > 0.5) {
+    if (this.pressed('attack', 1) && !this.queuedAerial && this.jumpByTap && this.input.digital && !this.input.aim && !this.input.direct && this.input.y > 0.5) {
       this.consume('attack');
       this.startMove('utilt', m);
       return;
@@ -843,6 +855,7 @@ export class Fighter {
       this.consume('attack');
       this.queuedAerial = true;
       this.forceShortHop = true;
+      this.queuedDir = this.input.direct ? this.directDir() : null;
     }
     if (this.sf >= JUMPSQUAT) this.takeoff(m);
   }
@@ -871,11 +884,13 @@ export class Fighter {
     this.grounded = false;
     this.jumpFrame = 0;
     this.fastFalling = false;
+    this.ledgeJumped = false;
     this.go('air');
     m.emit({ t: 'jump', v: this.id, x: this.x, y: this.y, air: false });
     if (this.queuedAerial) {
       this.queuedAerial = false;
-      this.doAerial(m, this.input.aim ? this.aimedAir() : this.stickDir());
+      this.doAerial(m, this.queuedDir ?? (this.input.aim ? this.aimedAir() : this.stickDir()));
+      this.queuedDir = null;
     }
   }
 
@@ -937,8 +952,51 @@ export class Fighter {
     return this.startMove('fsmash', m);
   }
 
+  /** "Arrows hit" layout: the direction the newest arrow points, relative to facing. No arrow is neutral. */
+  private directDir(): StickDir {
+    const ay = this.input.aimY ?? 0;
+    if (ay > 0) return 'up';
+    if (ay < 0) return 'down';
+    const ax = this.input.aim ?? 0;
+    if (ax === 0) return 'neutral';
+    return ax * this.facing > 0 ? 'fwd' : 'back';
+  }
+
+  /**
+   * "Arrows hit" layout on the ground. Up and down arrows are the up and down tilts. A side arrow
+   * turns the fighter to that side: a jab when standing still, a forward tilt when the move key
+   * for that side is held, and a dash attack out of a run.
+   */
+  private doDirectAttack(m: Match, ctx: string): boolean {
+    const inp = this.input;
+    const ay = inp.aimY ?? 0;
+    if (ay > 0) return this.startMove('utilt', m);
+    if (ay < 0) return this.startMove('dtilt', m);
+    const ax = sign(inp.aim ?? 0);
+    if (ax === 0) return this.startMove('jab1', m);
+    const moving = ctx === 'dash' || ctx === 'run';
+    if (ctx === 'run' && ax === this.facing) return this.startMove('dashAttack', m);
+    this.facing = ax as Facing;
+    if (moving) {
+      this.vx *= 0.4;
+      return this.startMove('ftilt', m);
+    }
+    return this.startMove(inp.x * ax > 0.3 ? 'ftilt' : 'jab1', m);
+  }
+
+  /** "Arrows hit" layout: the strong key with an arrow is the smash that way. The strong key alone does nothing here. */
+  private doDirectSmash(m: Match): boolean {
+    if (this.cdy > 0.5) return this.startMove('usmash', m);
+    if (this.cdy < -0.5) return this.startMove('dsmash', m);
+    if (this.cdx === 0) return false;
+    this.facing = sign(this.cdx) as Facing;
+    this.vx *= 0.5;
+    return this.startMove('fsmash', m);
+  }
+
   /** The aerial for an aimed press: up or down if held, or else toward the aimed side. */
   private aimedAir(): StickDir {
+    if (this.input.direct) return this.directDir();
     if (this.input.y > 0.5) return 'up';
     if (this.input.y < -0.5) return 'down';
     return (this.input.aim ?? 0) * this.facing > 0 ? 'fwd' : 'back';
@@ -1047,13 +1105,14 @@ export class Fighter {
   // ------------------------------------------------------------ air states
 
   private airActions(m: Match): boolean {
+    const aimed = this.input.aim || this.input.direct;
     if (this.pressed('attack')) {
       this.consume('attack');
-      return this.doAerial(m, this.input.aim ? this.aimedAir() : this.stickDir());
+      return this.doAerial(m, aimed ? this.aimedAir() : this.stickDir());
     }
     if (this.pressed('smash')) {
       this.consume('smash');
-      return this.doAerial(m, this.input.aim ? this.aimedAir() : this.stickDir(this.cdx, this.cdy, 0.2));
+      return this.doAerial(m, aimed ? this.aimedAir() : this.stickDir(this.cdx, this.cdy, 0.2));
     }
     if (this.pressed('special')) {
       this.consume('special');
@@ -1090,9 +1149,14 @@ export class Fighter {
   }
 
   private stAir(m: Match): void {
-    if (!this.shortHop && this.jumpFrame <= SHORT_HOP_GRACE && !this.jumpByTap && !this.input.jump && this.vy > 0) {
+    // A keyboard key cannot be let go as fast as a controller button, so it gets one more frame.
+    const grace = this.input.digital ? SHORT_HOP_GRACE_KEYS : SHORT_HOP_GRACE;
+    const letGo = this.jumpByTap ? this.input.digital && this.input.y < 0.55 : !this.input.jump;
+    // Keyboard: an attack right after takeoff is a short hop attack, the same as one in the jump squat.
+    const hopAttack = this.input.digital && !this.ledgeJumped && (this.pressed('attack', 0) || this.pressed('smash', 0));
+    const risen = this.burstVel * Math.max(1, this.jumpFrame);
+    if (!this.shortHop && !this.ledgeJumped && this.jumpFrame <= grace && (letGo || hopAttack) && this.vy > 0 && risen < this.attrs.shortHop) {
       // Let go right after takeoff: finish as a short hop.
-      const risen = this.burstVel * Math.max(1, this.jumpFrame);
       this.shortHop = true;
       this.burst = 0;
       this.afterBurst = false;
@@ -1104,7 +1168,9 @@ export class Fighter {
 
   checkFastFall(): void {
     if (this.fastFalling || this.vy + this.kby > 0) return;
-    if (this.flickAgeY <= 2 && this.flickDirY < 0 && this.input.y <= -0.65) {
+    // Keyboard: a down key held through the top of the jump starts the fast fall as the fall starts.
+    const heldKey = !!this.input.direct && this.input.y <= -0.65 && this.state !== 'tumble';
+    if (heldKey || (this.flickAgeY <= 2 && this.flickDirY < 0 && this.input.y <= -0.65)) {
       this.fastFalling = true;
       this.vy = -this.attrs.fastFall;
     }
@@ -1433,6 +1499,7 @@ export class Fighter {
     this.jumpFrame = 0;
     this.shortHop = false;
     this.jumpByTap = true; // no short-hop conversion
+    this.ledgeJumped = true;
     this.go('air');
     m.emit({ t: 'jump', v: this.id, x: this.x, y: this.y, air: false });
   }

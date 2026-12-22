@@ -32,6 +32,13 @@ export interface InputFrame {
    * The fighter turns to that side first. 0 or missing means the stick aims, as usual.
    */
   aim?: number;
+  /** Keyboard layout "arrows hit": the up or down arrow was pressed (1 up, -1 down). */
+  aimY?: number;
+  /**
+   * Keyboard layout "arrows hit": the arrow alone picks the attack (`aim` and `aimY`), and the
+   * stick only moves the fighter. A new arrow while another is held counts as a new press.
+   */
+  direct?: boolean;
 }
 
 export const NEUTRAL_INPUT: InputFrame = Object.freeze({

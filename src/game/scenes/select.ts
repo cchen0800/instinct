@@ -2,9 +2,9 @@
 // Also used to pick a fighter for Gauntlet and Training.
 import { audio } from '../../audio/index.ts';
 import { ROSTER, charById } from '../../characters/index.ts';
-import { rgba, shade } from '../../render/colors.ts';
 import { drawFighterGuide } from '../../render/guide-draw.ts';
-import { BODY, type Glyph, Puppet, UI, backdrop, hints, outBack, outCubic, portColor, setScreen, slant, text } from '../../render/ui.ts';
+import { cell, foot, head, lab, lines, num, outline, page } from '../../render/menu.ts';
+import { BODY, type Glyph, MONO, Puppet, UI, backdrop, button, dot, hints, label, outCubic, panel, portColor, setScreen, text } from '../../render/ui.ts';
 import { TRAINING_STAGE } from '../../sim/stage.ts';
 import type { CharacterDef } from '../../sim/types.ts';
 import type { App, Scene } from '../app.ts';
@@ -328,42 +328,43 @@ export class CharacterSelect implements Scene {
   draw(app: App): void {
     const { ctx, W, H, dpr } = app.r;
     setScreen(ctx, dpr);
-    const hovered = this.gi < ROSTER.length ? ROSTER[this.gi] : null;
-    const accent = hovered ? hovered.palettes[0].main : '#a66bff';
-    backdrop(ctx, W, H, this.t, accent, UI.cool);
+    backdrop(ctx, W, H, this.t);
     const s = Math.min(W / 1280, H / 720);
+    const { m, top, w } = page(W, H, s);
+    const L = lab(s);
 
-    // Header.
-    const title = this.mode === 'battle' ? 'BATTLE' : this.mode === 'gauntlet' ? 'GAUNTLET' : 'TRAINING';
-    slant(ctx, -20, 22 * s, 380 * s, 58 * s, 16 * s, rgba('#000000', 0.55));
-    text(ctx, title, 36 * s, 51 * s, { size: 38 * s, italic: true, weight: 900, color: '#ffffff', outline: 0.12, skew: -0.15 });
+    // The heading: the mode, and its rules on the right.
+    const title = this.mode === 'battle' ? 'Battle' : this.mode === 'gauntlet' ? 'Gauntlet' : 'Training';
     const rules = this.mode === 'battle'
       ? `${app.settings.stocks} STOCK${app.settings.stocks === 1 ? '' : 'S'}  ·  ${app.settings.time ? app.settings.time + ' MIN' : 'NO TIME LIMIT'}`
       : this.mode === 'gauntlet' ? 'SIX FIGHTS  ·  THREE LIVES' : 'ENDLESS  ·  HITBOXES ON';
-    text(ctx, rules, W - 30 * s, 51 * s, { size: 18 * s, weight: 800, color: UI.dim, align: 'right', italic: true });
+    head(ctx, W, s, `MAIN MENU / ${title} / FIGHTERS`, title, rules);
 
-    this.drawGrid(app, s);
-    if (this.maxSlots() > 1 || this.mode === 'gauntlet') this.drawSlots(app, s);
+    const gridH = Math.round(176 * s);
+    const readyH = Math.round(44 * s);
+    this.drawGrid(app, s, top, gridH);
 
-    // Ready banner.
-    if (this.isReady() && this.area !== 'slots' || (this.isReady() && this.mode !== 'battle')) {
-      const a = 0.75 + 0.25 * Math.sin(this.t * 0.12);
-      const by = H * 0.505;
-      ctx.save();
-      ctx.globalAlpha = a;
-      const g = ctx.createLinearGradient(0, by - 22 * s, 0, by + 22 * s);
-      g.addColorStop(0, '#ffcf3a');
-      g.addColorStop(1, '#ff7a1a');
-      slant(ctx, W * 0.5 - 300 * s, by - 20 * s, 600 * s, 40 * s, 16 * s, g, '#1a0d05', 3);
-      ctx.restore();
-      const key = app.dev.startsWith('pad') ? 'OPTIONS' : 'ENTER';
-      text(ctx, `READY TO FIGHT!   PRESS ${key}`, W / 2 + 8 * s, by, { size: 22 * s, italic: true, weight: 900, color: '#1a0d05', align: 'center', skew: -0.15 });
-    }
-
+    // One row between the fighters and the players: ready or not, and the key that starts the fight.
+    const ry = top + gridH;
+    cell(ctx, m, ry, w, readyH);
+    const ready = this.isReady();
+    dot(ctx, m + 20 * s, ry + readyH / 2, ready ? UI.green : UI.faint, 3 * s);
+    label(ctx, ready ? 'READY TO FIGHT' : 'NOT READY', m + 34 * s, ry + readyH / 2 + 0.5, L, ready ? UI.ink : UI.faint);
     if (this.warn > 0) {
-      text(ctx, this.warnText, W / 2, H * 0.505 + 40 * s, { size: 17 * s, weight: 700, color: '#ffb3b3', align: 'center', font: BODY, alpha: Math.min(1, this.warn / 20) });
+      text(ctx, this.warnText, W - m - 16 * s, ry + readyH / 2, { size: 15 * s, color: UI.ink, align: 'right', font: BODY, alpha: Math.min(1, this.warn / 20) });
+    } else if (ready) {
+      const key = app.dev.startsWith('pad') ? 'OPTIONS' : 'ENTER';
+      // Measure the button with nothing drawn, so it can sit against the right edge.
+      ctx.save();
+      ctx.globalAlpha = 0;
+      const bw = button(ctx, `PRESS ${key}`, 0, 0, true, L);
+      ctx.restore();
+      button(ctx, `PRESS ${key}`, W - m - bw - 8 * s, ry + readyH / 2, true, L);
     }
 
+    if (this.maxSlots() > 1 || this.mode === 'gauntlet') this.drawSlots(app, s, ry + readyH);
+
+    foot(ctx, W, H, s);
     const items: [Glyph, string][] = [];
     if (this.area === 'grid') {
       items.push(['ok', 'Pick'], ['info', 'Moves'], ['x', 'Color']);
@@ -373,166 +374,152 @@ export class CharacterSelect implements Scene {
     items.push(['start', this.mode === 'gauntlet' ? 'Start' : 'Fight'], ['back', 'Back']);
     if (this.guide) {
       this.drawGuide(app, s, this.guide);
-      hints(ctx, [['move', 'Other fighter'], ['info', 'Close'], ['back', 'Close']], app.dev, W - 24, H - 24);
+      hints(ctx, [['move', 'Other fighter'], ['info', 'Close'], ['back', 'Close']], app.dev, W - m, H - 26);
       return;
     }
-    hints(ctx, items, app.dev, W - 24, H - 24);
+    hints(ctx, items, app.dev, W - m, H - 26);
   }
 
-  /** A panel over the lower half: how to play the fighter, with all four special moves. */
+  /** A panel over the screen: how to play the fighter, with all four special moves. */
   private drawGuide(app: App, s: number, c: CharacterDef): void {
     const { ctx, W, H } = app.r;
-    const w = Math.min(W - 64 * s, 900 * s);
+    const { top, bottom } = page(W, H, s);
+    const w = Math.min(W - 80 * s, 920 * s);
     const x = (W - w) / 2;
-    const y = H * 0.4;
-    const h = H - y - 52;
-    ctx.fillStyle = 'rgba(12,9,26,0.55)';
-    ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = 'rgba(27,22,54,0.94)';
-    ctx.fillRect(x, y, w, h);
-    slant(ctx, x, y, w, h, 0, rgba('#000000', 0.6), rgba('#d9b26a', 0.5));
-    text(ctx, c.name, x + 32 * s, y + 34 * s, { size: 28 * s, color: UI.ink });
-    text(ctx, `weight ${c.attrs.weight}`, x + w - 32 * s, y + 34 * s, { size: 13 * s, color: UI.dim, align: 'right', font: BODY });
-    drawFighterGuide(ctx, c, x + 32 * s, y + 80 * s, w - 64 * s, 17 * s);
+    const size = 16 * s;
+    // Measure the guide with nothing drawn, so the panel fits it.
+    ctx.save();
+    ctx.globalAlpha = 0;
+    const gh = drawFighterGuide(ctx, c, 0, 0, w - 64 * s, size) + 116 * s;
+    ctx.restore();
+    const y = Math.max(top - 40 * s, bottom - 12 * s - gh);
+    // Everything behind the panel goes dark.
+    ctx.fillStyle = 'rgba(14,14,14,0.78)';
+    ctx.fillRect(0, 0, W, H - 52);
+    panel(ctx, x, y, w, gh, { fill: 'solid', stroke: 'rgba(255,255,255,0.22)' });
+    label(ctx, `${num(ROSTER.indexOf(c) + 1)}  FIGHTER MOVES`, x + 32 * s, y + 28 * s, lab(s), UI.faint);
+    label(ctx, `weight ${c.attrs.weight}`, x + w - 32 * s, y + 28 * s, lab(s), UI.dim, 'right');
+    text(ctx, c.name, x + 32 * s, y + 62 * s, { size: 28 * s, color: UI.ink });
+    drawFighterGuide(ctx, c, x + 32 * s, y + 104 * s, w - 64 * s, size);
   }
 
-  private drawGrid(app: App, s: number): void {
+  /** The fighters to pick from: a row of cells that share their edges, and one wider cell that describes the fighter under the cursor. */
+  private drawGrid(app: App, s: number, y0: number, th: number): void {
     const { ctx, W, H, dpr } = app.r;
+    const { m, w } = page(W, H, s);
+    const L = lab(s);
     const n = this.tiles.length;
-    const tw = Math.min(196 * s, (W * 0.84) / n);
-    const th = tw * 1.12;
-    const gap = tw * 0.08;
-    const total = n * tw + (n - 1) * gap;
-    const x0 = (W - total) / 2;
-    const y0 = H * 0.13;
-    const lean = tw * 0.12;
+    const tw = Math.min(200 * s, (w - 260 * s) / n);
+    const nameH = Math.round(30 * s);
     for (let i = 0; i < n; i++) {
-      const x = x0 + i * (tw + gap);
-      const enter = outBack(Math.min(1, (this.t - i * 2) / 16));
+      const x = m + i * tw;
       const on = this.area === 'grid' && i === this.gi;
       const c = i < ROSTER.length ? ROSTER[i] : null;
-      const col = c ? c.palettes[0].main : '#6d6a85';
       ctx.save();
-      ctx.globalAlpha = Math.max(0, Math.min(1, enter));
-      const yy = y0 + (1 - enter) * 40 - (on ? 6 * s : 0);
-      const g = ctx.createLinearGradient(0, yy, 0, yy + th);
-      g.addColorStop(0, shade(col, on ? 1.15 : 0.75));
-      g.addColorStop(1, shade(col, on ? 0.45 : 0.25));
-      slant(ctx, x, yy, tw, th, lean, g, on ? '#ffffff' : rgba('#000000', 0.6), on ? 4 : 3);
-      // Portrait, clipped to the tile.
+      ctx.globalAlpha = Math.max(0, Math.min(1, (this.t - i * 2) / 12));
+      cell(ctx, x, y0, tw, th);
+      // The fighter, kept inside the cell.
       ctx.save();
       ctx.beginPath();
-      ctx.moveTo(x + lean, yy);
-      ctx.lineTo(x + tw + lean, yy);
-      ctx.lineTo(x + tw, yy + th);
-      ctx.lineTo(x, yy + th);
-      ctx.closePath();
+      ctx.rect(x + 1, y0 + 1, tw - 1, th - nameH - 1);
       ctx.clip();
       const p = this.tiles[i];
       if (p && c) {
-        const px = (th * 1.15) / c.attrs.height;
-        p.draw(ctx, x + tw * 0.5 + lean * 0.3, yy + th * 1.3, px, dpr, { time: this.t });
+        const px = (th - nameH - 40 * s) / (c.attrs.height * 1.12);
+        p.draw(ctx, x + tw * 0.5, y0 + th - nameH - 10 * s, px, dpr, { time: this.t, alpha: on ? 1 : 0.7 });
         setScreen(ctx, dpr);
       } else {
-        text(ctx, '?', x + tw / 2 + lean / 2, yy + th * 0.45, { size: th * 0.55, weight: 900, italic: true, align: 'center', color: '#ffffff', outline: 0.08, alpha: 0.9 });
+        text(ctx, '?', x + tw / 2, y0 + (th - nameH) / 2 + 6 * s, { size: 44 * s, font: MONO, align: 'center', color: on ? UI.ink : UI.faint });
       }
-      // Name strip.
-      ctx.fillStyle = rgba('#000000', 0.62);
-      ctx.fillRect(x - 10, yy + th - 30 * s, tw + 30, 30 * s);
-      text(ctx, c ? c.name : 'RANDOM', x + tw / 2, yy + th - 15 * s, { size: 19 * s, italic: true, weight: 900, color: '#ffffff', align: 'center', skew: -0.12 });
       ctx.restore();
+      label(ctx, num(i + 1), x + 12 * s, y0 + 18 * s, L, UI.faint);
+      // The name strip: white with black words under the cursor.
+      cell(ctx, x, y0 + th - nameH, tw, nameH, on ? 'white' : 'soft');
+      label(ctx, c ? c.name : 'RANDOM', x + 12 * s, y0 + th - nameH / 2 + 0.5, L, on ? '#000000' : UI.ink);
       ctx.restore();
-      // Who is choosing.
+      // Who is choosing: their tag, with their colour as a small dot.
       if (on) {
-        const bob = Math.sin(this.t * 0.18) * 3;
         const a = this.slots[this.active];
         const tag = a.kind === 'human' ? `P${this.active + 1}` : `CPU`;
-        const col2 = portColor(this.active);
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(x + tw * 0.85, yy + 8 * s + bob, 17 * s, 0, Math.PI * 2);
-        ctx.fillStyle = col2;
-        ctx.fill();
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = '#ffffff';
-        ctx.stroke();
-        ctx.restore();
-        text(ctx, tag, x + tw * 0.85, yy + 8 * s + bob, { size: 12 * s, weight: 900, color: '#ffffff', align: 'center', font: BODY });
+        const lw = label(ctx, tag, x + tw - 12 * s, y0 + 18 * s, L, UI.ink, 'right');
+        dot(ctx, x + tw - 12 * s - lw - 9 * s, y0 + 18 * s, portColor(this.active), 3.5 * s);
       }
     }
-    // Hovered fighter info.
+    if (this.area === 'grid') outline(ctx, m + this.gi * tw, y0, tw, th);
+
+    // The fighter under the cursor: name, one line about them, weight.
     const c = this.gi < ROSTER.length ? ROSTER[this.gi] : null;
-    const iy = y0 + th + 24 * s;
-    const info = c ? `${c.name}   ·   ${c.tagline}   ·   weight ${c.attrs.weight}` : 'RANDOM   ·   a surprise fighter each match';
-    text(ctx, info, W / 2, iy, { size: 16 * s, weight: 700, color: UI.ink, align: 'center', font: BODY });
+    const ix = m + n * tw;
+    const iw = w - n * tw;
+    cell(ctx, ix, y0, iw, th);
+    label(ctx, c ? `${num(this.gi + 1)}  FIGHTER` : `${num(this.gi + 1)}  ANY FIGHTER`, ix + 16 * s, y0 + 18 * s, L, UI.faint);
+    text(ctx, c ? c.name : 'RANDOM', ix + 16 * s, y0 + 50 * s, { size: 24 * s, maxWidth: iw - 32 * s });
+    lines(ctx, c ? c.tagline : 'A surprise fighter each match.', ix + 16 * s, y0 + 82 * s, iw - 32 * s, Math.max(12, 14 * s), UI.dim);
+    if (c) label(ctx, `weight ${c.attrs.weight}`, ix + iw - 16 * s, y0 + 18 * s, L, UI.dim, 'right');
     if (this.maxSlots() > 1 && this.mode === 'battle') {
       const a = this.slots[this.active];
       const who = a.kind === 'human' ? `P${this.active + 1}` : `CPU ${this.active + 1}`;
-      text(ctx, `Picking for ${who}`, W / 2, iy + 22 * s, { size: 13 * s, weight: 700, color: portColor(this.active), align: 'center', font: BODY });
+      dot(ctx, ix + 20 * s, y0 + th - 18 * s, portColor(this.active), 3.5 * s);
+      label(ctx, `Picking for ${who}`, ix + 32 * s, y0 + th - 18 * s + 0.5, L, UI.dim);
     }
   }
 
-  private drawSlots(app: App, s: number): void {
+  /** The players: one cell each, side by side. An empty cell adds a CPU. */
+  private drawSlots(app: App, s: number, y0: number): void {
     const { ctx, W, H, dpr } = app.r;
+    const { m, bottom, w } = page(W, H, s);
+    const L = lab(s);
     const n = this.maxSlots();
-    const cw = Math.min(270 * s, (W * 0.9) / 4);
-    const ch = H * 0.36;
-    const gap = cw * 0.06;
-    const total = n * cw + (n - 1) * gap;
-    const x0 = (W - total) / 2;
-    const y0 = H * 0.56;
+    const cw = w / 4;
+    const ch = bottom - Math.round(16 * s) - y0;
     for (let i = 0; i < n; i++) {
       const sl = this.slots[i];
       const v = this.views[i];
-      const x = x0 + i * (cw + gap);
-      const enter = outCubic(Math.min(1, (this.t - 6 - i * 3) / 14));
-      const y = y0 + (1 - enter) * 80;
+      const x = m + i * cw;
       const focus = this.area === 'slots' && this.si === i;
-      const port = portColor(i);
       ctx.save();
-      ctx.globalAlpha = enter;
+      ctx.globalAlpha = outCubic(Math.min(1, (this.t - 6 - i * 3) / 14));
+      cell(ctx, x, y0, cw, ch);
       if (sl.kind === 'off') {
-        slant(ctx, x, y, cw, ch, 14 * s, rgba('#000000', 0.35), focus ? '#ffffff' : rgba('#ffffff', 0.15), focus ? 4 : 2);
-        text(ctx, '+ CPU', x + cw / 2, y + ch / 2, { size: 26 * s, italic: true, weight: 900, color: focus ? '#ffffff' : UI.faint, align: 'center' });
+        label(ctx, num(i + 1), x + 16 * s, y0 + 22 * s, L, UI.faint);
+        label(ctx, '+ CPU', x + cw / 2, y0 + ch / 2, Math.max(12, 14 * s), focus ? UI.ink : UI.faint, 'center');
         ctx.restore();
         continue;
       }
-      const g = ctx.createLinearGradient(0, y, 0, y + ch);
-      g.addColorStop(0, shade(port, sl.kind === 'human' ? 0.95 : 0.6));
-      g.addColorStop(1, shade(port, 0.22));
-      const glow = this.active === i && this.area === 'grid';
-      slant(ctx, x, y, cw, ch, 14 * s, g, focus ? '#ffffff' : glow ? port : rgba('#000000', 0.7), focus || glow ? 4 : 3);
-      // Fighter.
+      // The fighter, kept inside the cell.
       ctx.save();
       ctx.beginPath();
-      ctx.moveTo(x + 14 * s, y);
-      ctx.lineTo(x + cw + 14 * s, y);
-      ctx.lineTo(x + cw, y + ch);
-      ctx.lineTo(x, y + ch);
-      ctx.closePath();
+      ctx.rect(x + 1, y0 + 1, cw - 1, ch - 1);
       ctx.clip();
       const pop = v.pop > 0 ? 1 + 0.08 * Math.sin((v.pop / 18) * Math.PI) : 1;
       if (v.puppet) {
         const c = charById(sl.char);
-        const px = (ch * 0.62) / c.attrs.height;
-        v.puppet.draw(ctx, x + cw * 0.5, y + ch * 0.78, px * pop, dpr, { time: this.t });
+        const px = (ch - 128 * s) / (c.attrs.height * 1.08);
+        v.puppet.draw(ctx, x + cw * 0.5, y0 + ch - 70 * s, px * pop, dpr, { time: this.t });
         setScreen(ctx, dpr);
       } else {
-        text(ctx, '?', x + cw / 2, y + ch * 0.42, { size: ch * 0.4, italic: true, weight: 900, color: '#ffffff', align: 'center', alpha: 0.85, outline: 0.08 });
+        text(ctx, '?', x + cw / 2, y0 + ch * 0.45, { size: 56 * s, font: MONO, color: UI.faint, align: 'center' });
       }
       ctx.restore();
-      // Labels.
+      // Top line: who plays this fighter (with their colour as a dot), and their device or CPU level.
       const tag = sl.kind === 'human' ? `P${i + 1}` : 'CPU';
-      text(ctx, tag, x + 22 * s, y + 22 * s, { size: 22 * s, italic: true, weight: 900, color: '#ffffff', outline: 0.14, skew: -0.15 });
-      const sub = sl.kind === 'human' ? deviceName(app, sl.dev) : this.mode === 'training' && sl.level === 0 ? '◀  STANDS STILL  ▶' : `◀  LEVEL ${sl.level}  ▶`;
-      text(ctx, sub, x + cw - 14 * s, y + 22 * s, { size: 13 * s, weight: 800, color: '#ffffff', align: 'right', font: BODY });
-      ctx.fillStyle = rgba('#000000', 0.6);
-      ctx.fillRect(x - 4, y + ch - 46 * s, cw + 22 * s, 46 * s);
+      dot(ctx, x + 20 * s, y0 + 22 * s, portColor(i), 3.5 * s);
+      label(ctx, tag, x + 32 * s, y0 + 22 * s + 0.5, L, UI.ink);
+      const sub = sl.kind === 'human' ? deviceName(app, sl.dev) : this.mode === 'training' && sl.level === 0 ? '‹  STANDS STILL  ›' : `‹  LEVEL ${sl.level}  ›`;
+      label(ctx, sub, x + cw - 16 * s, y0 + 22 * s + 0.5, L, UI.dim, 'right');
+      // Bottom lines: the fighter's name and the name of their colour.
       const name = sl.char === RANDOM ? 'RANDOM' : charById(sl.char).name;
-      text(ctx, name, x + cw / 2, y + ch - 28 * s, { size: 24 * s, italic: true, weight: 900, color: '#ffffff', align: 'center', skew: -0.12 });
+      text(ctx, name, x + 16 * s, y0 + ch - 42 * s, { size: 20 * s, maxWidth: cw - 32 * s });
       const pal = sl.char === RANDOM ? '' : charById(sl.char).palettes[sl.palette % charById(sl.char).palettes.length].name;
-      text(ctx, pal, x + cw / 2, y + ch - 9 * s, { size: 11 * s, weight: 700, color: UI.dim, align: 'center', font: BODY });
+      label(ctx, pal, x + 16 * s, y0 + ch - 18 * s, L, UI.dim);
       ctx.restore();
+    }
+    // Outlines go on last, over the shared edges: the player's colour for the slot the next pick
+    // goes to, white for the slot under the cursor.
+    for (let i = 0; i < n; i++) {
+      const focus = this.area === 'slots' && this.si === i;
+      const picking = this.active === i && this.area === 'grid' && this.slots[i].kind !== 'off';
+      if (focus || picking) outline(ctx, m + i * cw, y0, cw, ch, focus ? UI.ink : portColor(i));
     }
   }
 }

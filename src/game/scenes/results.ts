@@ -1,7 +1,7 @@
 // Results: who won, a victory pose, and everyone's numbers.
 import { audio } from '../../audio/index.ts';
-import { rgba, shade } from '../../render/colors.ts';
-import { BODY, Puppet, UI, backdrop, hints, outBack, outCubic, portColor, setScreen, slant, text } from '../../render/ui.ts';
+import { cell, foot, head, lab, page } from '../../render/menu.ts';
+import { DISPLAY, Puppet, UI, backdrop, dot, hints, label, outCubic, portColor, setScreen, text } from '../../render/ui.ts';
 import type { Match } from '../../sim/match.ts';
 import type { StageDef } from '../../sim/stage.ts';
 import type { App, Scene } from '../app.ts';
@@ -72,55 +72,62 @@ export class ResultsScene implements Scene {
     setScreen(ctx, dpr);
     const m = this.m;
     const wf = m.winner >= 0 ? m.fighters[m.winner] : null;
-    const port = wf ? portColor(wf.id) : UI.gold;
-    backdrop(ctx, W, H, this.t, port, wf ? wf.palette.main : UI.cool);
+    backdrop(ctx, W, H, this.t);
     const s = Math.min(W / 1280, H / 720);
+    const { m: mx, top, bottom, w } = page(W, H, s);
+    const L = lab(s);
+    const mode = this.lineup.mode === 'battle' ? 'BATTLE' : this.lineup.mode === 'gauntlet' ? 'GAUNTLET' : 'TRAINING';
+    head(ctx, W, s, `${mode} / RESULTS`, 'Results', this.stage.name);
 
-    // Big light rays behind the winner.
-    ctx.save();
-    ctx.translate(W * 0.26, H * 0.62);
-    ctx.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < 12; i++) {
-      ctx.rotate(Math.PI / 6 + this.t * 0.0004);
-      ctx.fillStyle = rgba(port, 0.06);
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(W, -60);
-      ctx.lineTo(W, 60);
-      ctx.closePath();
-      ctx.fill();
-    }
-    ctx.restore();
-
-    if (this.winner && wf) {
-      const k = outBack(Math.min(1, this.t / 30));
-      const px = (H * 0.46) / wf.attrs.height;
-      this.winner.draw(ctx, W * 0.26, H * 0.88, px * k, dpr, { time: this.t });
-      setScreen(ctx, dpr);
-    }
-    const title = wf ? `${wf.char.name} WINS!` : 'NO CONTEST';
+    // The winner's panel: the one bright surface on this screen.
+    const lw = Math.round(w * 0.36);
+    const wh = Math.round(176 * s);
     const tk = outCubic(Math.min(1, this.t / 20));
-    text(ctx, title, W * 0.26, H * 0.14, { size: Math.min(86 * s, W * 0.07), italic: true, weight: 900, color: UI.gold, align: 'center', outline: 0.12, skew: -0.15, shine: true, alpha: tk });
-    if (wf) text(ctx, wf.cpuLevel > 0 ? `CPU LEVEL ${wf.cpuLevel}` : `PLAYER ${wf.id + 1}`, W * 0.26, H * 0.14 + 52 * s, { size: 18 * s, weight: 800, color: '#ffffff', align: 'center', font: BODY, alpha: tk });
+    cell(ctx, mx, top, lw, wh, 'lime', null);
+    // A very large, faint "1" behind the words, drawn as an outline.
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(mx, top, lw, wh);
+    ctx.clip();
+    ctx.font = `400 ${wh * 1.25}px ${DISPLAY}`;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(0,0,0,0.16)';
+    ctx.strokeText(wf ? '1' : '0', mx + lw - 20 * s, top + wh * 0.6);
+    ctx.restore();
+    const title = wf ? `${wf.char.name} WINS!` : 'NO CONTEST';
+    label(ctx, wf ? 'WINNER' : 'NO WINNER', mx + 20 * s, top + 28 * s, L, 'rgba(0,0,0,0.6)');
+    text(ctx, title, mx + 20 * s, top + wh - 62 * s, { size: 36 * s, color: '#000000', alpha: tk, maxWidth: lw - 40 * s });
+    if (wf) label(ctx, wf.cpuLevel > 0 ? `CPU LEVEL ${wf.cpuLevel}` : `PLAYER ${wf.id + 1}`, mx + 20 * s, top + wh - 26 * s, L, 'rgba(0,0,0,0.7)');
 
-    // Placings with numbers.
-    const x0 = W * 0.52;
-    const cw = W * 0.44;
-    const rowH = Math.min(118 * s, (H * 0.74) / Math.max(2, this.order.length));
+    // Under it, a dark cell for the winner's pose.
+    const ph = bottom - Math.round(16 * s) - top - wh;
+    cell(ctx, mx, top + wh, lw, ph);
+    if (this.winner && wf) {
+      const px = Math.min((ph * 0.66) / wf.attrs.height, 20 * s);
+      this.winner.draw(ctx, mx + lw / 2, top + wh + ph * 0.86, px, dpr, { time: this.t });
+      setScreen(ctx, dpr);
+      label(ctx, `01  ${wf.char.name}`, mx + 20 * s, top + wh + 24 * s, L, UI.faint);
+      label(ctx, wf.palette.name, mx + lw - 20 * s, top + wh + 24 * s, L, UI.faint, 'right');
+    }
+
+    // Everyone's numbers: one row for each fighter, cells that share their edges.
+    const x0 = mx + lw;
+    const cw = w - lw;
+    const rowH = Math.round(Math.min(140 * s, (bottom - 16 * s - top) / Math.max(2, this.order.length)));
+    const idW = Math.round(cw * 0.3);
     this.order.forEach((id, rank) => {
       const f = m.fighters[id];
-      const enter = outCubic(Math.min(1, (this.t - 10 - rank * 6) / 16));
-      const y = H * 0.12 + rank * (rowH + 10 * s);
-      const x = x0 + (1 - enter) * 200;
+      const y = top + rank * rowH;
       ctx.save();
-      ctx.globalAlpha = enter;
-      const col = portColor(f.id);
-      const g = ctx.createLinearGradient(x, 0, x + cw, 0);
-      g.addColorStop(0, shade(col, rank === 0 ? 0.9 : 0.5));
-      g.addColorStop(1, rgba('#000000', 0.5));
-      slant(ctx, x, y, cw, rowH, 14 * s, g, rank === 0 ? '#ffffff' : rgba('#000000', 0.6), rank === 0 ? 3 : 2);
-      text(ctx, PLACE[rank] ?? `${rank + 1}TH`, x + 26 * s, y + rowH * 0.36, { size: rowH * 0.34, italic: true, weight: 900, color: rank === 0 ? UI.gold : '#ffffff', outline: 0.1, skew: -0.15 });
-      text(ctx, `${f.char.name}  ·  ${f.cpuLevel > 0 ? 'CPU ' + f.cpuLevel : 'P' + (f.id + 1)}`, x + 26 * s, y + rowH * 0.74, { size: 15 * s, weight: 800, color: '#ffffff', font: BODY });
+      ctx.globalAlpha = outCubic(Math.min(1, (this.t - 10 - rank * 6) / 16));
+      cell(ctx, x0, y, idW, rowH);
+      label(ctx, PLACE[rank] ?? `${rank + 1}TH`, x0 + 20 * s, y + 26 * s, L, rank === 0 ? UI.ink : UI.dim);
+      text(ctx, f.char.name, x0 + 20 * s, y + rowH / 2 + 6 * s, { size: 22 * s, maxWidth: idW - 40 * s });
+      // The player's colour stays as a small dot beside their tag.
+      dot(ctx, x0 + 20 * s + 4 * s, y + rowH - 24 * s, portColor(f.id), 4 * s);
+      label(ctx, f.cpuLevel > 0 ? 'CPU ' + f.cpuLevel : 'P' + (f.id + 1), x0 + 36 * s, y + rowH - 24 * s, L, UI.dim);
       const st = f.stats;
       const cells: [string, string][] = [
         ['KOs', `${st.kos}`],
@@ -130,17 +137,19 @@ export class ResultsScene implements Scene {
         ['DAMAGE TAKEN', `${Math.round(st.dmgTaken)}%`],
         ['BEST COMBO', `${st.bestCombo}`],
       ];
-      const cx0 = x + cw * 0.3;
-      const cwid = (cw * 0.68) / 3;
-      cells.forEach(([label, val], k) => {
-        const cx = cx0 + (k % 3) * cwid;
-        const cy = y + (k < 3 ? rowH * 0.3 : rowH * 0.7);
-        text(ctx, val, cx, cy - 6 * s, { size: 22 * s, italic: true, weight: 900, color: '#ffffff', skew: -0.1 });
-        text(ctx, label, cx, cy + 13 * s, { size: 10 * s, weight: 700, color: UI.dim, font: BODY });
+      const cwid = (cw - idW) / 3;
+      const chh = rowH / 2;
+      cells.forEach(([name, val], k) => {
+        const cx = x0 + idW + (k % 3) * cwid;
+        const cy = y + (k < 3 ? 0 : chh);
+        cell(ctx, cx, cy, cwid, chh);
+        text(ctx, val, cx + 16 * s, cy + chh * 0.4, { size: 22 * s });
+        label(ctx, name, cx + 16 * s, cy + chh - 15 * s, L, UI.dim);
       });
       ctx.restore();
     });
 
-    hints(ctx, [['ok', 'Continue'], ['y', 'Rematch'], ['back', 'Main menu']], app.dev, W - 24, H - 24);
+    foot(ctx, W, H, s);
+    hints(ctx, [['ok', 'Continue'], ['y', 'Rematch'], ['back', 'Main menu']], app.dev, W - mx, H - 26);
   }
 }

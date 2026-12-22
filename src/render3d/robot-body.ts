@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import type { Fighter } from '../sim/fighter.ts';
 import type { Joints, Pt } from '../sim/rig.ts';
-import { flatMat } from './flat.ts';
+import { type BodyMat, flatMat, halo, isReal } from './flat.ts';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const dirV = new THREE.Vector3();
@@ -14,10 +14,10 @@ const dirV = new THREE.Vector3();
 const TURN = 0.38;
 
 interface Mats {
-  bronze: THREE.MeshToonMaterial;
-  stone: THREE.MeshToonMaterial;
-  iron: THREE.MeshToonMaterial;
-  glow: THREE.MeshToonMaterial;
+  bronze: BodyMat;
+  stone: BodyMat;
+  iron: BodyMat;
+  glow: BodyMat;
 }
 
 /** A piece built along +Y from 0 to 1, stretched to the bone's length each frame. */
@@ -54,6 +54,7 @@ class Segment {
 function mesh(g: THREE.BufferGeometry, m: THREE.Material): THREE.Mesh {
   const x = new THREE.Mesh(g, m);
   x.castShadow = true;
+  x.receiveShadow = isReal();
   x.receiveShadow = true;
   return x;
 }
@@ -76,16 +77,16 @@ export class RobotBody {
   private pelvis: THREE.Mesh;
   private core: THREE.Mesh;
   private pads: THREE.Mesh[] = [];
-  private flashMats: THREE.MeshToonMaterial[];
+  private flashMats: BodyMat[];
   private w: number;
 
   constructor(f: Fighter) {
     this.f = f;
     const pal = f.palette;
     this.mats = {
-      bronze: flatMat(pal.main),
-      stone: flatMat(pal.light),
-      iron: flatMat(pal.dark),
+      bronze: flatMat(pal.main, 0, 'metal'),
+      stone: flatMat(pal.light, 0, 'stone'),
+      iron: flatMat(pal.dark, 0, 'metal'),
       glow: flatMat(pal.glow, 1.4),
     };
     const M = this.mats;
@@ -139,6 +140,8 @@ export class RobotBody {
     this.inner.add(this.torso);
     this.core = mesh(new THREE.CylinderGeometry(W * 0.22, W * 0.22, W * 0.12, 16), M.glow);
     this.inner.add(this.core);
+    const coreGlow = halo(pal.glow, W * 1.3, 0.5);
+    if (coreGlow) this.core.add(coreGlow);
 
     this.pelvis = mesh(new THREE.BoxGeometry(W * 1.2, W * 0.55, W * 1.1), M.iron);
     this.inner.add(this.pelvis);
@@ -155,6 +158,8 @@ export class RobotBody {
     crest.position.set(-hr * 0.1, hr * 1.0, 0);
     crest.rotation.z = 0.25;
     this.head.add(helm, face, eye, crest);
+    const eyeGlow = halo(pal.glow, hr * 2.2, 0.45);
+    if (eyeGlow) eye.add(eyeGlow);
     this.head.scale.setScalar(0.78);
     this.inner.add(this.head);
 

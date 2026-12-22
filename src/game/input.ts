@@ -29,6 +29,9 @@ const GAME_KEYS = new Set([
   'Enter', 'Escape', 'Tab', 'Backspace', 'KeyP', 'KeyX', 'KeyC', 'KeyQ', 'KeyE', 'KeyT', 'KeyR',
 ]);
 
+/** "Arrows hit" layout: the way each arrow points, as [side, up]. */
+const ARROWS: [string, number, number][] = [['ArrowLeft', -1, 0], ['ArrowRight', 1, 0], ['ArrowUp', 0, 1], ['ArrowDown', 0, -1]];
+
 /**
  * Frames an attack, special or smash press waits when no direction is held. Two keys pressed
  * "together" land a frame or two apart, so a direction key that comes just after still aims the move.
@@ -189,6 +192,7 @@ export class Input {
       digital: true,
       tapJump: this.settings.kb?.tapJump ?? true,
     };
+    if (keyState.layout === 'direct') return { ...base, ...this.directButtons(aiming) };
     if (keyState.layout === 'aim') return { ...base, ...this.aimButtons(aiming) };
     // Four buttons: each arrow is one button, and W, A, S and D aim it.
     const shield = this.button('ArrowRight', false);
@@ -200,6 +204,46 @@ export class Input {
       attack: this.button('ArrowLeft', wait),
       special: this.button('ArrowDown', wait),
       smash: this.button('ArrowUp', wait),
+    };
+  }
+
+  /**
+   * "Arrows hit" layout: each arrow is an attack in the direction it points. Space is the special,
+   * Shift is the shield, and E is the strong key: an arrow pressed while E is held is a smash attack.
+   * W jumps (a tap is a short hop, a hold is a full hop). Q is a second jump key that always gives
+   * the short hop: it reads as a one-frame tap however long it is held.
+   */
+  private directButtons(aiming: boolean): Pick<InputFrame, 'x' | 'y' | 'jump' | 'tapJump' | 'shield' | 'special' | 'attack' | 'smash' | 'aim' | 'aimY' | 'direct'> {
+    const k = this.keys;
+    const x = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0);
+    const y = (k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 1 : 0);
+    const shield = this.button('ShiftLeft', false) || this.button('ShiftRight', false);
+    // A special with no direction held waits 2 frames, so W, A, S or D pressed with it still aims it.
+    const special = this.button('Space', !aiming && !shield);
+    const strong = this.button('KeyE', false);
+    const hop = this.live('KeyQ') && !this.seen.has('KeyQ');
+    if (hop) this.seen.add('KeyQ');
+    let newest: [string, number, number] | null = null;
+    for (const a of ARROWS) {
+      const code = a[0];
+      if (!this.live(code)) continue;
+      // What an arrow does is fixed when it goes down: a smash if the strong key is held, or else an attack.
+      if (!this.arrowMode.has(code)) this.arrowMode.set(code, strong ? 'smash' : 'attack');
+      this.seen.add(code);
+      if (!newest || this.since(code) < this.since(newest[0])) newest = a;
+    }
+    const mode = newest ? this.arrowMode.get(newest[0]) : undefined;
+    return {
+      x, y,
+      jump: hop,
+      tapJump: true,
+      shield,
+      special,
+      attack: mode === 'attack',
+      smash: strong || mode === 'smash',
+      aim: newest ? newest[1] : 0,
+      aimY: newest ? newest[2] : 0,
+      direct: true,
     };
   }
 

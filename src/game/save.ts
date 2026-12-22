@@ -4,7 +4,7 @@
 import type { LayoutId } from './keys.ts';
 
 export interface Settings {
-  /** Settings format. 2 = W jumps on the keyboard and the arrow keys are the buttons. */
+  /** Settings format. 2 = W jumps on the keyboard and the arrow keys are the buttons. 3 = the "arrows hit" layout is the default. 4 = the Letters look is the default. */
   v: number;
   /** What the arrow keys do (see keys.ts). */
   layout: LayoutId;
@@ -19,6 +19,10 @@ export interface Settings {
   /** Screen shake strength, 0..1. */
   shake: number;
   showHitboxes: boolean;
+  /** How matches are drawn: 'ascii' is rows of letters on black, 'real' is lit like a physical scene, 'flat' is solid bands of color. */
+  look: 'ascii' | 'real' | 'flat';
+  /** Game speed next to real Smash speed: 1 is the same, 0.9 is a tenth slower. */
+  speed: number;
 }
 
 export interface SlotSave {
@@ -43,8 +47,8 @@ export interface Records {
 }
 
 const DEFAULT_SETTINGS: Settings = {
-  v: 2,
-  layout: 'buttons',
+  v: 5,
+  layout: 'direct',
   stocks: 3,
   time: 0,
   sfx: 0.8,
@@ -54,6 +58,8 @@ const DEFAULT_SETTINGS: Settings = {
   tapJumpKb: true,
   shake: 1,
   showHitboxes: false,
+  look: 'real',
+  speed: 1,
 };
 
 const DEFAULT_RECORDS: Records = {
@@ -93,7 +99,25 @@ export function loadSettings(): Settings {
     s.v = 2;
     s.tapJumpKb = true;
   }
-  if (s.layout !== 'buttons' && s.layout !== 'aim') s.layout = 'buttons';
+  // "Arrows hit" arrived on 2026-12-21 as the new default: move every older save to it once.
+  if ((s.v ?? 0) < 3) {
+    s.v = 3;
+    s.layout = 'direct';
+  }
+  if (s.layout !== 'direct' && s.layout !== 'buttons' && s.layout !== 'aim') s.layout = 'direct';
+  // The Letters look arrived on 2026-12-21 as the new default: move every older save to it once.
+  if ((s.v ?? 0) < 4) {
+    s.v = 4;
+    s.look = 'ascii';
+  }
+  // 2026-12-22: Chris found everything in letters "too intense". The 3D look is the default again,
+  // with one fighter (WRAITH) drawn in letters. Move every older save to it once.
+  if ((s.v ?? 0) < 5) {
+    s.v = 5;
+    s.look = 'real';
+  }
+  if (s.look !== 'flat' && s.look !== 'ascii') s.look = 'real';
+  if (![1, 0.95, 0.9, 0.85, 0.8].includes(s.speed)) s.speed = 1;
   return s as Settings;
 }
 

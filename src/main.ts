@@ -1,4 +1,4 @@
-// Boot: canvas, renderer, input, the scene app, and the 60 Hz fixed-step loop.
+// Boot: canvas, renderer, input, the scene app, and the 60 Hz game loop, locked to the screen when it can be.
 import { audio } from './audio/index.ts';
 import { ROSTER } from './characters/index.ts';
 import { App } from './game/app.ts';
@@ -38,19 +38,63 @@ const first = params.has('quick')
   : new TitleScene();
 const app = new App(renderer, input, first);
 
-const STEP = 1000 / 60;
+/** Time between game steps at full speed. */
+const BASE = 1000 / 60;
 let acc = 0;
 let last = performance.now();
+/** The screen's time between frames: the middle value of the last 31 frames, so one late frame does not move it. */
+let frameMs = BASE;
+const recent: number[] = [];
+/** Screen frames since the last game step, when the game is locked to the screen. */
+let sub = 0;
+/** Real time that has passed minus game time that has been played, in milliseconds. */
+let debt = 0;
+
+/**
+ * The game steps 60 times a second (times the Game speed setting). The browser's clock wobbles by
+ * a millisecond or two each frame, so adding up real time makes some frames run two steps and
+ * others none, which shows as stutter. On a screen that draws at 60, 120, 180 or 240 a second, the
+ * loop counts screen frames instead: one step every 1, 2, 3 or 4 frames, evenly spaced.
+ *
+ * Counting frames alone can drift from the real clock (until 2026-12-22 a late frame followed by
+ * an early one added a step, so the game ran fast whenever frames came unevenly). So the loop also
+ * keeps `debt`: real time passed minus game time played. Only when that is off by more than a step
+ * and a half does it add or drop one step. The game can never run faster or slower than the clock.
+ */
 function loop(now: number): void {
-  acc += Math.min(250, now - last);
+  const dt = Math.min(250, now - last);
   last = now;
+  const STEP = BASE / (app.settings.speed || 1);
+  recent.push(dt);
+  if (recent.length > 31) recent.shift();
+  if (recent.length >= 9) frameMs = [...recent].sort((a, b) => a - b)[recent.length >> 1];
+  const per = Math.round(STEP / frameMs);
+  const locked = per >= 1 && per <= 4 && Math.abs(frameMs * per - STEP) < 0.7;
   let steps = 0;
-  while (acc >= STEP && steps < 5) {
-    app.tick();
-    acc -= STEP;
-    steps++;
+  debt += dt;
+  if (locked) {
+    sub++;
+    if (sub >= per) {
+      sub = 0;
+      steps = 1;
+    }
+    // Catch up after a long frame, or wait out a burst of early ones.
+    while (debt - steps * STEP > STEP * 1.5 && steps < 5) steps++;
+    if (steps > 0 && debt - steps * STEP < -STEP * 1.5) steps--;
+    acc = 0;
+  } else {
+    acc += dt;
+    while (acc >= STEP && steps < 5) {
+      acc -= STEP;
+      steps++;
+    }
+    sub = 0;
   }
-  app.draw();
+  debt -= steps * STEP;
+  // After a long pause (a hidden tab), start level instead of racing to catch up.
+  if (Math.abs(debt) > STEP * 6) debt = 0;
+  for (let i = 0; i < steps; i++) app.tick();
+  if (steps > 0 || !locked) app.draw();
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);

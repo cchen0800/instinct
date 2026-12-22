@@ -1,28 +1,33 @@
 // Drawing for the instructions: keycaps, rows of "keys + what they do", and one fighter's guide.
 import { GUIDES } from '../characters/guides.ts';
-import { fillKeys, labels } from '../game/keys.ts';
+import { fillKeys, labels, layout } from '../game/keys.ts';
 import type { CharacterDef } from '../sim/types.ts';
-import { BODY, UI, roundRect, text } from './ui.ts';
+import { BODY, MONO, UI, label, text } from './ui.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
-/** One keycap with a label inside. Returns its width. */
+/** One key: a square box with a thin outline and the key's name inside. `hot` draws it white. Returns its width. */
 export function keycap(ctx: Ctx, key: string, x: number, y: number, size: number, hot = false): number {
   ctx.save();
-  ctx.font = `600 ${size * 0.72}px ${BODY}`;
-  const pad = size * 0.4;
-  const w = Math.max(size * 1.25, ctx.measureText(key).width + pad * 2);
-  const h = size * 1.3;
-  roundRect(ctx, x, y - h / 2, w, h, h * 0.2);
-  ctx.fillStyle = hot ? 'rgba(217,178,106,0.22)' : 'rgba(246,239,228,0.08)';
-  ctx.fill();
-  ctx.lineWidth = 1;
-  ctx.strokeStyle = hot ? UI.gold : 'rgba(246,239,228,0.6)';
-  ctx.stroke();
-  ctx.fillStyle = UI.ink;
+  // The letters never go under 11 pixels.
+  const fs = Math.max(11, size * 0.72);
+  ctx.font = `400 ${fs}px ${MONO}`;
+  const pad = size * 0.38;
+  const w = Math.round(Math.max(size * 1.3, ctx.measureText(key).width + pad * 2));
+  const h = Math.round(Math.max(size * 1.3, fs + 6));
+  const rx = Math.round(x);
+  const ry = Math.round(y - h / 2);
+  ctx.fillStyle = hot ? '#ffffff' : 'rgba(255,255,255,0.04)';
+  ctx.fillRect(rx, ry, w, h);
+  if (!hot) {
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+    ctx.strokeRect(rx + 0.5, ry + 0.5, w - 1, h - 1);
+  }
+  ctx.fillStyle = hot ? '#000000' : UI.ink;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(key, x + w / 2, y + 1);
+  ctx.fillText(key, rx + w / 2, ry + h / 2 + 0.5);
   ctx.restore();
   return w;
 }
@@ -32,9 +37,9 @@ export function keyCombo(ctx: Ctx, keys: string[], x: number, y: number, size: n
   let cx = x;
   for (const k of keys) {
     if (k === '+' || k === '/' || k === 'or' || k === 'then') {
-      const w = text(ctx, k, cx + size * 0.25, y, { size: size * 0.75, font: BODY, color: UI.dim });
-      cx += w + size * 0.5;
-    } else cx += keycap(ctx, k, cx, y, size, hot) + size * 0.2;
+      const w = text(ctx, k, cx + size * 0.2, y, { size: Math.max(11, size * 0.72), font: MONO, color: UI.faint });
+      cx += w + size * 0.45;
+    } else cx += keycap(ctx, k, cx, y, size, hot) + size * 0.22;
   }
   return cx - x;
 }
@@ -51,9 +56,10 @@ export function keyRows(ctx: Ctx, rows: [string[], string][], x: number, y: numb
 }
 
 /** Body text that wraps onto more lines to fit width w. Returns the height used. */
-export function para(ctx: Ctx, s: string, x: number, y: number, w: number, size: number, color: string = UI.ink, weight = 500): number {
+export function para(ctx: Ctx, s: string, x: number, y: number, w: number, size: number, color: string = UI.ink, weight = 400): number {
+  void weight;
   ctx.save();
-  ctx.font = `${weight} ${size}px ${BODY}`;
+  ctx.font = `400 ${size}px ${BODY}`;
   const lines: string[] = [];
   let line = '';
   for (const word of s.split(' ')) {
@@ -65,8 +71,8 @@ export function para(ctx: Ctx, s: string, x: number, y: number, w: number, size:
   }
   if (line) lines.push(line);
   ctx.restore();
-  const lh = size * 1.32;
-  lines.forEach((l, i) => text(ctx, l, x, y + i * lh, { size, font: BODY, weight, color }));
+  const lh = size * 1.4;
+  lines.forEach((l, i) => text(ctx, l, x, y + i * lh, { size, font: BODY, color }));
   return lines.length * lh;
 }
 
@@ -82,23 +88,33 @@ export function splitKeys(s: string): string[] {
 export function drawFighterGuide(ctx: Ctx, c: CharacterDef, x: number, y: number, w: number, size: number): number {
   const g = GUIDES[c.id];
   if (!g) return 0;
+  const small = Math.max(11, size * 0.72);
+  const line = (yy: number) => {
+    ctx.save();
+    ctx.fillStyle = UI.rule;
+    ctx.fillRect(Math.round(x), Math.round(yy), Math.round(w), 1);
+    ctx.restore();
+  };
   let cy = y;
-  cy += para(ctx, g.style, x, cy, w, size * 1.05) + size * 0.7;
-  text(ctx, 'SPECIAL MOVES', x, cy, { size: size * 0.8, color: UI.gold });
-  cy += size * 1.6;
-  const keyW = size * 6.4;
+  cy += para(ctx, g.style, x, cy, w, size * 1.05) + size * 0.9;
+  label(ctx, 'SPECIAL MOVES', x, cy, small, UI.faint);
+  cy += size * 1.1;
+  const keyW = size * 8.8;
   const nameW = size * 7.6;
+  // Each move is a row between two thin lines: its keys, its name, what it does.
   for (const [keys, name, what] of g.specials) {
-    keyCombo(ctx, splitKeys(keys), x, cy, size * 0.85);
-    text(ctx, name, x + keyW, cy, { size: size * 0.95, font: BODY, weight: 600, color: UI.gold, maxWidth: nameW - size * 0.4 });
-    const h = para(ctx, fillKeys(what), x + keyW + nameW, cy, w - keyW - nameW, size * 0.88);
-    cy += Math.max(size * 1.75, h + size * 0.55);
+    line(cy);
+    const h = Math.max(size * 1.3, para(ctx, fillKeys(what), x + keyW + nameW, cy + size * 1.15, w - keyW - nameW, size * 0.88, UI.dim));
+    keyCombo(ctx, splitKeys(keys), x, cy + size * 1.15, size * 0.85);
+    text(ctx, name, x + keyW, cy + size * 1.15, { size: size * 0.95, font: BODY, color: UI.ink, maxWidth: nameW - size * 0.4 });
+    cy += h + size * 1.0;
   }
-  cy += size * 0.5;
-  text(ctx, 'TIPS', x, cy, { size: size * 0.8, color: UI.gold });
+  line(cy);
+  cy += size * 1.5;
+  label(ctx, 'TIPS', x, cy, small, UI.faint);
   cy += size * 1.5;
   for (const tip of g.tips) {
-    cy += para(ctx, '·  ' + fillKeys(tip), x, cy, w, size * 0.88, UI.dim) + size * 0.25;
+    cy += para(ctx, '·  ' + fillKeys(tip), x, cy, w, size * 0.88, UI.dim) + size * 0.3;
   }
   return cy - y;
 }
@@ -106,6 +122,17 @@ export function drawFighterGuide(ctx: Ctx, c: CharacterDef, x: number, y: number
 /** The short list of keyboard keys every player needs first, for the layout in use. */
 export function keyBasics(): [string[], string][] {
   const k = labels();
+  if (layout().id === 'direct') {
+    return [
+      [['A', 'D'], 'Move'],
+      [['W'], 'Jump'],
+      [['←', '↑', '↓', '→'], 'Attack that way'],
+      [[k.special], 'Special'],
+      [[k.shield], 'Shield'],
+      [k.smash, 'Smash'],
+      [k.grab, 'Grab'],
+    ];
+  }
   return [
     [['W', 'A', 'S', 'D'], 'Move'],
     [['W'], 'Jump'],

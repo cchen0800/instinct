@@ -1,7 +1,7 @@
 // Controls: pick what the arrow keys do, and see the keyboard and PS5 layouts side by side.
 import { audio } from '../../audio/index.ts';
-import { rgba } from '../../render/colors.ts';
-import { BODY, UI, backdrop, hints, setScreen, slant, text } from '../../render/ui.ts';
+import { cell, foot, head, lab, lines, num, page, row } from '../../render/menu.ts';
+import { BODY, UI, backdrop, dot, hints, label, setScreen, text } from '../../render/ui.ts';
 import type { App, Scene } from '../app.ts';
 import { LAYOUTS, LAYOUT_IDS } from '../keys.ts';
 import { MainMenu } from './main-menu.ts';
@@ -54,59 +54,60 @@ export class ControlsScene implements Scene {
   draw(app: App): void {
     const { ctx, W, H, dpr } = app.r;
     setScreen(ctx, dpr);
-    backdrop(ctx, W, H, this.t, '#3b8bff', '#a66bff');
+    backdrop(ctx, W, H, this.t);
     const s = Math.min(W / 1280, H / 720);
+    const { m, top, bottom, w } = page(W, H, s);
+    const L = lab(s);
     const lay = LAYOUTS[app.settings.layout];
-    slant(ctx, -20, 22 * s, 420 * s, 58 * s, 16 * s, rgba('#000000', 0.55));
-    text(ctx, 'CONTROLS', 36 * s, 51 * s, { size: 38 * s, italic: true, weight: 900, color: '#ffffff', outline: 0.12, skew: -0.15 });
-    const colW = Math.min(560 * s, W * 0.44);
-    const left = W / 2 - colW - 14 * s;
+    head(ctx, W, s, 'MAIN MENU / CONTROLS', 'Controls', `Layout ${num(LAYOUT_IDS.indexOf(app.settings.layout) + 1)} / ${num(LAYOUT_IDS.length)}`);
 
-    // The layout switch.
-    const sy = 96 * s;
-    slant(ctx, left, sy, colW * 2 + 28 * s, 46 * s, 10 * s, rgba('#ffffff', 0.95));
-    text(ctx, 'ARROW KEYS', left + 26 * s, sy + 23 * s, { size: 19 * s, italic: true, weight: 900, color: '#16131f', skew: -0.12 });
-    text(ctx, `◀  ${lay.name}  ▶`, left + 210 * s, sy + 23 * s, { size: 19 * s, italic: true, weight: 900, color: '#16131f' });
-    text(ctx, lay.blurb, left + colW * 2 + 2 * s, sy + 23 * s, { size: 14 * s, weight: 600, color: '#16131f', font: BODY, align: 'right', maxWidth: colW * 2 - 470 * s });
+    // The layout switch: the one thing on this screen that changes, so it is the white row.
+    const sh = Math.round(46 * s);
+    row(ctx, 'ARROW KEYS', m, top, w, sh, true, s, { value: lay.name });
+    // What the layout is, on its own row under the switch.
+    const bh = Math.round(40 * s);
+    cell(ctx, m, top + sh, w, bh);
+    text(ctx, lay.blurb, m + 16 * s, top + sh + bh / 2, { size: 15 * s, font: BODY, color: UI.ink, maxWidth: w - 32 * s });
 
-    const y0 = 154 * s;
-    const rowH = 25 * s;
-    const drawCol = (title: string, rows: [string, string][], x: number, highlight: boolean) => {
-      slant(ctx, x, y0, colW, rowH * (rows.length + 1.7), 12 * s, rgba('#000000', 0.5), highlight ? '#ffffff' : rgba('#ffffff', 0.15), highlight ? 3 : 2);
-      text(ctx, title, x + 24 * s, y0 + rowH * 0.8, { size: 20 * s, italic: true, weight: 900, color: highlight ? UI.gold : '#ffffff', skew: -0.15 });
+    // Three columns that share their edges: the keyboard, the controller, and notes.
+    const y0 = top + sh + bh;
+    const kbW = Math.round(w * 0.38);
+    const colW = (w - kbW) / 2;
+    const colH = bottom - Math.round(16 * s) - y0;
+    const headH = Math.round(34 * s);
+    const kb: [string, string][] = [...lay.rows, ['Reset in Training', 'R']];
+    const rowH = Math.min(25 * s, (colH - headH - 8 * s) / Math.max(kb.length, PAD.length));
+    const pad = app.dev.startsWith('pad');
+    const drawCol = (title: string, rows: [string, string][], x: number, colW: number, inUse: boolean) => {
+      cell(ctx, x, y0, colW, colH);
+      cell(ctx, x, y0, colW, headH);
+      label(ctx, title, x + 16 * s, y0 + headH / 2, L, UI.ink);
+      // A small green dot marks the device in use.
+      if (inUse) {
+        const lw = label(ctx, 'IN USE', x + colW - 16 * s, y0 + headH / 2, L, UI.dim, 'right');
+        dot(ctx, x + colW - 16 * s - lw - 10 * s, y0 + headH / 2, UI.green, 3 * s);
+      }
       rows.forEach(([a, b], i) => {
-        const y = y0 + rowH * (i + 1.95);
-        text(ctx, a, x + 26 * s, y, { size: 14 * s, weight: 700, color: UI.dim, font: BODY, maxWidth: colW * 0.33 });
-        text(ctx, b, x + colW * 0.38, y, { size: 14 * s, weight: 800, color: '#ffffff', font: BODY, maxWidth: colW * 0.6 });
+        const y = y0 + headH + rowH * (i + 0.5) + 4 * s;
+        text(ctx, a, x + 16 * s, y, { size: Math.max(12, 13 * s), color: UI.dim, font: BODY, maxWidth: colW * 0.38 - 24 * s });
+        text(ctx, b, x + colW * 0.38, y, { size: Math.max(12, 13 * s), color: UI.ink, font: BODY, maxWidth: colW * 0.62 - 16 * s });
       });
     };
-    const pad = app.dev.startsWith('pad');
-    drawCol('KEYBOARD', [...lay.rows, ['Reset in Training', 'R']], left, !pad);
-    drawCol('PS5 CONTROLLER', PAD, W / 2 + 14 * s, pad);
+    drawCol('KEYBOARD', kb, m, kbW, !pad);
+    drawCol('PS5 CONTROLLER', PAD, m + kbW, colW, pad);
 
-    // Under the shorter controller column: what this layout makes harder, then the tips.
-    const tx = W / 2 + 14 * s;
-    const ty0 = y0 + rowH * (PAD.length + 1.7) + 12 * s;
-    const lines: { s: string; gold: boolean; gap: boolean }[] = [];
-    ctx.font = `600 ${13 * s}px ${BODY}`;
-    for (const tip of [lay.catch, ...TIPS]) {
-      let line = '•  ';
-      for (const w of tip.split(' ')) {
-        if (ctx.measureText(line + w).width > colW - 44 * s && line.trim() !== '•') {
-          lines.push({ s: line, gold: tip === lay.catch, gap: false });
-          line = '    ';
-        }
-        line += w + ' ';
-      }
-      lines.push({ s: line, gold: tip === lay.catch, gap: true });
-    }
-    const th = lines.reduce((h, l) => h + (l.gap ? 23 : 18) * s, 0) + 18 * s;
-    slant(ctx, tx, ty0, colW, th, 12 * s, rgba('#000000', 0.5), rgba('#ffffff', 0.15), 2);
-    let ty = ty0 + 20 * s;
-    for (const l of lines) {
-      text(ctx, l.s, tx + 20 * s, ty, { size: 13 * s, weight: 600, color: l.gold ? UI.gold : UI.ink, font: BODY });
-      ty += (l.gap ? 23 : 18) * s;
-    }
-    hints(ctx, [['move', 'Change layout'], ['back', 'Done']], app.dev, W - 24, H - 24);
+    // The notes: what this layout makes harder comes first, in white. Then the tips.
+    const tx = m + kbW + colW;
+    cell(ctx, tx, y0, colW, colH);
+    cell(ctx, tx, y0, colW, headH);
+    label(ctx, 'NOTES', tx + 16 * s, y0 + headH / 2, L, UI.ink);
+    let ty = y0 + headH + 22 * s;
+    [lay.catch, ...TIPS].forEach((tip, i) => {
+      label(ctx, num(i + 1), tx + 16 * s, ty, L, UI.faint);
+      ty += lines(ctx, tip, tx + 48 * s, ty, colW - 64 * s, Math.max(12, 13 * s), i === 0 ? UI.ink : UI.dim) + 10 * s;
+    });
+
+    foot(ctx, W, H, s);
+    hints(ctx, [['move', 'Change layout'], ['back', 'Done']], app.dev, W - m, H - 26);
   }
 }

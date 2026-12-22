@@ -22,7 +22,7 @@ export const GUIDES: Record<string, Guide> = {
     ],
     tips: [
       'Throw an opponent up, then jump and hit them again with up air.',
-      'Down air (S + {attack} in the air) spikes opponents near the ledge.',
+      'Down air ({dair} in the air) spikes opponents near the ledge.',
       'Use the fireball to make CPUs come to you.',
     ],
   },
@@ -38,6 +38,20 @@ export const GUIDES: Record<string, Guide> = {
       'Run in, attack, and run out before they can hit back.',
       'You fall fast. Jump early when you come back to the stage.',
       'Up smash launches far for a light fighter.',
+    ],
+  },
+  granite: {
+    style: 'The heaviest fighter. Slow to start, very hard to launch, and every big swing can end a stock.',
+    specials: [
+      ['{special}', 'Magma Breath', 'Breathes magma in front of you. It weakens the longer you hold it, then needs a rest.'],
+      ['A or D + {special}', 'Quarry Grip', 'A lunging grab that goes through shields, then a slam.'],
+      ['W + {special}', 'Rampart Spin', 'A spinning shell. On the ground it hits many times; in the air it carries you up.'],
+      ['S + {special}', 'Meteor Pound', 'Jumps and drops straight down. The landing cracks the floor on both sides.'],
+    ],
+    tips: [
+      'Your big swings keep going when you are hit lightly, so swing through weak attacks.',
+      'You are a large target and easy to combo. Shield, then punish with a grab or a smash.',
+      'Do not Meteor Pound off the stage: it drops straight down.',
     ],
   },
   talos: {

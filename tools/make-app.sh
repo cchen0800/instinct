@@ -59,6 +59,13 @@ exec open -na "Google Chrome" --args \
 SH
 chmod +x "$APP/Contents/MacOS/instinct"
 
+# An older copy also sits in /Applications (the one Spotlight and the Dock open). Keep its game
+# file the same, or it goes on showing the old game.
+if [ -d "/Applications/Instinct.app/Contents/Resources" ]; then
+  cp dist/index.html "/Applications/Instinct.app/Contents/Resources/index.html"
+  echo "Updated /Applications/Instinct.app"
+fi
+
 # Make Finder notice the new icon.
 touch "$APP"
 echo "Installed $APP"

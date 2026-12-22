@@ -1,8 +1,8 @@
 // Main menu: Battle, Gauntlet, Training, Controls, Options.
 import { audio } from '../../audio/index.ts';
 import { ROSTER } from '../../characters/index.ts';
-import { BODY, Puppet, UI, backdrop, hints, outCubic, setScreen, slant, text } from '../../render/ui.ts';
-import { rgba, shade } from '../../render/colors.ts';
+import { cell, foot, head, lab, lines, num, page, row } from '../../render/menu.ts';
+import { BODY, Puppet, UI, backdrop, hints, label, outCubic, setScreen, text } from '../../render/ui.ts';
 import type { App, Scene } from '../app.ts';
 import { keyBasics, keyCombo } from '../../render/guide-draw.ts';
 import { layout } from '../keys.ts';
@@ -16,16 +16,15 @@ interface Item {
   id: 'battle' | 'gauntlet' | 'training' | 'howto' | 'controls' | 'options';
   label: string;
   blurb: string;
-  color: string;
 }
 
 const ITEMS: Item[] = [
-  { id: 'battle', label: 'BATTLE', blurb: 'Fight CPUs your way. Pick the fighters, their levels, and the stage.', color: '#ff3b4e' },
-  { id: 'gauntlet', label: 'GAUNTLET', blurb: 'Six fights in a row against tougher and tougher CPUs. Chase a high score.', color: '#ff9a3d' },
-  { id: 'training', label: 'TRAINING', blurb: 'A practice arena. Set what the CPU does, its damage and the game speed. Hitboxes and frame data on screen.', color: '#33d17a' },
-  { id: 'howto', label: 'HOW TO PLAY', blurb: 'A step-by-step guide: the goal, moving, attacking, defending, and every fighter\'s special moves.', color: '#d9b26a' },
-  { id: 'controls', label: 'CONTROLS', blurb: 'Pick what the arrow keys do. Keyboard and PS5 controller layouts.', color: '#3b8bff' },
-  { id: 'options', label: 'OPTIONS', blurb: 'Stocks, time limit, sound, rumble, tap jump, screen shake.', color: '#a66bff' },
+  { id: 'battle', label: 'BATTLE', blurb: 'Fight CPUs your way. Pick the fighters, their levels, and the stage.' },
+  { id: 'gauntlet', label: 'GAUNTLET', blurb: 'Six fights in a row against tougher and tougher CPUs. Chase a high score.' },
+  { id: 'training', label: 'TRAINING', blurb: 'A practice arena. Set what the CPU does, its damage and the game speed. Hitboxes and frame data on screen.' },
+  { id: 'howto', label: 'HOW TO PLAY', blurb: 'A step-by-step guide: the goal, moving, attacking, defending, and every fighter\'s special moves.' },
+  { id: 'controls', label: 'CONTROLS', blurb: 'Pick what the arrow keys do. Keyboard and PS5 controller layouts.' },
+  { id: 'options', label: 'OPTIONS', blurb: 'Stocks, time limit, sound, rumble, tap jump, screen shake.' },
 ];
 
 export class MainMenu implements Scene {
@@ -76,73 +75,74 @@ export class MainMenu implements Scene {
   draw(app: App): void {
     const { ctx, W, H, dpr } = app.r;
     setScreen(ctx, dpr);
-    const item = ITEMS[this.sel];
-    backdrop(ctx, W, H, this.t, item.color, UI.cool);
+    backdrop(ctx, W, H, this.t);
     const s = Math.min(W / 1280, H / 720);
+    const { m, top } = page(W, H, s);
+    const item = ITEMS[this.sel];
+    head(ctx, W, s, 'INSTINCT', 'Main menu');
 
-    // The fighter on the right.
+    // The fighter on the right, with dark space around it.
     if (this.puppet) {
       const k = outCubic(Math.min(1, this.selT / 14));
-      this.puppet.draw(ctx, W * 0.74 + (1 - k) * 60, H * 0.84, 20 * s, dpr, { time: this.t, alpha: k });
+      this.puppet.draw(ctx, W * 0.78, H * 0.87, 15.5 * s, dpr, { time: this.t, alpha: k });
       setScreen(ctx, dpr);
     }
 
-    text(ctx, 'MAIN MENU', 48 * s, 58 * s, { size: 30 * s, italic: true, weight: 900, color: '#ffffff', outline: 0.12, skew: -0.15 });
-
-    // The menu bars.
-    const barH = Math.min(72, 64 * s);
-    const gap = barH * 0.2;
-    const x0 = 48 * s;
-    const y0 = H * 0.15;
+    // The list: numbered rows that share their edges. The chosen row is white.
+    const lw = Math.round(520 * s);
+    const rowH = Math.round(Math.min(56 * s, (H - top - 250 * s) / ITEMS.length));
     ITEMS.forEach((it, i) => {
-      const enter = outCubic(Math.min(1, (this.t - i * 3) / 14));
-      const on = i === this.sel;
-      const w = (on ? 560 : 500) * s + (on ? Math.sin(this.selT * 0.15) * 3 : 0);
-      const y = y0 + i * (barH + gap);
-      const x = x0 - (1 - enter) * 300;
       ctx.save();
-      ctx.globalAlpha = enter;
-      const g = ctx.createLinearGradient(x, 0, x + w, 0);
-      g.addColorStop(0, on ? it.color : shade(it.color, 0.32));
-      g.addColorStop(1, on ? shade(it.color, 0.55) : rgba('#000000', 0.25));
-      slant(ctx, x, y, w, barH, 22 * s, g, on ? '#ffffff' : rgba('#ffffff', 0.12), on ? 4 : 2);
-      text(ctx, it.label, x + 36 * s, y + barH / 2, { size: barH * 0.52, italic: true, weight: 900, color: on ? '#ffffff' : UI.dim, outline: on ? 0.12 : 0, skew: -0.15 });
+      ctx.globalAlpha = outCubic(Math.min(1, (this.t - i * 2) / 12));
+      row(ctx, it.label, m, top + i * rowH, lw, rowH, i === this.sel, s, { index: num(i + 1), size: Math.max(13, 16 * s) });
       ctx.restore();
     });
 
-    // Description of the selected item.
-    const by = y0 + ITEMS.length * (barH + gap) + 18 * s;
-    slant(ctx, x0, by, 560 * s, 64 * s, 14 * s, rgba('#000000', 0.45));
-    text(ctx, item.blurb, x0 + 24 * s, by + 32 * s, { size: 17 * s, weight: 600, color: UI.ink, font: BODY, maxWidth: 520 * s });
+    // Under the list, in the same frame: what the chosen item does.
+    const by = top + ITEMS.length * rowH;
+    const bh = Math.round(104 * s);
+    cell(ctx, m, by, lw, bh);
+    label(ctx, `${num(this.sel + 1)}  ${item.label}`, m + 16 * s, by + 22 * s, lab(s), UI.faint);
+    lines(ctx, item.blurb, m + 16 * s, by + 50 * s, lw - 32 * s, 16 * s, UI.dim);
 
     // Keyboard basics: the keys a new player needs, always on screen.
-    this.drawBasics(app, s, W - 24 * s - 500 * s, 28 * s);
+    this.drawBasics(app, s, W - m - Math.round(520 * s), top);
 
-    // Records line.
+    // The bottom line: the player's record on the left, the button hints on the right.
+    foot(ctx, W, H, s);
     const r = app.records;
     const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
     const rec = r.matches ? `${n(r.wins, 'win', 'wins')} · ${n(r.losses, 'loss', 'losses')} · best CPU beaten: level ${r.bestLevelBeaten || '-'}${r.gauntletBest ? ` · gauntlet best ${r.gauntletBest.toLocaleString()}` : ''}` : 'No matches yet. Start with Battle.';
-    text(ctx, rec, x0, H - 26, { size: 13, weight: 600, color: UI.dim, font: BODY });
-    hints(ctx, [['move', 'Choose'], ['ok', 'Select'], ['back', 'Back']], app.dev, W - 24, H - 26);
+    label(ctx, rec, m, H - 26, lab(s), UI.dim);
+    hints(ctx, [['move', 'Choose'], ['ok', 'Select'], ['back', 'Back']], app.dev, W - m, H - 26);
   }
 
+  /** The keyboard basics as a panel of cells: a heading row, one cell for each key, and a note. */
   private drawBasics(app: App, s: number, x: number, y: number): void {
     const { ctx } = app.r;
-    const size = 15 * s;
-    const h = 128 * s;
-    slant(ctx, x, y, 500 * s, h, 0, rgba('#000000', 0.35));
-    text(ctx, 'PLAY WITH THE KEYBOARD', x + 24 * s, y + 24 * s, { size: 13 * s, color: UI.gold });
-    // Two rows of keys and what they do.
+    const w = Math.round(520 * s);
+    const headH = Math.round(36 * s);
+    const cellH = Math.round(68 * s);
+    cell(ctx, x, y, w, headH);
+    label(ctx, 'PLAY WITH THE KEYBOARD', x + 16 * s, y + headH / 2, lab(s), UI.dim);
+    label(ctx, layout().name, x + w - 16 * s, y + headH / 2, lab(s), UI.faint, 'right');
+    // Four cells in a row: the keys on top, what they do under them.
     const basics = keyBasics();
-    const rows = [basics.slice(0, 4), basics.slice(4)];
-    rows.forEach((row, r) => {
-      let cx = x + 24 * s;
-      const ry = y + 56 * s + r * 32 * s;
-      for (const [keys, label] of row) {
-        cx += keyCombo(ctx, keys, cx, ry, size) + 6 * s;
-        cx += text(ctx, label, cx, ry, { size: size * 0.95, font: BODY, color: UI.ink }) + 20 * s;
-      }
-    });
-    text(ctx, `Layout: ${layout().name}. Change it in Controls. New? Open How to Play.`, x + 24 * s, y + h - 16 * s, { size: 13 * s, font: BODY, color: UI.dim, maxWidth: 452 * s });
+    const cols = 4;
+    const cw = w / cols;
+    const rows = Math.ceil(basics.length / cols);
+    for (let i = 0; i < rows * cols; i++) {
+      const cx = x + (i % cols) * cw;
+      const cy = y + headH + Math.floor(i / cols) * cellH;
+      cell(ctx, cx, cy, cw, cellH);
+      const b = basics[i];
+      if (!b) continue;
+      keyCombo(ctx, b[0], cx + 12 * s, cy + 24 * s, 15 * s);
+      label(ctx, b[1], cx + 12 * s, cy + cellH - 16 * s, lab(s), UI.dim);
+    }
+    const ny = y + headH + rows * cellH;
+    const noteH = Math.round(36 * s);
+    cell(ctx, x, ny, w, noteH);
+    text(ctx, `Layout: ${layout().name}. Change it in Controls. New? Open How to Play.`, x + 16 * s, ny + noteH / 2, { size: Math.max(12, 13 * s), font: BODY, color: UI.dim, maxWidth: w - 32 * s });
   }
 }

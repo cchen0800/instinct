@@ -9,7 +9,7 @@ import { BIRD_LEADS, spiritOf } from '../characters/harrier.ts';
 import type { Fighter } from '../sim/fighter.ts';
 import type { Joints, Pt } from '../sim/rig.ts';
 import type { HitboxDef, MoveDef, Palette } from '../sim/types.ts';
-import { flatMat } from './flat.ts';
+import { type BodyMat, flatMat, halo, isReal } from './flat.ts';
 
 /** Every material the duo uses, in one place so the look is easy to swap. */
 function makeMats(p: Palette) {
@@ -19,17 +19,17 @@ function makeMats(p: Palette) {
   ghost.depthWrite = false;
   return {
     /** The hound's coat. */
-    fur: flatMat(p.main),
+    fur: flatMat(p.main, 0, 'fur'),
     /** Ears and the tail tip. */
-    dark: flatMat(p.dark),
+    dark: flatMat(p.dark, 0, 'fur'),
     /** Muzzle, chest and paws. */
-    pale: flatMat(p.light),
+    pale: flatMat(p.light, 0, 'fur'),
     /** Noses and eyes. */
-    eye: flatMat(p.eye),
+    eye: flatMat(p.eye, 0, 'leather'),
     /** The bird's feathers. */
-    bird: flatMat(p.accent),
+    bird: flatMat(p.accent, 0, 'hair'),
     /** The bird's beak. */
-    beak: flatMat(p.skin),
+    beak: flatMat(p.skin, 0, 'leather'),
     /** The ghost archer, half see-through. */
     ghost,
   };
@@ -45,12 +45,13 @@ const TURN = 0.38;
 function mesh(g: THREE.BufferGeometry, m: THREE.Material): THREE.Mesh {
   const x = new THREE.Mesh(g, m);
   x.castShadow = true;
+  x.receiveShadow = isReal();
   return x;
 }
-const ball = (r: number, m: THREE.Material): THREE.Mesh => mesh(new THREE.SphereGeometry(r, 14, 10), m);
+const ball = (r: number, m: THREE.Material): THREE.Mesh => mesh(new THREE.SphereGeometry(r, 26, 18), m);
 /** A rod from y = 0 to y = 1, r0 at the bottom and r1 at the top. */
 function rod(r0: number, r1: number, m: THREE.Material): THREE.Mesh {
-  const g = new THREE.CylinderGeometry(r1, r0, 1, 12);
+  const g = new THREE.CylinderGeometry(r1, r0, 1, 24);
   g.translate(0, 0.5, 0);
   return mesh(g, m);
 }
@@ -129,7 +130,7 @@ class Archer {
   readonly group = new THREE.Group();
   private arrow: THREE.Group;
   private string: THREE.Mesh;
-  private mat: THREE.MeshToonMaterial;
+  private mat: BodyMat;
   constructor(M: Mats) {
     this.mat = M.ghost;
     const g = this.group;
@@ -219,7 +220,7 @@ export class HarrierBody {
   private tail = new THREE.Group();
   private bird: Bird;
   private archer: Archer;
-  private flashMats: THREE.MeshToonMaterial[];
+  private flashMats: BodyMat[];
   private w: number;
 
   constructor(f: Fighter) {
