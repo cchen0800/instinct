@@ -4,6 +4,7 @@
 //   &level=1..9                   CPU level (default 5)
 //   &foe=kestrel  &char=wraith    other fighters   &stage=forge   another stage (original look)
 //   &quality=high|balanced|light  drawing detail (default high)   &view=original  start in the original look
+//   &city=la                      the first version: a downtown LA roof at sunset (default: neon, the futuristic city)
 //   &auto=7                       a CPU of this level plays both sides (captures and speed tests)
 //   &seed=7                       the same match every time   &step  no clock: a test moves the game by hand
 // While playing: V switches between the rooftop and the original look, R restarts the match.
@@ -33,6 +34,7 @@ export const rooftop = {
   restart: false,
   /** ?seed=7 replays the same match every time, for before-and-after checks. */
   fixedSeed: q.has('seed'),
+  city: (q.get('city') === 'la' ? 'la' : 'neon') as 'la' | 'neon',
   quality: (asked === 'balanced' || asked === 'light' ? asked : 'high') as Quality,
 };
 

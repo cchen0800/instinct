@@ -27,6 +27,9 @@ export class Camera {
     this.shakeT = Math.max(this.shakeT, frames);
   }
 
+  /** 0 = the normal framing, 1 = closer to the fighters (the neon city). It changes only the picture. */
+  close = 0;
+
   update(m: Match, w: number, h: number, snap = false): void {
     const cam = m.stage.def.cam;
     let minX = Infinity;
@@ -53,16 +56,17 @@ export class Camera {
     minY = clamp(minY, cam.bottom + 20, cam.top - 20);
     maxY = clamp(maxY, cam.bottom + 20, cam.top - 20);
 
-    const padX = 48;
-    const padTop = 42;
-    const padBot = 30;
-    const needW = Math.max(150, maxX - minX + padX * 2);
-    const needH = Math.max(95, maxY - minY + padTop + padBot);
+    const c = this.close;
+    const padX = 48 - 20 * c;
+    const padTop = 42 - 14 * c;
+    const padBot = 30 - 8 * c;
+    const needW = Math.max(150 - 48 * c, maxX - minX + padX * 2);
+    const needH = Math.max(95 - 37 * c, maxY - minY + padTop + padBot);
     let zoom = Math.min(w / needW, h / needH);
     const minZoom = Math.min(w / (cam.right - cam.left), h / (cam.top - cam.bottom));
     zoom = Math.max(zoom, minZoom);
     let cx = (minX + maxX) / 2;
-    let cy = (minY + maxY) / 2 + (padTop - padBot) / 2 - 6;
+    let cy = (minY + maxY) / 2 + (padTop - padBot) / 2 - 6 + 7 * c;
 
     if (this.focus && this.focus.t > 0) {
       cx = this.focus.x;

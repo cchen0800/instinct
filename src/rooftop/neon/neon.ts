@@ -1,0 +1,100 @@
+// The futuristic city: puts together the deck, the canyon of towers, rain, light, the floor's
+// reflection and the finish. world.ts owns the fighters and the camera.
+import * as THREE from 'three';
+import type { Match } from '../../sim/match.ts';
+import type { StageDef } from '../../sim/stage.ts';
+import type { Preset } from '../mode.ts';
+import { nightSky, rain } from './air.ts';
+import { type Canyon, buildCanyon } from './canyon.ts';
+import { type Deck, buildDeck } from './deck.ts';
+import { neonLoaded } from './load.ts';
+import { Post } from './post.ts';
+
+export class Neon {
+  private gl: THREE.WebGLRenderer;
+  private scene: THREE.Scene;
+  private deck: Deck;
+  private canyon: Canyon;
+  private sky = nightSky();
+  private wet: ReturnType<typeof rain>;
+  private post: Post;
+  private cube = { value: null as THREE.CubeTexture | null };
+  private mirrored = false;
+  private preset: Preset;
+
+  constructor(gl: THREE.WebGLRenderer, scene: THREE.Scene, preset: Preset, def: StageDef) {
+    this.gl = gl;
+    this.scene = scene;
+    this.preset = preset;
+    gl.outputColorSpace = THREE.SRGBColorSpace;
+    gl.toneMapping = THREE.NoToneMapping;
+    gl.shadowMap.enabled = true;
+    gl.shadowMap.type = THREE.PCFShadowMap;
+    gl.info.autoReset = false;
+    this.cube.value = new THREE.CubeTexture();
+    this.deck = buildDeck(def, this.cube);
+    this.canyon = buildCanyon(preset.density);
+    this.wet = rain(Math.round(1500 * preset.particles));
+    this.post = new Post(4);
+    scene.add(this.sky, this.canyon.root, this.deck.root, this.wet.mesh);
+
+    // The main light: a bank of white work lamps high on the left, in front of the fight. It casts the shadows.
+    const key = new THREE.DirectionalLight('#ffe9d2', 2.7);
+    key.position.set(-120, 190, 150);
+    key.castShadow = true;
+    key.shadow.mapSize.set(preset.shadow, preset.shadow);
+    key.shadow.bias = -0.0004;
+    key.shadow.normalBias = 0.1;
+    key.shadow.radius = 2.6;
+    Object.assign(key.shadow.camera, { left: -112, right: 112, top: 110, bottom: -80, near: 10, far: 520 });
+    // Sign light from behind, a color on each side: it cuts the fighters out from the background.
+    const teal = new THREE.DirectionalLight('#38d6ff', 3.4);
+    teal.position.set(-150, 70, -95);
+    const rose = new THREE.DirectionalLight('#ff4a78', 3.8);
+    rose.position.set(150, 80, -85);
+    const fill = new THREE.DirectionalLight('#8fb0d8', 0.55);
+    fill.position.set(70, 30, 200);
+    scene.add(key, key.target, teal, teal.target, rose, rose.target, fill, fill.target);
+  }
+
+  get ready(): boolean {
+    return neonLoaded;
+  }
+
+  update(m: Match, t: number, cam: THREE.PerspectiveCamera): void {
+    this.sky.position.copy(cam.position);
+    this.canyon.update(t);
+    this.deck.update(m, t);
+    this.wet.time.value = t / 60;
+    this.wet.eye.value.copy(cam.position);
+  }
+
+  /** Photograph the finished scene from the middle of the deck, once. Metal, glass and skin then mirror the real surroundings. */
+  private surroundings(): void {
+    this.mirrored = true;
+    const rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+    const cc = new THREE.CubeCamera(2, 9000, rt);
+    cc.position.set(0, 16, 10);
+    this.wet.mesh.visible = false;
+    cc.update(this.gl, this.scene);
+    this.wet.mesh.visible = true;
+    this.cube.value = rt.texture;
+    const pm = new THREE.PMREMGenerator(this.gl);
+    this.scene.environment = pm.fromCubemap(rt.texture).texture;
+    this.scene.environmentIntensity = 1.5;
+    pm.dispose();
+  }
+
+  render(cam: THREE.PerspectiveCamera, focus: number, t: number, first = false): void {
+    const gl = this.gl;
+    gl.info.reset();
+    if (!this.mirrored && first) this.surroundings();
+    const s = gl.getDrawingBufferSize(new THREE.Vector2());
+    this.post.resize(s.x, s.y);
+    this.deck.floor.reflect(gl, this.scene, cam, s.x, s.y, 0.5, t / 60, [this.deck.below, this.wet.mesh]);
+    gl.setRenderTarget(this.post.main);
+    gl.clear();
+    gl.render(this.scene, cam);
+    this.post.finish(gl, cam.near, cam.far, focus, t);
+  }
+}

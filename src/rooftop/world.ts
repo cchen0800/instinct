@@ -11,6 +11,7 @@ import { type City, buildCity, buildSky } from './city.ts';
 import { HumanBody, humanState, loadHuman } from './human.ts';
 import { type Rig, sunset } from './light.ts';
 import { PRESETS, type Preset, rooftop } from './mode.ts';
+import { Neon } from './neon/neon.ts';
 import { Particles } from './particles.ts';
 import { type Roof, buildRoof, roofLoaded } from './roof.ts';
 import { stageById } from '../sim/stage.ts';
@@ -83,10 +84,12 @@ export class RooftopWorld {
   private gl: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private cam = new THREE.PerspectiveCamera(FOV, 16 / 9, 20, 16000);
-  private rig: Rig;
-  private sky = buildSky();
-  private city: City;
-  private roof: Roof;
+  private rig: Rig | null = null;
+  private sky: THREE.Mesh | null = null;
+  private city: City | null = null;
+  private roof: Roof | null = null;
+  /** The futuristic city. Null when the first version (?city=la) is asked for. */
+  private neon: Neon | null = null;
   private match: Match | null = null;
   private actors: Actor[] = [];
   readonly fx = new Particles();
@@ -99,13 +102,18 @@ export class RooftopWorld {
     this.canvas.id = 'rooftop3d';
     this.canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;display:none;';
     under.parentElement?.insertBefore(this.canvas, under);
-    this.gl = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
-    this.rig = sunset(this.gl, this.scene, this.preset.shadow);
-    Object.assign(this.rig.sun.shadow.camera, { left: -112, right: 112, top: 74, bottom: -58 });
-    this.city = buildCity(this.preset.density);
+    this.gl = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: rooftop.city === 'la', powerPreference: 'high-performance' });
     this.fx.amount = this.preset.particles;
-    this.roof = buildRoof(stageById('skyline'));
-    this.scene.add(this.roof.root, this.sky, this.city.root, this.fx.mesh, this.fx.light);
+    this.scene.add(this.fx.mesh, this.fx.light);
+    if (rooftop.city === 'neon') this.neon = new Neon(this.gl, this.scene, this.preset, stageById('skyline'));
+    else {
+      this.sky = buildSky();
+      this.rig = sunset(this.gl, this.scene, this.preset.shadow);
+      Object.assign(this.rig.sun.shadow.camera, { left: -112, right: 112, top: 74, bottom: -58 });
+      this.city = buildCity(this.preset.density);
+      this.roof = buildRoof(stageById('skyline'));
+      this.scene.add(this.roof.root, this.sky, this.city.root);
+    }
     const c = document.createElement('canvas');
     c.width = c.height = 64;
     const g = c.getContext('2d') as CanvasRenderingContext2D;
@@ -120,7 +128,7 @@ export class RooftopWorld {
   }
 
   get ready(): boolean {
-    return (humanState === 'ready' || humanState === 'failed') && roofLoaded;
+    return (humanState === 'ready' || humanState === 'failed') && (this.neon ? this.neon.ready : roofLoaded);
   }
 
   /** Facts for the speed test. */
@@ -166,7 +174,8 @@ export class RooftopWorld {
     const hidden: THREE.Object3D[] = [];
     this.scene.traverse((o) => { if (!o.visible && !/^hair/.test(o.name)) { hidden.push(o); o.visible = true; } });
     this.gl.compile(this.scene, this.cam);
-    this.gl.render(this.scene, this.cam);
+    if (this.neon) this.neon.render(this.cam, 100, 0, true);
+    else this.gl.render(this.scene, this.cam);
     for (const o of hidden) o.visible = false;
     this.fx.clear();
   }
@@ -200,13 +209,15 @@ export class RooftopWorld {
     c.projectionMatrix.makePerspective((-vw / 2) * n, (vw / 2) * n, (vh / 2 - rise) * n, (-vh / 2 - rise) * n, c.near, c.far, c.coordinateSystem);
     c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
     c.updateMatrixWorld();
-    this.sky.position.copy(c.position);
-    this.rig.aim(0, 8);
-    this.city.update(t, c.position);
-    this.roof.update(m, t, c.position);
+    this.sky?.position.copy(c.position);
+    this.rig?.aim(0, 8);
+    this.city?.update(t, c.position);
+    this.roof?.update(m, t, c.position);
+    this.neon?.update(m, t, c);
     for (const a of this.actors) a.update(m, t);
     this.warmUp();
     this.fx.draw();
-    this.gl.render(this.scene, c);
+    if (this.neon) this.neon.render(c, dist, t);
+    else this.gl.render(this.scene, c);
   }
 }

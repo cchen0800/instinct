@@ -13,6 +13,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Fighter } from '../sim/fighter.ts';
 import { type Joints, type PoseN, type Pt, armLen, computeJoints, legLen } from '../sim/rig.ts';
+import { rooftop } from './mode.ts';
 import glbUrl from '../assets/rooftop/blaze.glb?url';
 import browsUrl from '../assets/rooftop/brows.webp?url';
 import eyeUrl from '../assets/rooftop/eye.webp?url';
@@ -79,6 +80,13 @@ export function loadHuman(): Promise<void> {
   return waiting;
 }
 
+/** The resting body's shapes, for the city's hologram. Empty if the body did not load. */
+export function bodyParts(): THREE.BufferGeometry[] {
+  const out: THREE.BufferGeometry[] = [];
+  kit?.scene.traverse((o) => { if ((o as THREE.Mesh).isMesh && /^(skin|suit|hairA|gloves)/.test(o.name)) out.push((o as THREE.Mesh).geometry); });
+  return out;
+}
+
 /** Which outfit a palette wears. Even palettes: red jacket, dark jeans. Odd: white jacket, blue sleeves. */
 export const outfitOf = (f: Fighter): 'A' | 'B' => (Math.max(0, f.char.palettes.indexOf(f.palette)) % 2 ? 'B' : 'A');
 
@@ -90,7 +98,7 @@ function materials(o: 'A' | 'B'): Record<string, THREE.MeshStandardMaterial> {
     m.onBeforeCompile = (sh) => {
       sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
         float edge = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.2);
-        outgoingLight += edge * mix(vec3(0.95, 0.46, 0.20), vec3(0.30, 0.44, 0.80), smoothstep(-0.5, 0.35, normal.x)) * (0.55 + 0.45 * max(normal.y, 0.0));
+        outgoingLight += edge * ${rooftop.city === 'neon' ? 'mix(vec3(0.10, 0.62, 0.80), vec3(0.90, 0.22, 0.42), smoothstep(-0.35, 0.35, normal.x))' : 'mix(vec3(0.95, 0.46, 0.20), vec3(0.30, 0.44, 0.80), smoothstep(-0.5, 0.35, normal.x))'} * (0.55 + 0.45 * max(normal.y, 0.0));
         #include <opaque_fragment>`);
     };
     return m;

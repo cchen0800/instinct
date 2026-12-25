@@ -24,9 +24,9 @@ export interface Roof {
 type MatName = 'wall' | 'steel' | 'dark' | 'duct' | 'yellow' | 'lamp' | 'red' | 'rubber' | 'white' | 'slat' | 'hut' | 'marker';
 
 /** Collects simple shapes and joins all of one material into a single mesh. */
-class Kit {
+export class Kit {
   private by = new Map<string, THREE.BufferGeometry[]>();
-  add(mat: MatName, g: THREE.BufferGeometry, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0): this {
+  add(mat: string, g: THREE.BufferGeometry, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0): this {
     const n = g.index ? g.toNonIndexed() : g;
     n.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1)));
     // Texture coordinates in world units, so concrete and metal keep one scale everywhere.
@@ -46,11 +46,11 @@ class Kit {
     this.by.set(mat, l);
     return this;
   }
-  box(mat: MatName, w: number, h: number, d: number, x: number, y: number, z: number, rz = 0, ry = 0): this {
+  box(mat: string, w: number, h: number, d: number, x: number, y: number, z: number, rz = 0, ry = 0): this {
     return this.add(mat, new THREE.BoxGeometry(w, h, d), x, y, z, 0, ry, rz);
   }
   /** A round bar between two points. */
-  bar(mat: MatName, r: number, a: [number, number, number], b: [number, number, number], seg = 8): this {
+  bar(mat: string, r: number, a: [number, number, number], b: [number, number, number], seg = 8): this {
     const va = new THREE.Vector3(...a);
     const d = new THREE.Vector3(...b).sub(va);
     const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize()));

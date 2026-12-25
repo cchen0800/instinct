@@ -183,8 +183,9 @@ export class Renderer {
       this.fx.list.length = 0;
     }
     const { ctx, W, H, dpr } = this;
-    this.cam.update(m, W, H);
     const roof = this.roofFor(m);
+    this.cam.close = roof && rooftop.city === 'neon' ? 1 : 0;
+    this.cam.update(m, W, H);
     const w3 = roof ?? this.world;
     const letters = !roof && !!w3 && isAscii();
     if (w3 && letters) {
