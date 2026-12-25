@@ -56,6 +56,24 @@ class Batch {
     this.m.push(new THREE.Matrix4().compose(at, this.q, new V(size, size, size)));
     this.c.push(color);
   }
+  /** The same in strips from left to right, so only the ones in view are drawn. */
+  strips(mat: THREE.Material, cast: boolean, wide: number): THREE.InstancedMesh[] {
+    const parts = new Map<number, Batch>();
+    this.m.forEach((x, i) => {
+      const k = Math.floor(x.elements[12] / wide);
+      const b = parts.get(k) ?? new Batch();
+      parts.set(k, b);
+      b.m.push(x);
+      b.c.push(this.c[i]);
+    });
+    return [...parts.values()].map((b) => {
+      const im = b.mesh(mat, cast);
+      im.computeBoundingSphere();
+      if (im.boundingSphere) im.boundingSphere.radius += 3;
+      im.frustumCulled = true;
+      return im;
+    });
+  }
   mesh(mat: THREE.Material, cast: boolean): THREE.InstancedMesh {
     const im = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), mat, this.m.length);
     this.m.forEach((x, i) => { im.setMatrixAt(i, x); im.setColorAt(i, this.c[i]); });
@@ -123,13 +141,13 @@ export function flowerBanks(rnd: Rnd, dense: number): THREE.Object3D[] {
         heads.add(at, d.add(new V((rnd() - 0.5) * 0.5, (rnd() - 0.5) * 0.5, (rnd() - 0.5) * 0.5)).normalize(), r * (0.62 + rnd() * 0.16), col, rnd() * 6.283);
       }
     }
-    out.push(leaves.mesh(cutout('leaf', front), !front), heads.mesh(cutout('floret', front), true));
+    out.push(...leaves.strips(cutout('leaf', front), !front, 20), ...heads.strips(cutout('floret', front), true, 20));
   }
   return out;
 }
 
 /** Blossom for one tree: sprays of small flowers at the ends of its twigs. */
-export function blossom(spots: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, at: THREE.Matrix4[], rnd: Rnd): THREE.InstancedMesh {
+export function blossom(spots: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, at: THREE.Matrix4[], rnd: Rnd): THREE.InstancedMesh[] {
   const b = new Batch();
   const p = new V(), mid = new V();
   for (let i = 0; i < spots.count; i++) mid.add(p.fromBufferAttribute(spots, i));
@@ -141,7 +159,7 @@ export function blossom(spots: THREE.BufferAttribute | THREE.InterleavedBufferAt
     const c = tree === 2 ? new THREE.Color().setHSL(0.24 + rnd() * 0.05, 0.42 + rnd() * 0.15, (0.20 + rnd() * 0.12) * lit) : new THREE.Color().setHSL(0.88 + rnd() * 0.07, 0.42 + rnd() * 0.2, (0.62 + rnd() * 0.18) * lit);
     b.add(p.clone().applyMatrix4(m), d, 7 + rnd() * 4.5, c, rnd() * 6.283);
   } });
-  return b.mesh(cutout('spray', false), true);
+  return b.strips(cutout('spray', false), true, 45);
 }
 
 /** Leaves that are never seen: a tree beside the camera whose shadow falls in patches over the road. */

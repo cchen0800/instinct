@@ -181,10 +181,10 @@ export class Fantasy {
       const deep = Math.min(1, Math.max(0, (road - 6) / 16));
       return [x, z, 0.55 + deep * (z > 0 ? 1.3 : 2.4), 0.07 + deep * 0.05];
     };
-    this.fields = [grass(Math.round(64000 * dense), 3, true, near), grass(Math.round(64000 * dense), 3, false, near), grass(Math.round(62000 * dense), 8, false, (r) => {
+    this.fields = [...grass(Math.round(64000 * dense), 3, true, near, 14), ...grass(Math.round(64000 * dense), 3, false, near, 14), ...grass(Math.round(62000 * dense), 8, false, (r) => {
       const z = NEAR_BACK - 0.5 - r() ** 1.5 * 200, far = (NEAR_BACK - z) / 200;
       return [(r() * 2 - 1) * (150 + far * 260), z, 2.6 + far * 2.6, 0.18 + far * 0.42];
-    })];
+    }, 50)];
     for (const g of this.fields) g.userData.all = (g.geometry as THREE.InstancedBufferGeometry).instanceCount;
     scene.add(...this.fields);
 
@@ -326,7 +326,7 @@ export class Fantasy {
         im.frustumCulled = false;
         this.scene.add(im);
       });
-      this.scene.add(blossom(spots.geometry.attributes.position, at, rnd));
+      this.scene.add(...blossom(spots.geometry.attributes.position, at, rnd));
     }
     const under = props.children.find((c) => c.name === 'stone_4');
     for (const g of this.slabs) under?.traverse((c) => {

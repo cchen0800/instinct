@@ -81,16 +81,28 @@ export function groundMaterial(cobbleC: THREE.Texture, cobbleN: THREE.Texture, g
 const patches = (x: number, y: number) => { let a = 0.5, s = 0; for (let i = 0; i < 5; i++) { s += a * noise(x, y); x = x * 2.03 + 17; y = y * 2.03 + 17; a *= 0.5; } return s; };
 
 /** Real blades: each one is a bent strip that moves with the wind and steps aside for feet. */
-export function grass(count: number, seed: number, front: boolean, spot: (r: () => number) => [x: number, z: number, h: number, w: number] | null): THREE.Mesh {
+export function grass(count: number, seed: number, front: boolean, spot: (r: () => number) => [x: number, z: number, h: number, w: number] | null, strip: number): THREE.Mesh[] {
   let s = seed;
   const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) >>> 8) / 16777216;
-  const blades: number[][] = [];
+  const all: number[][] = [];
   for (let i = 0; i < count; i++) {
     const q = spot(rnd);
     if (!q) continue;
     const b = [q[0], heightAt(q[0], q[1]) - 0.05, q[1], q[2] * (0.6 + 0.7 * rnd()), rnd() * 6.2832, 0.25 + rnd() * 0.75, rnd(), q[3], patches(q[0] * 0.045 + 2, q[1] * 0.045 + 2)];
-    if (q[1] > 0 === front) blades.push(b);
+    if (q[1] > 0 === front) all.push(b);
   }
+  // The field is cut into strips from left to right, so only the ones in view are drawn.
+  const strips = new Map<number, number[][]>();
+  for (const b of all) {
+    const k = Math.floor(b[0] / strip);
+    if (!strips.has(k)) strips.set(k, []);
+    strips.get(k)?.push(b);
+  }
+  const m = bladeMaterial(front);
+  return [...strips.values()].map((b) => bladeMesh(b, front, m));
+}
+
+function bladeMesh(blades: number[][], front: boolean, m: THREE.Material): THREE.Mesh {
   // Nearest first: blades hidden behind others are then never colored in.
   // One half stands before the other in the list, so a slow Mac can draw only the first half and still have an even field.
   const half = (k: number) => blades.filter((_, i) => i % 2 === k).sort((a, b) => b[2] - a[2]);
@@ -108,7 +120,16 @@ export function grass(count: number, seed: number, front: boolean, spot: (r: () 
   g.setAttribute('aR', new THREE.InstancedBufferAttribute(new Float32Array(R), 4));
   g.setAttribute('aB', new THREE.InstancedBufferAttribute(new Float32Array(B), 1));
   g.instanceCount = P.length / 4;
-  const m = land(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), (sh) => {
+  // Room for the blades' height, and for the wind.
+  g.boundingSphere = new THREE.Box3().setFromPoints(blades.map((b) => new THREE.Vector3(b[0], b[1] + b[3] / 2, b[2]))).getBoundingSphere(new THREE.Sphere());
+  g.boundingSphere.radius += 6;
+  const mesh = new THREE.Mesh(g, m);
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+function bladeMaterial(front: boolean): THREE.Material {
+  return land(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), (sh) => {
     sh.vertexShader = sh.vertexShader.replace('varying vec3 vW;', `varying vec3 vW; varying vec3 vG; varying vec2 vLand; attribute vec4 aP, aR; attribute float aB; uniform float uTime; uniform vec4 uWho[2];\n${NOISE}`)
       .replace('#include <beginnormal_vertex>', 'vec2 face = vec2(cos(aR.x), sin(aR.x)); vec3 objectNormal = normalize(vec3(-face.y * 0.55, 1.0, face.x * 0.55));')
       .replace('#include <begin_vertex>', `
@@ -132,8 +153,4 @@ export function grass(count: number, seed: number, front: boolean, spot: (r: () 
       // Sun shining through the tips.
       .replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * vec3(1.0, 1.05, 0.35) * vG.x * 0.35 * reflectedLight.directDiffuse / max(diffuseColor.rgb, vec3(0.02));\n#include <opaque_fragment>');
   }, 'grass', front);
-  const mesh = new THREE.Mesh(g, m);
-  mesh.frustumCulled = false;
-  mesh.receiveShadow = true;
-  return mesh;
 }

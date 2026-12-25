@@ -180,7 +180,13 @@ export class RooftopWorld {
   private screen = 16.7;
   /** Set once lower sharpness was not enough. It stays until the page is opened again, so the field does not flicker. */
   private lite = false;
-  private wait = 6;
+  /** Sharpness steps down only for the graphics chip's sake. These remember whether the last step down helped. */
+  private bad = 0;
+  private settle = 3;
+  private wait = 4;
+  private before = { sharp: 1, mean: 0 };
+  private checking = 0;
+  private trust = 0;
   private pace(): void {
     if (this.fixed) return;
     const now = performance.now();
@@ -188,25 +194,66 @@ export class RooftopWorld {
     this.lastAt = now;
     if (ms > 120) return; // the tab was hidden, or a loading hitch
     this.times.push(ms);
-    if (this.times.length < 50) return;
-    const mean = this.times.reduce((a, b) => a + b, 0) / this.times.length;
-    // A quicker screen is worth some sharpness, but not too much: below 0.7 only 60 a second is asked for.
-    this.screen = Math.min(this.screen, Math.max(6, [...this.times].sort((a, b) => a - b)[10]));
-    const goal = this.sharp > 0.7 ? Math.min(16.7, this.screen) : 16.7;
+    if (this.times.length < 45) return;
+    const sorted = [...this.times].sort((a, b) => a - b);
     this.times.length = 0;
-    if (mean > goal * 1.045 && this.sharp <= 0.56 && !this.lite) {
-      this.lite = true;
-      this.neon?.lite(true);
-    } else if (mean > goal * 1.055 && this.sharp > 0.56) {
-      // A step up that failed is not tried again for a while.
-      if (this.calm === 0) this.wait = Math.min(72, this.wait * 2);
-      this.sharp = Math.max(0.55, this.sharp * (mean > goal * 1.32 ? 0.8 : 0.9));
+    this.screen = Math.min(this.screen, Math.max(6, sorted[10]));
+    // The first moments of a match, and the one after a change of size, say nothing about the usual speed.
+    if (this.settle > 0) {
+      this.settle--;
+      return;
+    }
+    // A quicker screen is worth some sharpness, but not too much: below 0.7 only 60 a second is asked for.
+    const goal = this.sharp > 0.7 ? Math.min(16.7, this.screen) : 16.7;
+    // How many frames came late. One hiccup counts once, however long it was.
+    const late = sorted.filter((x) => x > goal * 1.35).length / sorted.length;
+    if (this.trust > 0) this.trust--;
+    const size = (k: number) => {
+      this.sharp = Math.min(1, Math.max(0.55, k));
+      this.settle = 1;
       this.calm = 0;
       this.resize(...this.size);
-    } else if (mean < Math.min(16.7, this.screen) * 1.025 && this.sharp < 1 && ++this.calm >= this.wait) {
-      this.sharp = Math.min(1, this.sharp * 1.08);
-      this.calm = 0;
-      this.resize(...this.size);
+    };
+    const mean = sorted.reduce((x, y) => x + y, 0) / sorted.length;
+    const helped = late <= 0.08 || mean < this.before.mean * 0.86;
+    if (this.checking === 1) {
+      this.checking = 0;
+      if (!helped) {
+        // One step made no difference. On a 60 Hz screen that proves little, so look at the smallest picture for a moment.
+        this.checking = 2;
+        size(0.55);
+        return;
+      }
+    } else if (this.checking === 2) {
+      this.checking = 0;
+      if (!helped) {
+        // The smallest picture is just as late: something else is slowing the Mac. Sharpness comes back.
+        this.trust = 24;
+        size(this.before.sharp);
+        return;
+      }
+      if (late <= 0.03) {
+        size(0.7);
+        return;
+      }
+    }
+    this.bad = late > 0.08 ? this.bad + 1 : 0;
+    if (late > 0.08) this.calm = 0;
+    // One bad moment is not a slow Mac: it takes two in a row, or one in which a third of the frames were late.
+    if ((this.bad >= 2 || late > 0.33) && this.trust === 0) {
+      this.bad = 0;
+      if (this.sharp > 0.56) {
+        this.before = { sharp: this.sharp, mean };
+        this.checking = 1;
+        this.wait = Math.min(24, this.wait * 2);
+        size(this.sharp * (late > 0.33 ? 0.82 : 0.9));
+      } else if (!this.lite) {
+        this.lite = true;
+        this.neon?.lite(true);
+      }
+    } else if (late < 0.03 && this.sharp < 1 && ++this.calm >= this.wait) {
+      this.wait = Math.max(4, this.wait - 2);
+      size(this.sharp * 1.1);
     }
   }
   /** Tests that move the game by hand, or let it run without a limit, always draw at full sharpness. */
@@ -247,11 +294,19 @@ export class RooftopWorld {
     this.warm = true;
     this.fx.prime();
     const hidden: THREE.Object3D[] = [];
-    this.scene.traverse((o) => { if (!o.visible && !/^hair/.test(o.name)) { hidden.push(o); o.visible = true; } });
+    const cut: THREE.Object3D[] = [];
+    this.scene.traverse((o) => {
+      if (!o.visible && !/^hair/.test(o.name)) { hidden.push(o); o.visible = true; }
+      // What lies outside the first view is sent too, or it would arrive in the middle of the fight.
+      if (o.frustumCulled) { cut.push(o); o.frustumCulled = false; }
+    });
     this.gl.compile(this.scene, this.cam);
     if (this.neon) this.neon.render(this.cam, 100, 0, true);
     else this.gl.render(this.scene, this.cam);
     for (const o of hidden) o.visible = false;
+    for (const o of cut) o.frustumCulled = true;
+    this.settle = 3;
+    this.times.length = 0;
     this.fx.clear();
   }
 

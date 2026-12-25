@@ -81,6 +81,8 @@ if (what === 'menu') {
   await tap('Escape'); await pic('pause');
   const f0 = await p.eval<number>('app.scene.battle.m.frame'); await wait(300);
   say('Esc pauses, and the fight stands still', (await at()) === 'pause' && (await p.eval<number>('app.scene.battle.m.frame')) === f0);
+  const idle = await p.eval<string>(`new Promise((d) => { let n = 0; const f = app.r.beginDraw.bind(app.r); app.r.beginDraw = () => { n++; f(); }; setTimeout(() => { app.r.beginDraw = f; d(String(n)); }, 500); })`);
+  say('a paused game stops redrawing', idle === '0', `${idle} pictures in half a second`);
   await tap('Escape'); await wait(200);
   say('Esc again goes on', (await at()) === 'fight' && (await p.eval<number>('app.scene.battle.m.frame')) > f0);
   // The player is put back on the stage first, so that only the foe can fall.

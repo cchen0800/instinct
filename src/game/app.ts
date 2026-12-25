@@ -12,6 +12,8 @@ export interface Scene {
   /** One 60 Hz step. */
   tick(app: App): void;
   draw(app: App): void;
+  /** True when the picture on screen is still right, so drawing it again would only warm the Mac. */
+  still?(app: App): boolean;
 }
 
 const NO_MENU: MenuEvents = { up: false, down: false, left: false, right: false, ok: false, back: false, start: false, pause: false, x: false, y: false, l: false, r: false, info: false, dev: null };
@@ -83,6 +85,7 @@ export class App {
   }
 
   draw(): void {
+    if (this.fade === 0 && this.scene.still?.(this)) return;
     this.r.beginDraw();
     this.scene.draw(this);
     if (this.fade > 0) {

@@ -348,6 +348,16 @@ export class LifelikeScene implements Scene {
     }
   }
 
+  private held = 0;
+  private heldSize = '';
+  /** Paused: a few pictures to let everything settle, then the last one stays until something changes. */
+  still(app: App): boolean {
+    const size = `${app.r.W} ${app.r.H} ${app.r.dpr} ${app.r.showBoxes}`;
+    if (this.at !== 'pause' || size !== this.heldSize) this.held = 0;
+    this.heldSize = size;
+    return ++this.held > 12;
+  }
+
   draw(app: App): void {
     const cam = app.r.cam;
     app.r.hudOff = this.at !== 'fight';
