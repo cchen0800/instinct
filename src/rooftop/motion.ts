@@ -139,7 +139,14 @@ export class Motion {
   private was = '';
   private beat: number;
   private clock: number;
-  private tired = 0;
+  tired = 0;
+  /** 0 to 1: coming down through the air; a long, helpless fall; thrown by a hard hit. */
+  air = 0;
+  drop = 0;
+  limp = 0;
+  /** The angle of the wheeling arms. It turns faster in a long fall. */
+  wheel = 0;
+  private falling = 0;
   /** 0 no strike, 1 winding up or hitting, 2 coming back from it. */
   strike = 0;
   readonly gait = new Gait();
@@ -191,6 +198,16 @@ export class Motion {
       const work = /^(attack|run|dash|roll|jumpSquat)$/.test(f.state) ? 0.0035 : -0.0012;
       this.tired = clamp(this.tired + work, Math.min(0.5, f.percent / 260), 1);
       this.clock++;
+      const down = !f.grounded && (f.state === 'air' || f.state === 'helpless') && f.vy + f.kby < -0.05;
+      this.falling = down ? this.falling + (f.state === 'helpless' ? 2 : 1) : Math.max(0, this.falling * 0.8 - 1);
+      const busy = f.state === 'attack' || f.grounded ? 0.3 : 0.12;
+      const air = down ? clamp(this.falling / 7, 0, 1) : 0;
+      const drop = down ? clamp((this.falling - 12) / 20, 0, 1) : 0;
+      this.air += clamp(air - this.air, -busy, 0.12);
+      this.drop += clamp(drop - this.drop, -busy, 0.06);
+      const thrown = !f.grounded && (f.state === 'tumble' || f.state === 'hitstun') && !(f.hitlag > 0) ? 1 : 0;
+      this.limp += clamp(thrown - this.limp, -0.14, 0.12);
+      this.wheel += 0.1 + 0.11 * this.drop + 0.08 * this.limp;
       // About 17 breaths a minute at rest and 38 when tired.
       this.beat += (1 + 1.25 * this.tired) / 210;
     }

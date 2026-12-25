@@ -63,7 +63,7 @@ class Actor {
       let tint: THREE.Color | null = null;
       if (f.hitlag > 0 && f.pending && f.hitlag % 4 < 2) tint = WHITE;
       if (f.state === 'attack' && f.charging && t % 6 < 3) tint = CHARGE;
-      if (seen) this.human.update(f.display, tint, t, foe);
+      if (seen) this.human.update(f.display, tint, t, foe, m.fighters.some((o) => o !== f && o.state === 'dead'));
     }
     // The soft dark patch where feet meet concrete. It shrinks and fades as he rises.
     let ground = -Infinity;

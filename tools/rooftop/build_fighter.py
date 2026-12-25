@@ -90,7 +90,13 @@ MORPHS = {
     'effort': brow('down', .9) + eyes('slit', .25) + nostril('elevation', .8) + nostril('dilatation', .6) + extra('mouth-open', .42) + extra('mouth-retraction', .75) + extra('mouth-upward-retraction', .7) + extra('neck-platysma', .8),
     'pain': brow('inner-up', .6) + brow('down', .4) + eyes('closure', .85) + nostril('elevation', .7) + extra('mouth-open', .6) + extra('mouth-retraction', .8) + extra('mouth-depression-retraction', .4) + extra('neck-platysma', .5),
     'blink': eyes('closure', 1.0),
+    'fear': brow('inner-up', 1.0) + brow('up', .8) + eyes('opened-up', 1.0) + extra('mouth-open', .75) + extra('mouth-retraction', .45) + extra('mouth-depression', .4) + extra('neck-platysma', .6),
+    'shout': brow('down', 1.0) + eyes('slit', .15) + nostril('elevation', .9) + nostril('dilatation', .7) + extra('mouth-open', 1.0) + extra('mouth-upward-retraction', .9) + extra('mouth-retraction', .35) + extra('neck-platysma', 1.0),
+    'grin': extra('mouth-corner-puller', 1.0) + eyes('slit', .25) + brow('extern-up', .45) + extra('mouth-open', .12) + extra('mouth-upward-retraction', .3),
+    'pant': extra('mouth-open', .38) + brow('inner-up', .35) + nostril('dilatation', .6),
 }
+# The eyeballs also turn: up and down, and to the sides. These two shapes only touch the eyes.
+LOOK = {'lookUp': (0, 1), 'lookSide': (1, 0)}
 
 skel = json.load(open(f'{SRC}/default.mhskel'))
 JV = {k: v for k, v in skel['joints'].items()}
@@ -127,6 +133,13 @@ FACE = {'hairA': ('hairA', 'short01.obj', 'short01.mhclo'), 'hairB': ('hairB', '
         'lashes': ('lashes', 'eyelashes01.obj', 'eyelashes01.mhclo'), 'teeth': ('teeth', 'teeth_base.obj', 'teeth_base.mhclo')}
 moves = {n: {m: fit(*a, V + d)[0]['v'] for m, d in MORPHS.items()} for n, a in FACE.items()}
 moves['skin'] = {m: V + d for m, d in MORPHS.items()}
+for m, (sx, sy) in LOOK.items():
+    v = parts['eyes']['v']; out = v.copy()
+    for side in (v[:, 0] > 0, v[:, 0] <= 0):
+        c = (v[side].min(0) + v[side].max(0)) / 2; q = v[side] - c; a = np.radians(22)
+        # A small turn as a straight move: forward points go up (or to +x), and top (or +x) points go back.
+        out[side] = c + q + np.stack([sx * q[:, 2], sy * q[:, 2], -sy * q[:, 1] - sx * q[:, 0]], 1) * np.tan(a)
+    moves['eyes'][m] = out
 gone = d1 | d2
 hide = np.isin(np.arange(len(V)), list(gone))
 keep = (G == 'body') & ~hide[F].any(1)
@@ -323,6 +336,8 @@ ibm = np.tile(np.eye(4), (len(BONES), 1, 1)); ibm[:, :3, 3] = -bpos
 ib = acc(ibm.transpose(0, 2, 1).astype('<f4').reshape(-1, 16), 5126, 'MAT4')
 roots = [0]
 for name, p in parts.items():
+    # A part keeps only the shapes that move it.
+    p['m'] = {k: v for k, v in p['m'].items() if np.abs(v - p['v']).max() > 2e-3}
     m = pack(p)
     at = {'POSITION': acc(m['pos'].astype('<f4'), 5126, 'VEC3', 34962, True), 'NORMAL': acc(m['nor'].astype('<f4'), 5126, 'VEC3', 34962),
           'TEXCOORD_0': acc(m['uv'].astype('<f4'), 5126, 'VEC2', 34962), 'JOINTS_0': acc(m['j'].astype('u1'), 5121, 'VEC4', 34962), 'WEIGHTS_0': acc(m['w'].astype('<f4'), 5126, 'VEC4', 34962)}

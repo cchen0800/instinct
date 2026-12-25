@@ -263,9 +263,9 @@ function materials(o: 'A' | 'B', plain = false): Record<string, THREE.MeshStanda
     shoes: M({ map: t['shoe' + o], roughness: 0.6 }),
     skin: M({ map: t['skin' + o], normalMap: t.skinN, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.52 }, 'skin'),
     // Wet eyes: almost a mirror, a little dark, so the signs show in them as small bright points.
-    eyes: M({ map: t['eye' + o], color: 0xb8b0ac, roughness: 0.04, envMapIntensity: 1.6 }),
+    eyes: M({ map: t['eye' + o], color: rooftop.city === 'fantasy' ? 0xf4ebe4 : 0xb8b0ac, roughness: rooftop.city === 'fantasy' ? 0.12 : 0.04, envMapIntensity: rooftop.city === 'fantasy' ? 0.8 : 1.6 }),
     lashes: M({ map: t.lashes, roughness: 0.7, alphaTest: 0.25, alphaToCoverage: true, side: THREE.DoubleSide }),
-    teeth: M({ map: t.teeth, color: 0xb5a99a, roughness: 0.22 }),
+    teeth: M({ map: t.teeth, color: 0xd8c8b0, roughness: 0.55, envMapIntensity: 0.45 }),
     scalp,
     brows: M({ map: t.brows, roughness: 0.8, transparent: true, depthWrite: false }),
     hairA: hair,
@@ -390,7 +390,7 @@ export class HumanBody {
       m.visible = m.name !== other && !m.name.startsWith('far_') && !(this.outfit === 'A' && m.name === 'hairA');
       if (/^(scalp|lashes|teeth)$/.test(m.name)) m.castShadow = false;
       if (m.name === 'scalp') this.scalp = m;
-      if (m.visible && m.morphTargetInfluences) this.faces.push(m.morphTargetInfluences);
+      if (m.visible && m.morphTargetInfluences) this.faces.push(m);
     });
     this.model.scale.setScalar(SIZE);
     this.spin.add(this.model);
@@ -398,27 +398,76 @@ export class HumanBody {
   }
 
   private scalp: THREE.SkinnedMesh | null = null;
-  private faces: number[][] = [];
+  private faces: THREE.SkinnedMesh[] = [];
   /** Every strand of hair in close-ups, about a third of them at fighting distance. */
   detail(close: boolean): void {
     if (this.scalp) (this.scalp.geometry as THREE.InstancedBufferGeometry).instanceCount = close ? HAIR_LAYERS : 7;
   }
-  private mood = [0, 0.4, 0, 0, 0];
+  private mood: Record<string, number> = {};
   private moodAt = -1;
+  private blinkAt = 60;
+  private glance = 0;
+  private glee = 0;
 
-  /** The face follows the fight: set jaw in guard, bared teeth on a strike, a wince when hit. It also blinks. */
-  private express(t: number): void {
+  /**
+   * The face follows the fight: a set jaw in guard, bared teeth on a strike and a shout on a big one, a
+   * wince when hit, fear on a long fall, open-mouthed breathing when worn out, a grin after a KO.
+   * The eyes blink, stay on the other fighter, and flick away now and then.
+   */
+  private express(t: number, foe: Fighter | null, foeOut: boolean): void {
     if (t === this.moodAt) return;
     this.moodAt = t;
     const f = this.f;
-    const hurt = f.state === 'hitstun' || f.state === 'tumble' || (f.hitlag > 0 && !!f.pending);
-    let strike = 0;
-    if (f.state === 'attack' && f.move) for (const h of f.move.hit) if (f.mf >= h.f[0] - 5 && f.mf <= h.f[1] + 5) strike = 1;
-    const beat = (t + f.id * 97) % 210;
-    const want = [this.outfit === 'B' ? 1 : 0, hurt ? 0 : strike ? 0.2 : f.state === 'attack' ? 1 : 0.55, hurt ? 0 : strike, hurt ? 1 : 0, !hurt && beat < 5 ? 1 : 0];
-    for (let i = 0; i < want.length; i++) {
-      this.mood[i] += (want[i] - this.mood[i]) * (i === 0 ? 1 : i === 4 ? 0.6 : 0.34);
-      for (const w of this.faces) w[i] = this.mood[i];
+    const mo = this.motion;
+    const st = f.state;
+    const w = { angry: 0.45, effort: 0, pain: 0, fear: 0, shout: 0, grin: 0, pant: 0, blink: 0 };
+    let quick = 0.3;
+    const worn = clamp(mo.tired * 0.9 + f.percent / 220, 0, 1);
+    this.glee = foeOut ? 90 : Math.max(0, this.glee - 1);
+    if (st === 'hitstun' || st === 'tumble' || st === 'grabbed' || (f.hitlag > 0 && !!f.pending)) {
+      Object.assign(w, { angry: 0, pain: 1 });
+      quick = 0.6;
+    } else if (st === 'knockdown' || st === 'downWait' || st === 'dizzy' || st === 'shieldBreak') Object.assign(w, { angry: 0, pain: 0.55, pant: 0.4 });
+    else if (st === 'attack' && f.move) {
+      w.angry = 0.9;
+      let power = 0;
+      for (const h of f.move.hit) if (f.mf >= h.f[0] - 4 && f.mf <= h.f[1] + 7) power = Math.max(power, h.dmg);
+      if (f.charging) Object.assign(w, { angry: 0.7, effort: 0.55 });
+      else if (power >= 9) Object.assign(w, { angry: 0.3, shout: 1 });
+      else if (power > 0) Object.assign(w, { angry: 0.4, effort: 0.85 });
+      quick = 0.5;
+    } else if (mo.drop > 0.05) Object.assign(w, { angry: 0.3 * (1 - mo.drop), fear: mo.drop });
+    else if (st === 'ledgeHang' || st === 'ledgeClimb' || st === 'getup') Object.assign(w, { angry: 0.3, effort: 0.6 });
+    else if (/^(shield|shieldStun|spotDodge|roll|airDodge|tech|techRoll)$/.test(st)) w.angry = 1;
+    else if (st === 'taunt' || st === 'victory' || this.glee > 0) Object.assign(w, { angry: 0.15, grin: 1 });
+    else {
+      // Worn out: the mouth opens with each breath.
+      w.pant = worn * (0.35 + 0.5 * mo.breath);
+      w.angry = mix(0.5, 0.15, worn) + 0.15 * mo.drift(260, 11);
+      if (st === 'run' || st === 'dash') w.pant = Math.max(w.pant, 0.4);
+    }
+    // Blinks come at uneven times, now and then two in a row. Nobody blinks in the middle of a blow or a scare.
+    if (t > this.blinkAt + 7 || t < this.blinkAt - 400) {
+      const r = Math.abs(Math.sin(t * 12.9898 + f.id * 78.2)) * 7 % 1;
+      this.blinkAt = t + (r < 0.18 ? 9 : 70 + r * 190);
+      this.glance = r > 0.6 ? (r - 0.8) * 4 : 0;
+    }
+    if (t >= this.blinkAt && t <= this.blinkAt + 5 && w.pain + w.fear + w.shout < 0.3) w.blink = 1;
+    // Eyes: toward the other fighter; down at the ground on a long fall.
+    let up = 0, side = 0.45;
+    if (foe) up = clamp(Math.atan2(foe.y - f.y, Math.abs(foe.x - f.x) + 5) / 0.6, -1, 1) * 0.35;
+    if (mo.drop > 0.3) {
+      up = -0.35;
+      side = 0.5 * mo.drift(70, 12);
+    } else if (mo.calm > 0.5) side -= Math.abs(this.glance) * 0.9;
+    const all: Record<string, number> = { ...w, lookUp: up, lookSide: side, faceB: this.outfit === 'B' ? 1 : 0 };
+    for (const n in all) {
+      const k = n === 'faceB' ? 1 : n === 'blink' ? 0.6 : n.startsWith('look') ? 0.45 : quick;
+      this.mood[n] = (this.mood[n] ?? all[n]) + (all[n] - (this.mood[n] ?? all[n])) * k;
+      for (const m of this.faces) {
+        const at = m.morphTargetDictionary?.[n];
+        if (at !== undefined && m.morphTargetInfluences) m.morphTargetInfluences[at] = this.mood[n];
+      }
     }
   }
 
@@ -481,7 +530,7 @@ export class HumanBody {
     this.sway = clamp(this.sway + this.swayV, -14, 14);
   }
 
-  update(p: PoseN, tint: THREE.Color | null, t: number, foe: Fighter | null = null): void {
+  update(p: PoseN, tint: THREE.Color | null, t: number, foe: Fighter | null = null, foeOut = false): void {
     const f = this.f;
     const mo = this.motion;
     const stepped = t !== this.lastFrame;
@@ -493,9 +542,15 @@ export class HumanBody {
     const calm = smooth(mo.calm) * (1 - go);
     // In a strike the body is loose: it goes past the end of the blow and settles back.
     const loose = mo.strike > 0;
+    // Falling. `air`: any drop, the limbs float up and trail. `drop`: a long one, the arms wheel and the
+    // legs kick for a floor that is not there. `limp`: knocked away, the limbs are thrown about.
+    const air = smooth(mo.air);
+    const drop = smooth(mo.drop);
+    const limp = mo.limp;
+    const wheel = mo.wheel;
     // Tired or not, the chest moves less in the middle of a strike.
     const breath = mo.breath * (f.state === 'attack' || f.state === 'hitstun' ? 0.35 : 1);
-    this.express(t);
+    this.express(t, foe, foeOut);
     const R = rest as Rest;
     const r0 = R.pos;
     const rig = f.char.rig;
@@ -541,8 +596,10 @@ export class HumanBody {
     let chestYaw = clamp(-32 + 62 * lead, -66, 40);
     // The chest follows the hips a moment later, and the head after that, as in any real movement.
     chestYaw = mo.to('chestYaw', mix(mix(chestYaw, -10 - mix(8, 17, run) * swing, go), -27 + 4 * mo.drift(470, 4), calm), loose ? 0.65 : 0.85, loose) * (1 - even);
+    chestYaw += drop * 20 * Math.sin(wheel) + limp * 14 * Math.sin(wheel * 0.9 + 1);
     chestYaw = clamp(chestYaw, hipYaw - 48, hipYaw + 48);
-    const lean = mo.to('lean', mix(mix(flat.t, mix(3, 17, run) * (mo.gait.speed < 0 ? -0.3 : 1), go), mix(1, 7, mo.ready) + 1.2 * mo.drift(390, 5), calm), loose ? 0.7 : 0.9, loose) + this.sway * mix(0.4, 1, g);
+    const lean = mo.to('lean', mix(mix(flat.t, mix(3, 17, run) * (mo.gait.speed < 0 ? -0.3 : 1), go), mix(1, 7, mo.ready) + 1.2 * mo.drift(390, 5), calm), loose ? 0.7 : 0.9, loose) + this.sway * mix(0.4, 1, g)
+      + air * (6 + clamp(f.vx * f.facing, -1, 1) * 7) + drop * (4 + 11 * Math.sin(wheel * 0.62)) + limp * 9 * Math.sin(wheel * 1.3);
 
     const place = (yaw: number, tilt: number) => qAxis(0, 0, 1, -tilt).multiply(qAxis(0, 1, 0, yaw)).multiply(FACE);
     const qp = place(hipYaw, lean * 0.35);
@@ -570,9 +627,9 @@ export class HumanBody {
       const kick = f.state === 'attack' && this.f.move?.hit.some((h) => h.bone === (s === 'R' ? 'footN' : 'footF')) ? 1 : 0;
       const off = mix(mix(1, 0.5, flatOut), smooth((pt.y - 0.25) / 1.6), g);
       // + = toes up. In the air the toes hang; a kicking foot flexes back to hit with the sole.
-      const air = sh + (kick ? 8 : -34);
+      const hang = sh + (kick ? 8 : -34);
       const kickPin = this.pin(s === 'R' ? 'footN' : 'footF');
-      const raw = clamp(air * off, -88, 150);
+      const raw = clamp(hang * off, -88, 150);
       let pitch = mix(mo.to('pitch' + s, raw * (1 - calm)), raw, kickPin);
       // The two feet settle one after the other, and a foot that has to travel along the floor is picked up.
       const fw = calm > 0 && s === 'L' ? 0.7 : 1;
@@ -589,6 +646,14 @@ export class HumanBody {
           mo.put('fy' + s, fy);
           mo.put('pitch' + s, pitch);
         }
+      }
+      if (air > 0 || limp > 0) {
+        // The legs pedal, one against the other, wider and higher the longer the fall.
+        const a = wheel * 0.9 + (s === 'R' ? 0 : Math.PI);
+        const amp = air * mix(0.35, 1, drop) * (1 - kickPin);
+        fx += amp * (2.6 * Math.sin(a) + 0.5) + limp * 1.1 * Math.sin(a * 1.2);
+        fy += amp * (0.8 + 1.9 * Math.max(0, Math.cos(a)) + 0.7 * drop) + limp * 0.7 * Math.cos(a * 1.1);
+        pitch += amp * 20 * Math.cos(a) + limp * 16 * Math.sin(a);
       }
       if (stepped) {
         const fast = planted && f.state !== 'attack' && go < 1 ? clamp((Math.abs(fx - this.lastFoot[s]) - 0.04) * 3.2, 0, 0.75) : 0;
@@ -665,11 +730,20 @@ export class HumanBody {
       const ey = mix(near ? -4.75 : -4.85, near ? -1.25 : 0.05, mo.ready) + ez * 0.5;
       const hx = base.x + mo.to('hx' + s, mix(mix(free.x - base.x, wx, go), ex, calm), loose ? 0.7 : 0.9, loose);
       const hy = base.y + mo.to('hy' + s, mix(mix(free.y - base.y, wy, go), ey, calm), loose ? 0.7 : 0.9, loose) + breath * 0.12;
-      const x = hx + (a.hand.x - hx) * a.pin;
-      const y = hy + (a.hand.y - hy) * a.pin;
+      let ax = hx, ay = hy, out = 0;
+      if (air > 0 || limp > 0) {
+        // The air pushes the arms up and away from the body. In a long fall they go round like wheels.
+        const c = -wheel + (near ? 0 : 2.4);
+        const size = mix(0.45, 2.3, drop);
+        ax = mix(hx, base.x + (near ? 1.0 : 0.2) + size * Math.cos(c), air) + limp * 1.5 * Math.cos(c * 1.3);
+        ay = mix(hy, base.y + mix(0.2, 1.2, drop) + size * Math.sin(c), air) + limp * 1.5 * Math.sin(c * 1.1);
+        out = air * mix(2.2, 3.0, drop) + limp * 0.8;
+      }
+      const x = ax + (a.hand.x - ax) * a.pin;
+      const y = ay + (a.hand.y - ay) * a.pin;
       const reach = clamp(Math.hypot(a.hand.x - a.sh.x, a.hand.y - a.sh.y) / A, 0, 1);
       // Hands close toward the middle line in guard and at full reach; hanging arms stay wide.
-      const z = base.z * (0.45 + 0.5 * clamp(-rise * 2, 0, 1)) * (1 - 0.35 * reach * a.pin) + SGN[s] * 0.35;
+      const z = base.z * (0.45 + 0.5 * clamp(-rise * 2, 0, 1)) * (1 - 0.35 * reach * a.pin) + SGN[s] * (0.35 + out * (1 - a.pin));
       targets[s] = new V(x, y, z);
     }
     if (even > 0 && pinN + pinF === 0) {
@@ -699,13 +773,24 @@ export class HumanBody {
     const world: Record<string, THREE.Quaternion> = { pelvis: qp, spine1: q1, spine2: q2, chest: qc };
     // The eyes stay on the other fighter: over the shoulder if they are behind, up or down if they are.
     let headTilt = flat.t + flat.h;
-    let faceYaw = clamp(-20 + chestYaw * 0.15, -34, -8);
+    // The face is turned partly to the camera, so its expression can be read. The eyes make up the difference.
+    let faceYaw = clamp(-38 + chestYaw * 0.15, -50, -26);
     const watch = calm > 0.5 ? 0.85 : /^(idle|walk|crouch|shield|runBrake|land|landLag)$/.test(f.state) ? 0.7 : /^(run|dash|air|jumpSquat)$/.test(f.state) ? 0.35 : 0;
     if (foe && foe.state !== 'dead' && watch > 0) {
       const dx = (foe.x - f.x) * f.facing;
       const up = Math.atan2(foe.y - f.y, Math.abs(dx) + 6) / DEG;
       headTilt = mix(headTilt, clamp(-up * 0.7, -32, 24) - 4, watch);
-      faceYaw = mix(faceYaw, dx < -2 ? clamp(chestYaw - 58, -100, -70) : -16, watch);
+      faceYaw = mix(faceYaw, dx < -2 ? clamp(chestYaw - 58, -100, -70) : -42, watch);
+    }
+    if (air > 0) {
+      // Look for the ground, then around for something to hold on to.
+      headTilt = mix(headTilt, 18 + drop * (12 + 20 * mo.drift(74, 13)), air * 0.85);
+      faceYaw = mix(faceYaw, -40 + drop * 40 * mo.drift(96, 14), air * 0.85);
+    }
+    if (limp > 0) {
+      // The head is heavy: it swings behind the body as it is thrown.
+      headTilt += limp * 20 * Math.sin(wheel * 1.1 + 0.8);
+      faceYaw += limp * 18 * Math.sin(wheel * 0.8);
     }
     faceYaw = mo.to('faceYaw', faceYaw + 5 * calm * mo.drift(330, 8), 0.75) * (1 - even);
     headTilt = mo.to('headTilt', headTilt + 1.8 * calm * mo.drift(270, 9), 0.75) - breath * 0.5;
@@ -778,7 +863,7 @@ export class HumanBody {
     const px = p.hx;
     const py = p.hy + rig.torso * 0.35;
     this.spin.position.set(px, py, 0);
-    this.spin.rotation.z = -mo.roll(p.rot, f) * DEG;
+    this.spin.rotation.z = -(mo.roll(p.rot, f) + drop * 9 * Math.sin(wheel * 0.45 + 0.6)) * DEG;
     // The drawings show a spin by squeezing the picture from its full width to its mirror image. Here the body
     // really turns: the width is the cosine of the angle, so the fists stay on the game's hit points.
     const cos = clamp(p.sx, -1, 1);
