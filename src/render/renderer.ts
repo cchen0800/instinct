@@ -1,4 +1,5 @@
 // Draws a match: background, stage, fighters, effects, HUD. Also turns sim events into visual effects.
+import type { Lens } from '../rooftop/lens.ts';
 import type { Battle } from '../game/battle.ts';
 import { pace } from '../game/pace.ts';
 import type { Fighter } from '../sim/fighter.ts';
@@ -301,6 +302,7 @@ export class Renderer {
     const roof = this.roofFor(m);
     this.cam.close = roof && rooftop.city !== 'la' ? (rooftop.city === 'fantasy' ? 1.5 : 1) : 0;
     if (!held) this.cam.update(m, W, H);
+    if (roof) roof.lenses = this.watchOut(m, t, roof.ready);
     const w3 = roof ?? this.world;
     const letters = !roof && !!w3 && isAscii();
     if (w3 && letters) {
@@ -352,7 +354,8 @@ export class Renderer {
     if (!letters) this.drawWorldFx(m, t);
     if (this.showBoxes) for (const f of m.fighters) if (f.state !== 'dead') drawBoxes(ctx, f);
 
-    if (!this.cam.portrait) this.drawOffscreen(m, t);
+    if (roof?.ready) this.drawRings(m, roof.lenses);
+    else if (!this.cam.portrait) this.drawOffscreen(m, t);
     if (this.koZoom > 0 && !letters && !roof) this.speedLines(t);
     if (!this.hudOff) this.hud.draw(ctx, m, W, H, dpr, t);
     this.drawCountdown(m);
@@ -578,6 +581,68 @@ export class Renderer {
   }
 
   /** Fighters outside the view show up in a bubble at the screen edge. */
+  /** One window for each fighter who is out of the picture. It opens and closes softly and glides along the edge. */
+  private out: { x: number; y: number; k: number; on: boolean; ang: number }[] = [];
+  private outAt = 0;
+  private watchOut(m: Match, t: number, ready: boolean): Lens[] {
+    const { W, H, cam } = this;
+    // By the game's own clock, so a stutter does not make it jump, and a pause holds it still.
+    const now = (t + this.seen.part) * (1000 / 60);
+    const dt = Math.max(0, Math.min(50, now - this.outAt));
+    this.outAt = now;
+    const s = Math.min(W / 1280, H / 720);
+    const R = 60 * s, gap = 20 * s;
+    const list: Lens[] = [];
+    m.fighters.forEach((f, i) => {
+      const o = (this.out[i] ??= { x: 0, y: 0, k: 0, on: false, ang: 0 });
+      if (t < 2) Object.assign(o, { k: 0, on: false });
+      const [sx, sy] = cam.toScreen(f.x, f.centerY(), W, H);
+      // Out by a little to open, back in by a little to close, so it never flutters at the edge.
+      const edge = o.on ? -14 * s : 8 * s;
+      o.on = ready && !this.hudOff && !cam.portrait && f.state !== 'dead' && (sx < -edge || sx > W + edge || sy < -edge || sy > H + edge);
+      if (o.on) {
+        const bx = Math.max(R + gap, Math.min(W - R - gap, sx));
+        const by = Math.max(R + gap, Math.min(H - R - 96 * s, sy));
+        const go = o.k < 0.03 ? 1 : 1 - Math.exp(-dt / 80);
+        o.x += (bx - o.x) * go;
+        o.y += (by - o.y) * go;
+        o.ang = Math.atan2(sy - o.y, sx - o.x);
+      }
+      o.k += ((o.on ? 1 : 0) - o.k) * (1 - Math.exp(-dt / 60));
+      if (o.k > 0.02) list.push({ i, x: o.x / W, y: o.y / H, r: (R * (0.72 + 0.28 * o.k)) / H, k: o.k });
+    });
+    return list;
+  }
+
+  /** The ring around each window, and a small pointer toward the fighter. */
+  private drawRings(m: Match, list: Lens[]): void {
+    const { ctx, W, H, dpr } = this;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    for (const l of list) {
+      const x = l.x * W, y = l.y * H, r = l.r * H, a = this.out[l.i].ang;
+      ctx.save();
+      ctx.globalAlpha = l.k;
+      ctx.shadowColor = 'rgba(0,0,0,0.45)';
+      ctx.shadowBlur = r * 0.2;
+      ctx.lineWidth = Math.max(1.5, r * 0.045);
+      ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.translate(x, y);
+      ctx.rotate(a);
+      ctx.fillStyle = fighterColor(m, m.fighters[l.i]);
+      ctx.beginPath();
+      ctx.moveTo(r * 1.27, 0);
+      ctx.lineTo(r * 1.08, -r * 0.15);
+      ctx.lineTo(r * 1.08, r * 0.15);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
   private drawOffscreen(m: Match, t: number): void {
     const { ctx, W, H, dpr, cam } = this;
     for (const f of m.fighters) {

@@ -1,5 +1,6 @@
 // Draws a match on the roof. It has the same job and the same place on the page as the original 3D
 // view (render3d/world.ts) and reads the same match and camera. It never writes to either.
+import { type Backdrop, type Lens, LensView } from './lens.ts';
 import { pace } from '../game/pace.ts';
 import * as THREE from 'three';
 import type { Camera } from '../render/camera.ts';
@@ -20,6 +21,11 @@ import { stageById } from '../sim/stage.ts';
 
 /** Wider than the original's 14 degrees, for depth between the layers of the city. */
 const FOV = rooftop.city === 'fantasy' ? 32 : 22;
+const BACKDROP: Record<typeof rooftop.city, Backdrop> = {
+  fantasy: { top: [0.42, 0.62, 0.86], low: [0.16, 0.24, 0.14], exposure: 1.62 },
+  neon: { top: [0.10, 0.12, 0.26], low: [0.03, 0.05, 0.09], exposure: 1.5 },
+  la: { top: [0.62, 0.42, 0.40], low: [0.30, 0.18, 0.22], exposure: 1.3 },
+};
 const LIMBS = ['handN', 'handF', 'footN', 'footF'] as const;
 const WHITE = new THREE.Color('#ffffff');
 const CHARGE = new THREE.Color('#ffb060');
@@ -146,6 +152,7 @@ export class RooftopWorld {
       this.roof = buildRoof(stageById('skyline'));
       this.scene.add(this.roof.root, this.sky, this.city.root);
     }
+    this.lens = new LensView(this.scene, BACKDROP[rooftop.city]);
     const c = document.createElement('canvas');
     c.width = c.height = 64;
     const g = c.getContext('2d') as CanvasRenderingContext2D;
@@ -303,6 +310,7 @@ export class RooftopWorld {
     this.gl.compile(this.scene, this.cam);
     if (this.neon) this.neon.render(this.cam, 100, 0, true);
     else this.gl.render(this.scene, this.cam);
+    if (this.actors[0]) this.lens.draw(this.gl, this.scene, this.actors[0].root, 0, 0, { i: 0, x: -9, y: -9, r: 0.01, k: 0 }, 1);
     for (const o of hidden) o.visible = false;
     for (const o of cut) o.frustumCulled = true;
     this.settle = 3;
@@ -323,6 +331,9 @@ export class RooftopWorld {
 
   /** Set by the renderer when pictures fall between game steps: the share of the way to the last step. */
   between: number | null = null;
+  /** Windows on fighters who are out of the picture. The 2D renderer sets them and draws their rings. */
+  lenses: Lens[] = [];
+  private lens!: LensView;
   /** The same for the bodies, which creep on while a finishing blow holds everything else still. */
   bodyPart = 1;
   /** Where the picture is between two ticks of the screen's own clock, from -1 to 0. Grass and rain keep real time. */
@@ -445,5 +456,9 @@ export class RooftopWorld {
     this.fx.draw(k === null ? 0 : 1 - k);
     if (this.neon) this.neon.render(c, dist, t);
     else this.gl.render(this.scene, c);
+    for (const l of this.lenses) {
+      const a = this.actors[l.i];
+      if (a && l.k > 0.01) this.lens.draw(this.gl, this.scene, a.root, a.f.x, a.f.centerY(), l, w / h);
+    }
   }
 }

@@ -1,4 +1,4 @@
-// Checks the production build in real Chrome:   node tools/rooftop/check.ts <same|switch|pad|others|fallback|file|normal|menu|training>
+// Checks the production build in real Chrome:   node tools/rooftop/check.ts <same|switch|pad|others|fallback|file|normal|menu|training|window>
 import { chrome } from './chrome.ts';
 const what = process.argv[2];
 const base = process.env.URL_BASE ?? 'http://localhost:4219/';
@@ -133,6 +133,25 @@ if (what === 'training') {
   say('back to the main menu, with the panel gone', (await p.eval(`app.scene.at === 'start' && !document.querySelector('#drill').classList.contains('on') && !app.r.showBoxes`)) === true);
   await tap('Enter'); await wait(300);
   say('a normal fight still has a countdown and lives', (await p.eval(`!app.scene.training && app.scene.battle.m.phase === 'countdown' && app.scene.battle.m.fighters[0].stocks === 3`)) === true);
+  say('no browser errors', errs().length === 0, errs().join(' | '));
+}
+if (what === 'window') {
+  // A fighter who leaves the picture is shown in a round window: the lifelike body, never the old drawing.
+  for (const city of ['fantasy', 'neon', 'la']) {
+    await p.goto(`${base}?seed=7&level=1&step&city=${city}`);
+    await ready();
+    const r = await p.eval<any>(`(() => { app.tick(); app.draw(); const b = app.scene.battle, R = app.r, W = __rooftop; b.cpus[1] = null; b.devices[0] = null; let opening = 0; for (let i = 0; i < 260; i++) { app.tick(); app.draw(); opening = Math.max(opening, W.lenses.length); }
+      let old = 0; const was = R.drawOffscreen.bind(R); R.drawOffscreen = (...a) => { old++; was(...a); };
+      const programs = () => W.gl.info.programs.length;
+      const go = (n) => { const ks = []; for (let i = 0; i < n; i++) { app.tick(); app.draw(); ks.push(W.lenses[0]?.k ?? 0); } return ks; };
+      go(20); R.cam.hold = { x: 20, y: 22, high: 62 }; const [a, d] = b.m.fighters; d.x = 30; const p0 = programs();
+      const put = (x) => { a.x = x; a.y = 30; a.go('air'); a.grounded = false; a.vx = 0; a.vy = 1.2; };
+      put(0); go(30); put(0); const inside = Math.max(...go(6)); put(-62); const open = go(30); const l = W.lenses[0]; const at = [l.x * R.W, l.y * R.H, l.r * R.H]; put(0); const shut = go(26);
+      return { opening, inside, open, shut, at, old, w: R.W, h: R.H, built: programs() - p0 }; })()`);
+    const step = Math.max(...r.open.map((k: number, i: number) => Math.abs(k - (r.open[i - 1] ?? 0))));
+    say(`${city}: opens softly, stays on screen, closes again`, r.opening === 0 && r.inside === 0 && r.open.at(-1) > 0.95 && step < 0.3 && r.shut.at(-1) === 0 && r.at[0] - r.at[2] > 0 && r.at[1] - r.at[2] > 0, `biggest step ${step.toFixed(2)}`);
+    say(`${city}: the old drawing is never used, and nothing new has to be prepared mid-fight`, r.old === 0 && r.built === 0, `${r.built} built`);
+  }
   say('no browser errors', errs().length === 0, errs().join(' | '));
 }
 if (what === 'pad') {
