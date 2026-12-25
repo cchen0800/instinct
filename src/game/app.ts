@@ -46,6 +46,12 @@ export class App {
     return this.input.lastDevice;
   }
 
+  /** Begin with another scene, at once. */
+  start(s: Scene): void {
+    this.scene = s;
+    s.enter?.(this);
+  }
+
   go(next: Scene, fast = false): void {
     if (this.pending) return;
     this.pending = next;

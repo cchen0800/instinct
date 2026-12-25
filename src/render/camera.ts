@@ -35,8 +35,19 @@ export class Camera {
   private vz = 0;
   /** True during the close-ups before the bell. */
   portrait = false;
+  /** A fixed view, `high` units tall, for the menu of the lifelike maps. */
+  hold: { x: number; y: number; high: number } | null = null;
 
   update(m: Match, w: number, h: number, snap = false): void {
+    if (this.hold) {
+      this.x = this.hold.x;
+      this.y = this.hold.y;
+      this.zoom = h / this.hold.high;
+      this.sx = this.sy = this.vx = this.vy = this.vz = this.shakeT = 0;
+      this.focus = null;
+      this.portrait = false;
+      return;
+    }
     const cam = m.stage.def.cam;
     let minX = Infinity;
     let maxX = -Infinity;

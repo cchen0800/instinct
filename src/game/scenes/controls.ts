@@ -6,7 +6,7 @@ import type { App, Scene } from '../app.ts';
 import { LAYOUTS, LAYOUT_IDS } from '../keys.ts';
 import { MainMenu } from './main-menu.ts';
 
-const PAD: [string, string][] = [
+export const PAD: [string, string][] = [
   ['Move', 'Left stick (flick to dash)'],
   ['Jump', '□ or △'],
   ['Attack', '○   (flick + ○ = smash attack)'],

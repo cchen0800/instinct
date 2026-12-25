@@ -6,6 +6,7 @@
 //   &quality=ultra|high|balanced|light  drawing detail (default high)   &view=original  start in the original look
 //   &city=la                      the first version: a downtown LA roof at sunset (default: neon, the futuristic city)
 //   &city=fantasy                 a cliff-top ruin over a green valley, in daylight
+//   &play                         skip the start menu (any set match, such as &level or &seed, skips it too)
 //   &auto=7                       a CPU of this level plays both sides (captures and speed tests)
 //   &seed=7                       the same match every time   &step  no clock: a test moves the game by hand
 // While playing: V switches between the rooftop and the original look, R restarts the match.
@@ -29,14 +30,27 @@ export const PRESETS: Record<Quality, Preset> = {
 };
 
 const asked = q.get('quality');
+/** The map in the address, or the one last picked in the menu. */
+function lastMap(): string | null {
+  try {
+    return JSON.parse(globalThis.localStorage?.getItem('instinct.lifelike') ?? '{}')?.city ?? null;
+  } catch {
+    return null;
+  }
+}
+const wanted = q.get('city') ?? lastMap();
 export const rooftop = {
   on: q.has('rooftop'),
   view: (q.get('view') === 'original' ? 'original' : 'rooftop') as 'rooftop' | 'original',
   /** Set by the R key. The battle reads it once and starts over. */
   restart: false,
+  /** Go straight into the fight: the menu opened the page again to load another map. */
+  play: q.has('play'),
+  /** True while a menu is up, when V and R do nothing. */
+  menu: false,
   /** ?seed=7 replays the same match every time, for before-and-after checks. */
   fixedSeed: q.has('seed'),
-  city: (q.get('city') === 'la' ? 'la' : q.get('city') === 'fantasy' ? 'fantasy' : 'neon') as 'la' | 'neon' | 'fantasy',
+  city: (wanted === 'la' || wanted === 'fantasy' ? wanted : 'neon') as 'la' | 'neon' | 'fantasy',
   quality: (asked === 'ultra' || asked === 'balanced' || asked === 'light' ? asked : 'high') as Quality,
 };
 

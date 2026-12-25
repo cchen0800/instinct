@@ -49,6 +49,8 @@ export interface BattleHooks {
   /** Called instead of the normal results screen (Gauntlet uses this). */
   onEnd?: (app: App, battle: Battle) => void;
   onQuit?: (app: App) => void;
+  /** Called instead of the normal pause menu (the lifelike maps use this). */
+  onPause?: () => void;
   /** Stocks for each fighter (default: the Options setting). */
   stocks?: number[];
   /** Team for each fighter; turns on team play (teammates cannot hit each other). */
@@ -59,12 +61,12 @@ export interface BattleHooks {
 export class BattleScene implements Scene {
   readonly lineup: Lineup;
   stage: StageDef;
-  private battle!: Battle;
+  battle!: Battle;
   /** Training: frames since the partner was last hit. */
   private sinceHit = 0;
   private paused = false;
   private sel = 0;
-  private hooks: BattleHooks;
+  readonly hooks: BattleHooks;
   private ended = false;
   private seed: number;
   /** Last move P1 used, for the training readout. */
@@ -259,6 +261,11 @@ export class BattleScene implements Scene {
       return;
     }
     if (m.pause && b.m.phase === 'play' && !b.done) {
+      if (this.hooks.onPause) {
+        audio.sfx('pause');
+        this.hooks.onPause();
+        return;
+      }
       this.paused = true;
       this.sel = 0;
       audio.sfx('pause');

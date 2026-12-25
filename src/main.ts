@@ -4,7 +4,8 @@ import { audio } from './audio/index.ts';
 import { ROSTER } from './characters/index.ts';
 import { App } from './game/app.ts';
 import { Input } from './game/input.ts';
-import { BattleScene } from './game/scenes/battle-scene.ts';
+import { type BattleHooks, BattleScene } from './game/scenes/battle-scene.ts';
+import { LifelikeScene } from './game/scenes/lifelike.ts';
 import { TitleScene } from './game/scenes/title.ts';
 import { Renderer } from './render/renderer.ts';
 import { rooftop } from './rooftop/mode.ts';
@@ -28,27 +29,40 @@ window.addEventListener('gamepadconnected', unlock);
 // ?rooftop is the graphics experiment: Blaze against a CPU Blaze on the roof (see src/rooftop/mode.ts).
 const params = new URLSearchParams(location.search);
 const seed = params.has('seed') ? Number(params.get('seed')) : undefined;
-const first = params.has('quick') || rooftop.on
-  ? new BattleScene(
+const fight = (hooks: BattleHooks = {}, level?: number) =>
+  new BattleScene(
       {
         mode: 'battle',
         slots: [
           params.has('auto')
             ? { kind: 'cpu', dev: null, char: params.get('char') ?? ROSTER[0].id, palette: 0, level: Number(params.get('auto')) || 7 }
             : { kind: 'human', dev: 'kb', char: params.get('char') ?? ROSTER[0].id, palette: 0, level: 5 },
-          { kind: 'cpu', dev: null, char: params.get('foe') ?? (rooftop.on ? 'blaze' : 'random'), palette: 1, level: Number(params.get('level') ?? 5) },
+          { kind: 'cpu', dev: null, char: params.get('foe') ?? (rooftop.on ? 'blaze' : 'random'), palette: 1, level: level ?? Number(params.get('level') ?? 5) },
         ],
       },
       stageById(params.get('stage') ?? (rooftop.on ? 'skyline' : 'proving')),
-      {},
+      hooks,
       seed,
-    )
-  : new TitleScene();
+    );
+// Tests that play by themselves (?auto, ?step) get the bare fight, with no menu around it.
+const bare = params.has('quick') || (rooftop.on && (params.has('auto') || params.has('step')));
+const first = bare ? fight() : new TitleScene();
 const app = new App(renderer, input, first);
+if (rooftop.on && !bare) {
+  // An address that sets up a match plays that match. Otherwise the start menu comes first.
+  const direct = ['level', 'foe', 'char', 'stage', 'seed', 'view'].some((k) => params.has(k));
+  app.start(new LifelikeScene(app, direct, (level) => fight({}, level ?? undefined)));
+  if (rooftop.play) {
+    // So that opening the page again shows the menu.
+    const u = new URL(location.href);
+    u.searchParams.delete('play');
+    history.replaceState(null, '', u);
+  }
+}
 
 if (rooftop.on) {
   window.addEventListener('keydown', (e) => {
-    if (e.repeat) return;
+    if (e.repeat || rooftop.menu) return;
     if (e.code === 'KeyV') rooftop.view = rooftop.view === 'rooftop' ? 'original' : 'rooftop';
     if (e.code === 'KeyR') rooftop.restart = true;
   });

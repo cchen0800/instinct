@@ -1,4 +1,4 @@
-// Checks the production build in real Chrome:   node tools/rooftop/check.ts <same|switch|pad|others|fallback|file|normal>
+// Checks the production build in real Chrome:   node tools/rooftop/check.ts <same|switch|pad|others|fallback|file|normal|menu>
 import { chrome } from './chrome.ts';
 const what = process.argv[2];
 const base = process.env.URL_BASE ?? 'http://localhost:4219/';
@@ -55,6 +55,55 @@ if (what === 'switch') {
   say('R restarts the match', f1 > f0 && f2 < 40, `frame ${f1} to ${f2}`);
   await p.key('Enter', 'Enter', true); await new Promise((r) => setTimeout(r, 60)); await p.key('Enter', 'Enter', false);
   say('settings were not written', (await p.eval('localStorage.getItem("instinct.settings")')) === null);
+  say('no browser errors', errs().length === 0, errs().join(' | '));
+}
+if (what === 'menu') {
+  // The start menu, by keyboard, mouse and a pretend controller, through a whole match and a change of map.
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const tap = async (c: string, n = 1) => { for (let i = 0; i < n; i++) { await p.key(c, c, true); await wait(50); await p.key(c, c, false); await wait(90); } await wait(120); };
+  const at = () => p.eval<string>('app.scene.at');
+  const title = () => p.eval<string>(`document.querySelector('#menu h1').textContent`);
+  const click = async (find: string) => { const [x, y] = await p.eval<number[]>(`(() => { const r = (${find}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await p.send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: 1 }); await wait(250); };
+  const row = (t: string) => `[...document.querySelectorAll('#menu .row')].find((e) => e.textContent.startsWith('${t}'))`;
+  const pic = async (n: string) => { if (process.env.PICS) { await wait(500); await p.shot(`${process.env.PICS}/${n}.jpg`); } };
+  await p.goto(`${base}?rooftop&city=fantasy&quality=light`);
+  await ready(); await wait(900);
+  say('opens on the start menu', (await at()) === 'start' && (await title()) === 'Instinct');
+  await tap('ArrowDown', 2); await tap('ArrowRight', 2); await tap('ArrowDown'); await tap('ArrowLeft', 2);
+  say('arrows change level and lives', (await p.eval('[app.scene.picks.level, app.scene.picks.stocks].join()')) === '7,1');
+  await click(row('Controls')); await pic('controls');
+  say('nothing runs off the screen', await p.eval(`[...document.querySelectorAll('#menu .side > *, #menu .page > *')].every((e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight - 40 && r.right <= innerWidth; })`));
+  await tap('Escape');
+  say('back returns to the same row', (await title()) === 'Instinct' && (await p.eval(`document.querySelector('#menu .sel').textContent`)) === 'Controls');
+  await click(row('Fight')); await wait(3200);
+  say('a click starts the fight with those picks', (await at()) === 'fight' && (await p.eval('app.scene.battle.m.fighters[1].cpuLevel === 7 && app.scene.battle.m.fighters[1].stocks === 1')));
+  await tap('Escape'); await pic('pause');
+  const f0 = await p.eval<number>('app.scene.battle.m.frame'); await wait(300);
+  say('Esc pauses, and the fight stands still', (await at()) === 'pause' && (await p.eval<number>('app.scene.battle.m.frame')) === f0);
+  await tap('Escape'); await wait(200);
+  say('Esc again goes on', (await at()) === 'fight' && (await p.eval<number>('app.scene.battle.m.frame')) > f0);
+  // The player is put back on the stage first, so that only the foe can fall.
+  // The foe is lifted into the air: a fighter on the ground is held at the edge of the stage.
+  await p.eval(`(() => { const [me, foe] = app.scene.battle.m.fighters; window.__before = [me.stocks, foe.stocks, me.state, Math.round(me.x), Math.round(me.y)].join(); me.x = 0; me.y = 2; me.go('idle'); foe.go('air'); foe.grounded = false; foe.hitlag = 0; foe.y = 40; foe.x = 900; })()`);
+  await p.until(`app.scene.at === 'over'`); await wait(500); await pic('over');
+const lives = await p.eval<string>(`[...document.querySelectorAll('#menu tr')].find((e) => e.textContent.startsWith('Lives')).children[1].textContent`);
+  say('the result shows, with the lives of the winner', (await title()) === 'You win' && Number(lives) >= 1, `${await title()}, ${lives} left, before: ${await p.eval('__before')}`);
+  await tap('Enter'); await wait(200);
+  say('Enter plays again', (await at()) === 'fight' && (await p.eval<number>('app.scene.battle.m.frame')) < 60);
+  await p.until(`app.scene.battle.m.phase === 'play'`); await tap('Escape'); await tap('ArrowUp'); await tap('Enter'); await wait(200);
+  say('main menu from pause', (await at()) === 'start');
+  await click(`document.querySelectorAll('#menu .card')[1]`); await pic('map');
+  await click(row('Fight')); await p.until(`window.app && window.__rooftop && __rooftop.ready && app.scene.at === 'fight' && app.scene.battle.m.frame > 5`);
+  say('another map loads and starts the fight', /city=neon/.test(await p.eval<string>('location.search')) && !/play/.test(await p.eval<string>('location.search')) && (await p.eval('app.scene.battle.m.fighters[1].cpuLevel')) === 7);
+  await p.eval(`window.__pad = { id: 'DualSense', index: 0, connected: true, mapping: 'standard', timestamp: 1, axes: [0,0,0,0], buttons: Array.from({ length: 18 }, () => ({ pressed: false, touched: false, value: 0 })) }; navigator.getGamepads = () => [window.__pad, null, null, null];`);
+  const press = async (b: number) => { await p.eval(`(() => { __pad.timestamp++; __pad.buttons[${b}] = { pressed: true, touched: true, value: 1 }; })()`); await wait(90); await p.eval(`(() => { __pad.timestamp++; __pad.buttons[${b}] = { pressed: false, touched: false, value: 0 }; })()`); await wait(200); };
+  await p.until(`app.scene.battle.m.phase === 'play'`); await press(9);
+  const a = await at(); await press(9);
+  say('a pretend controller pauses and goes on', a === 'pause' && (await at()) === 'fight');
+  await press(9); await press(13); await press(13); await press(0);
+  say('and opens Controls with its own buttons listed', (await title()) === 'Controls' && (await p.eval<string>(`document.querySelector('#menu .side').textContent`)).startsWith('Controller'));
+  say('settings of the original game were not written', (await p.eval('localStorage.getItem("instinct.settings")')) === null && (await p.eval('localStorage.getItem("instinct.records")')) === null);
   say('no browser errors', errs().length === 0, errs().join(' | '));
 }
 if (what === 'pad') {

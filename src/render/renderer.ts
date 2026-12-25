@@ -96,6 +96,8 @@ export class Renderer {
   world: World3D | null = null;
   /** The rooftop experiment's 3D view (?rooftop). Null in the normal game. */
   roof: RooftopWorld | null = null;
+  /** Hides the damage cards, for the menu of the lifelike maps. */
+  hudOff = false;
   /** Where sparks, trails and shots are drawn: the screen, or a small hidden picture in the Letters look. */
   private wctx: Ctx;
   /** Size of that picture next to the screen's (1 = the screen itself). */
@@ -326,7 +328,7 @@ export class Renderer {
 
     if (!this.cam.portrait) this.drawOffscreen(m, t);
     if (this.koZoom > 0 && !letters && !roof) this.speedLines(t);
-    this.hud.draw(ctx, m, W, H, dpr, t);
+    if (!this.hudOff) this.hud.draw(ctx, m, W, H, dpr, t);
     this.drawCountdown(m);
 
     if (this.flash > 0 && !roof) {
