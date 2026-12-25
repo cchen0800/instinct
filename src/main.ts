@@ -29,10 +29,10 @@ window.addEventListener('gamepadconnected', unlock);
 // Without ?quick or ?classic the lifelike game opens (see src/rooftop/mode.ts).
 const params = new URLSearchParams(location.search);
 const seed = params.has('seed') ? Number(params.get('seed')) : undefined;
-const fight = (hooks: BattleHooks = {}, level?: number) =>
+const fight = (hooks: BattleHooks = {}, level?: number, mode: 'battle' | 'training' = 'battle') =>
   new BattleScene(
       {
-        mode: 'battle',
+        mode,
         slots: [
           params.has('auto')
             ? { kind: 'cpu', dev: null, char: params.get('char') ?? ROSTER[0].id, palette: 0, level: Number(params.get('auto')) || 7 }
@@ -51,7 +51,7 @@ const app = new App(renderer, input, first);
 if (rooftop.on && !bare) {
   // An address that sets up a match plays that match. Otherwise the start menu comes first.
   const direct = ['level', 'foe', 'char', 'stage', 'seed', 'view'].some((k) => params.has(k));
-  app.start(new LifelikeScene(app, direct, (level) => fight({}, level ?? undefined)));
+  app.start(new LifelikeScene(app, direct, (level, mode) => fight({}, level ?? undefined, mode)));
   if (rooftop.play) {
     // So that opening the page again shows the menu.
     const u = new URL(location.href);

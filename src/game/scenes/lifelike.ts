@@ -4,7 +4,7 @@ import { audio } from '../../audio/index.ts';
 import { charById } from '../../characters/index.ts';
 import { GUIDES } from '../../characters/guides.ts';
 import { rooftop } from '../../rooftop/mode.ts';
-import { MAPS, Menu, type City, type Page, type Row, type Table } from '../../rooftop/menu.ts';
+import { MAPS, Menu, type City, type Page, type Readout, type Row, type Table } from '../../rooftop/menu.ts';
 import { stageById } from '../../sim/stage.ts';
 import type { App, Scene } from '../app.ts';
 import { Battle } from '../battle.ts';
@@ -40,12 +40,13 @@ export class LifelikeScene implements Scene {
   private picks: Picks;
   /** The address asked for a set match: play exactly that. */
   private readonly direct: boolean;
-  private readonly make: (level: number | null) => BattleScene;
+  private readonly make: (level: number | null, mode: 'battle' | 'training') => BattleScene;
+  private training = false;
   private result: Table | null = null;
   private title = '';
   private waited = 0;
 
-  constructor(app: App, direct: boolean, make: (level: number | null) => BattleScene) {
+  constructor(app: App, direct: boolean, make: (level: number | null, mode: 'battle' | 'training') => BattleScene) {
     this.direct = direct;
     this.make = make;
     const s = app.settings;
@@ -65,7 +66,7 @@ export class LifelikeScene implements Scene {
       shake: between(old.shake, 0, 1, s.shake),
       rumble: typeof old.rumble === 'boolean' ? old.rumble : s.rumble,
     };
-    this.fight = make(direct ? null : this.picks.level);
+    this.fight = make(direct ? null : this.picks.level, 'battle');
   }
 
   /** The match in play. */
@@ -77,8 +78,8 @@ export class LifelikeScene implements Scene {
     this.menu.onHover = () => audio.sfx('cursor');
     this.menu.onClick = () => audio.sfx('menuSelect');
     if (!this.direct) this.use(app);
-    if (this.direct || rooftop.play) this.begin(app);
-    else this.home();
+    if (this.direct || rooftop.play) this.begin(app, rooftop.training);
+    else this.home(app);
   }
 
   /** Put the picks to work for this visit only. The original game's saved settings are not written. */
@@ -97,7 +98,9 @@ export class LifelikeScene implements Scene {
     }
   }
 
-  private home(): void {
+  private home(app: App): void {
+    this.fight.leave(app);
+    this.menu.readout(null);
     this.at = 'start';
     this.sub = '';
     this.stand(-1);
@@ -118,7 +121,7 @@ export class LifelikeScene implements Scene {
     this.lobby = b;
   }
 
-  private begin(app: App): void {
+  private begin(app: App, training = this.training): void {
     if (!this.direct && this.picks.city !== rooftop.city) {
       // Another map means loading another world, so the page opens again, straight into the fight.
       this.save(app);
@@ -126,18 +129,22 @@ export class LifelikeScene implements Scene {
       this.menu.loading(true);
       const u = new URL(location.href);
       u.searchParams.set('city', this.picks.city);
-      u.searchParams.set('play', '');
+      u.searchParams.set('play', training ? 'training' : '');
       location.replace(u);
       return;
     }
     this.fight.leave(app);
-    this.fight = this.make(this.direct ? null : this.picks.level);
+    this.training = training;
+    this.fight = this.make(training ? 0 : this.direct ? null : this.picks.level, training ? 'training' : 'battle');
+    this.fight.hooks.plain = true;
     this.fight.hooks.onPause = () => {
       this.at = 'pause';
       this.sub = '';
     };
     this.fight.hooks.onEnd = (_, b) => this.over(b);
     this.fight.enter(app);
+    // The hit circles belong to the drawn fighters. Here they start switched off.
+    app.r.showBoxes = app.settings.showHitboxes;
     this.lobby = null;
     this.result = null;
     this.at = 'fight';
@@ -213,11 +220,22 @@ export class LifelikeScene implements Scene {
     }
     const controls: Row = { label: 'Controls', act: () => (this.sub = 'controls') };
     const settings: Row = { label: 'Settings', act: () => (this.sub = 'settings') };
+    if (this.at === 'pause' && this.training) {
+      const names: Record<string, string> = { CPU: 'Opponent', 'CPU DAMAGE': 'Opponent damage', SPEED: 'Speed', HITBOXES: 'Hit circles' };
+      const own = this.fight.menuRows(app).filter((r) => names[r.label]).map((r): Row => ({ label: names[r.label], value: r.value && sentence(r.value), step: r.step }));
+      return {
+        name: 'training',
+        title: 'Training',
+        rows: [{ label: 'Resume', main: true, act: () => this.resume() }, { label: 'Reset', act: () => this.begin(app) }, ...own, controls, settings, { label: 'Main menu', act: () => this.home(app) }],
+        table: { title: 'Special moves', rows: GUIDES.blaze.specials.map(([k, n, what]) => [fillKeys(k), n, what]) },
+        hints: [...hints, back],
+      };
+    }
     if (this.at === 'pause') {
       return {
         name: 'pause',
         title: 'Paused',
-        rows: [{ label: 'Resume', main: true, act: () => this.resume() }, { label: 'Restart', act: () => this.begin(app) }, controls, settings, { label: 'Main menu', act: () => this.home() }],
+        rows: [{ label: 'Resume', main: true, act: () => this.resume() }, { label: 'Restart', act: () => this.begin(app) }, controls, settings, { label: 'Main menu', act: () => this.home(app) }],
         table: { title: 'Special moves', rows: GUIDES.blaze.specials.map(([k, n, what]) => [fillKeys(k), n, what]) },
         hints: [...hints, back],
       };
@@ -227,7 +245,7 @@ export class LifelikeScene implements Scene {
       return {
         name: 'over',
         title: this.title,
-        rows: [{ label: 'Rematch', main: true, act: () => this.begin(app) }, level, { label: 'Main menu', act: () => this.home() }],
+        rows: [{ label: 'Rematch', main: true, act: () => this.begin(app) }, level, { label: 'Main menu', act: () => this.home(app) }],
         table: this.result ?? undefined,
         inside: true,
         hints: [...hints, back],
@@ -237,7 +255,8 @@ export class LifelikeScene implements Scene {
       name: 'start',
       title: 'Instinct',
       rows: [
-        { label: 'Fight', main: true, act: () => this.begin(app) },
+        { label: 'Fight', main: true, act: () => this.begin(app, false) },
+        { label: 'Training', act: () => this.begin(app, true) },
         { label: 'Map', maps: { now: p.city, pick: (id) => change(() => (p.city = id)) }, step: (d) => change(() => (p.city = turn(MAPS.map((m) => m.id), p.city, d))) },
         level,
         { label: 'Lives', value: `${p.stocks}`, step: (d) => change(() => (p.stocks = limit(p.stocks + d, 1, 5))) },
@@ -246,6 +265,23 @@ export class LifelikeScene implements Scene {
         { label: 'Classic game', act: () => location.assign(`${location.pathname}?classic`) },
       ],
       hints,
+    };
+  }
+
+  /** What training shows while you play: the last move, and what it did. */
+  private numbers(app: App): Readout {
+    const r = this.fight.readout;
+    const pad = app.dev.startsWith('pad');
+    return {
+      title: r?.move ?? 'Training',
+      cells: [
+        ['Hits on frame', r ? (r.to > r.from ? `${r.from} to ${r.to}` : `${r.from}`) : '-'],
+        ['Free on frame', r ? `${r.free}` : '-'],
+        ['Landing delay', r?.land != null ? `${r.land}` : '-'],
+        ['Damage', r?.dmg ? `${r.dmg.toFixed(1)}%` : '-'],
+        ['Combo', r?.combo ? `${r.combo} ${r.combo === 1 ? 'hit' : 'hits'}, ${r.total.toFixed(1)}%` : '-'],
+      ],
+      hints: pad ? [['L3', 'Reset'], ['Options', 'Settings']] : [['R', 'Reset'], ['Esc', 'Settings']],
     };
   }
 
@@ -259,10 +295,10 @@ export class LifelikeScene implements Scene {
     if (this.sub) {
       this.sub = '';
       this.menu.show(this.page(app));
-      this.menu.recall(this.at);
+      this.menu.recall(this.at === 'pause' && this.training ? 'training' : this.at);
     }
     else if (this.at === 'pause') this.resume();
-    else if (this.at === 'over') this.home();
+    else if (this.at === 'over') this.home(app);
   }
 
   /** The 3D world is on screen, or has had long enough and the original look stands in. */
@@ -284,9 +320,11 @@ export class LifelikeScene implements Scene {
         this.menu.hide();
       }
       this.fight.tick(app);
+      if (this.training && this.at === 'fight') this.menu.readout(this.numbers(app));
       if (this.at === 'fight' && !this.result && this.battle.m.phase === 'end') this.count(this.battle);
       return;
     }
+    this.menu.readout(null);
     this.lobby?.tick(app.input, app.r);
     const m = app.menu;
     this.menu.show(this.page(app));

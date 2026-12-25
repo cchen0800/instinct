@@ -1,4 +1,5 @@
 // Draws a match: background, stage, fighters, effects, HUD. Also turns sim events into visual effects.
+import type { Battle } from '../game/battle.ts';
 import { pace } from '../game/pace.ts';
 import type { Fighter } from '../sim/fighter.ts';
 import type { Match, Projectile } from '../sim/match.ts';
@@ -28,7 +29,7 @@ class Between {
   private far = 0;
 
   /** Call once per step. A thing that is new, or has jumped across the stage, is shown where it is. */
-  take(m: Match, cam: Camera): void {
+  take(m: Match): void {
     const now = new Map<object, Spot>();
     for (const o of [...m.fighters, ...m.projectiles]) {
       const was = this.spots.get(o);
@@ -38,6 +39,10 @@ class Between {
     this.spots = now;
     const p = m.stage.plats.map((q): [number, number, number] => [q.x1, q.x2, q.y]);
     this.plats = [this.plats[1] ?? p, p];
+  }
+
+  /** Call once per tick, after the camera has moved. */
+  look(cam: Camera): void {
     const v = [cam.x, cam.y, Math.log(cam.zoom), cam.sx, cam.sy];
     const last = this.view?.[1];
     const cut = !last || cam.portrait !== this.portrait || Math.abs(v[0] - last[0]) + Math.abs(v[1] - last[1]) > 20;
@@ -45,7 +50,7 @@ class Between {
     this.portrait = cam.portrait;
   }
 
-  place(m: Match, cam: Camera, k: number): void {
+  place(m: Match, cam: Camera, k: number, c: number): void {
     this.far = k;
     const mid = (a: number, b: number) => a + (b - a) * this.far;
     for (const o of [...m.fighters, ...m.projectiles]) {
@@ -58,7 +63,7 @@ class Between {
       const [a, b] = [this.plats[0][i], this.plats[1][i]];
       if (a && b) [q.x1, q.x2, q.y] = [mid(a[0], b[0]), mid(a[1], b[1]), mid(a[2], b[2])];
     });
-    if (this.view) this.look(cam, this.view[0].map((a, i) => mid(a, (this.view as number[][])[1][i])));
+    if (this.view) this.aim(cam, this.view[0].map((a, i) => a + ((this.view as number[][])[1][i] - a) * c));
   }
 
   restore(m: Match, cam: Camera): void {
@@ -67,10 +72,10 @@ class Between {
       if (s) [o.x, o.y] = [s.x, s.y];
     }
     m.stage.plats.forEach((q, i) => { const b = this.plats[1][i]; if (b) [q.x1, q.x2, q.y] = b; });
-    if (this.view) this.look(cam, this.view[1]);
+    if (this.view) this.aim(cam, this.view[1]);
   }
 
-  private look(cam: Camera, v: number[]): void {
+  private aim(cam: Camera, v: number[]): void {
     [cam.x, cam.y, cam.sx, cam.sy] = [v[0], v[1], v[3], v[4]];
     cam.zoom = Math.exp(v[2]);
   }
@@ -237,27 +242,48 @@ export class Renderer {
     }
   }
 
-  private stepSeen = -1;
   private shown: Between | null = null;
-  /** Draw one picture. On a screen that is not 60 Hz, the lifelike maps show the moment between the last two steps. */
-  frame(m: Match, t: number): void {
+  private seen = { t: -1, step: -1, freeze: 0, part: 0, still: false, body: 0 };
+  /**
+   * Draw one picture. The lifelike maps show the moment between the last two steps of the fight, both on
+   * screens that are not 60 Hz and in slow motion.
+   */
+  frame(m: Match, t: number, at?: Battle['show']): void {
     const roof = this.roofFor(m);
-    if (!roof || !pace.between || this.matchRef !== m) {
+    if (!roof || !at || this.matchRef !== m) {
       this.shown = null;
+      this.seen.t = this.seen.step = -1;
       if (roof) roof.between = null;
       this.picture(m, t, false);
       return;
     }
     const s = (this.shown ??= new Between());
-    if (this.stepSeen !== pace.step) {
-      this.stepSeen = pace.step;
+    const n = this.seen;
+    // While the game is paused no step comes, and the picture must stand still at the last one.
+    if (n.t !== t) n.still = false;
+    else if (pace.part < n.part) n.still = true;
+    n.part = pace.part;
+    const p = n.still ? 1 : pace.part;
+    if (n.t !== t) {
+      n.t = t;
       this.cam.update(m, this.W, this.H);
-      roof.advance(m, t);
-      s.take(m, this.cam);
+      s.look(this.cam);
     }
-    roof.between = pace.part;
+    const slow = 4;
+    // On the freeze of a finishing blow, the bodies creep on a little instead of turning to stone.
+    const creep = at.freeze > 0 && at.freeze !== n.freeze && at.freeze % slow === 1;
+    if (n.step !== at.step || creep) {
+      roof.advance(m, ++n.body);
+      if (n.step !== at.step) s.take(m);
+      n.step = at.step;
+    }
+    n.freeze = at.freeze;
+    const part = Math.min(1, (at.wait + p) / at.stretch);
+    roof.between = part;
+    roof.bodyPart = at.freeze > 0 ? (((at.freeze - 1) % slow) + p) / slow : part;
+    roof.clock = p - 1;
     // Everything stands at its in-between place only while this picture is drawn. Then the true places are put back.
-    s.place(m, this.cam, pace.part);
+    s.place(m, this.cam, part, p);
     try {
       this.picture(m, t, true);
     } finally {

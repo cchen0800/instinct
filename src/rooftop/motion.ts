@@ -44,9 +44,9 @@ class Follow {
 function quickness(s: Fighter['state']): number {
   switch (s) {
     case 'attack': return 0.62;
-    case 'hitstun': case 'tumble': case 'shieldStun': return 0.6;
+    case 'hitstun': case 'tumble': case 'shieldStun': return 0.38;
     case 'knockdown': return 0.45;
-    case 'spotDodge': case 'roll': case 'airDodge': case 'tech': case 'techRoll': case 'getupRoll': case 'ledgeRoll': case 'ledgeHang': case 'ledgeClimb': return 0.5;
+    case 'spotDodge': case 'roll': case 'airDodge': case 'tech': case 'techRoll': case 'getupRoll': case 'ledgeRoll': case 'ledgeHang': case 'ledgeClimb': return 0.32;
     case 'dash': case 'run': case 'runBrake': case 'runTurn': case 'jumpSquat': case 'shield': case 'grabHold': case 'grabbed': return 0.42;
     case 'air': case 'land': case 'landLag': case 'walk': case 'crouch': case 'getup': return 0.32;
     default: return 0.19;
@@ -89,7 +89,7 @@ export class Gait {
     // From a standing start the first stride begins with the near foot pushing off and the far one stepping out.
     if (going && this.on === 0) this.phase = v > 0 ? 0.2 : 0.8;
     for (let i = 0; i < steps; i++) {
-      this.on = clamp(this.on + (going ? 0.25 : -0.2), 0, 1);
+      this.on = clamp(this.on + (going ? 0.2 : -0.14), 0, 1);
       this.run += (clamp((Math.abs(v) - 0.45) / 1.0, 0, 1) - this.run) * 0.3;
     }
     if (going) this.speed = v;
@@ -246,16 +246,16 @@ export class Motion {
   /**
    * The body's flip angle. When the game's angle jumps (one motion hands over to another in mid-spin, or
    * a hit turns the fighter round), the difference is kept and fades out with weight, slowly at first.
-   * A strike always ends up at the game's angle. The angle is
+   * A strike always ends up at the game's angle. A body just knocked away (thrown) tips over gradually. The angle is
    * the body's own (forward or back), so it carries straight through the mirroring in the middle of a turn.
    */
-  roll(rot: number, strike: boolean): number {
+  roll(rot: number, strike: boolean, thrown = false): number {
     if (this.steps === 0 && !this.snap) return rot + this.late;
     const turn = (a: number) => ((((a % 360) + 540) % 360) - 180);
     if (this.snap) this.late = this.lateV = 0;
     else {
       const jump = turn(this.angle - rot - this.late);
-      if (Math.abs(jump) > 26 * this.steps || (this.fresh && Math.abs(jump) > 4)) {
+      if (Math.abs(jump) > (thrown ? 9 : 26) * this.steps || (this.fresh && Math.abs(jump) > 4)) {
         this.late = turn(this.late + jump);
         this.lateV = 0;
       }

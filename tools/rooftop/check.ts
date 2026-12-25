@@ -1,4 +1,4 @@
-// Checks the production build in real Chrome:   node tools/rooftop/check.ts <same|switch|pad|others|fallback|file|normal|menu>
+// Checks the production build in real Chrome:   node tools/rooftop/check.ts <same|switch|pad|others|fallback|file|normal|menu|training>
 import { chrome } from './chrome.ts';
 const what = process.argv[2];
 const base = process.env.URL_BASE ?? 'http://localhost:4219/';
@@ -70,7 +70,7 @@ if (what === 'menu') {
   await p.goto(`${base}?rooftop&city=fantasy&quality=light`);
   await ready(); await wait(900);
   say('opens on the start menu', (await at()) === 'start' && (await title()) === 'Instinct');
-  await tap('ArrowDown', 2); await tap('ArrowRight', 2); await tap('ArrowDown'); await tap('ArrowLeft', 2);
+  await tap('ArrowDown', 3); await tap('ArrowRight', 2); await tap('ArrowDown'); await tap('ArrowLeft', 2);
   say('arrows change level and lives', (await p.eval('[app.scene.picks.level, app.scene.picks.stocks].join()')) === '7,1');
   await click(row('Controls')); await pic('controls');
   say('nothing runs off the screen', await p.eval(`[...document.querySelectorAll('#menu .side > *, #menu .page > *')].every((e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight - 40 && r.right <= innerWidth; })`));
@@ -104,6 +104,33 @@ const lives = await p.eval<string>(`[...document.querySelectorAll('#menu tr')].f
   await press(9); await press(13); await press(13); await press(0);
   say('and opens Controls with its own buttons listed', (await title()) === 'Controls' && (await p.eval<string>(`document.querySelector('#menu .side').textContent`)).startsWith('Controller'));
   say('settings of the original game were not written', (await p.eval('localStorage.getItem("instinct.settings")')) === null && (await p.eval('localStorage.getItem("instinct.records")')) === null);
+  say('no browser errors', errs().length === 0, errs().join(' | '));
+}
+if (what === 'training') {
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const tap = async (c: string, n = 1) => { for (let i = 0; i < n; i++) { await p.key(c, c, true); await wait(50); await p.key(c, c, false); await wait(90); } await wait(150); };
+  const cell = (k: string) => p.eval<string>(`[...document.querySelectorAll('#drill .cells div')].find((e) => e.textContent.startsWith('${k}')).querySelector('b').textContent`);
+  await p.goto(`${base}?city=fantasy&quality=light`);
+  await ready(); await wait(900);
+  await tap('ArrowDown'); await tap('Enter'); await wait(500);
+  say('training starts at once, with an opponent who stands still', (await p.eval(`app.scene.training && app.scene.at === 'fight' && app.scene.battle.m.phase === 'play' && app.scene.battle.cpus.every((c) => !c)`)) === true);
+  await p.eval('app.scene.battle.m.fighters[0].x = 5'); await tap('ArrowRight'); await wait(700);
+  say('the panel shows the move, its frames and its damage', /\d/.test(await cell('Hits on frame')) && /%/.test(await cell('Damage')), `${await p.eval(`document.querySelector('#drill h2').textContent`)}, ${await cell('Hits on frame')}, ${await cell('Damage')}`);
+  await tap('KeyR'); await wait(200);
+  say('R puts both back', (await p.eval('app.scene.battle.m.fighters.map((f) => f.percent + Math.abs(f.x)).join()')) === '14,14');
+  await tap('Escape'); await tap('ArrowDown', 2); await tap('ArrowRight', 5); await tap('ArrowDown'); await tap('ArrowRight', 2); await tap('ArrowDown'); await tap('ArrowRight', 2);
+  say('opponent, damage and speed can be set', (await p.eval('[!!app.scene.battle.cpus[1], app.scene.battle.m.fighters[1].percent, app.scene.battle.speed].join()')) === 'true,50,4');
+  await tap('Escape');
+  // Quarter speed: the fight steps 15 times a second, and the picture must still change every time.
+  const r = await p.eval<{ same: number; steps: number }>(`new Promise((d) => { const V = __rooftop.fx.light.position.constructor, b = app.scene.battle, l = []; b.cpus[1] = null; b.m.fighters[0].x = -40; const f0 = b.m.frame; window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyD' })); let n = 0; const go = () => { l.push(__rooftop.actors[0].human.bone.chest.getWorldPosition(new V()).x); if (++n < 50) requestAnimationFrame(go); else { window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyD' })); d({ same: l.slice(12).filter((x, i, a) => i && x === a[i - 1]).length, steps: b.m.frame - f0 }); } }; go(); })`);
+  say('slow motion moves on every picture', r.same <= 2 && r.steps < 20, `${r.steps} steps in 50 pictures, ${r.same} repeated`);
+  // A spinning strike must never turn the body upside down.
+  const low = await p.eval<number>(`(() => { const b = app.scene.battle, V = __rooftop.fx.light.position.constructor, [f] = b.m.fighters, h = __rooftop.actors[0].human; b.speed = 1; app.tick(); let low = 99, spins = 0; for (let j = 0; j < 6; j++) { f.x = 0; f.y = 45; f.vy = 0; f.go('air'); f.grounded = false; f.startMove('dair', b.m); for (let i = 0; i < 30; i++) { app.tick(); app.draw(); if (f.state === 'attack') { spins++; low = Math.min(low, h.bone.head.getWorldPosition(new V()).y - h.bone.pelvis.getWorldPosition(new V()).y); } } } return spins ? low : -99; })()`);
+  say('a spinning strike stays upright', low > 2, `head at least ${low.toFixed(1)} above the hips`);
+  await tap('Escape'); await tap('ArrowUp'); await tap('Enter'); await wait(300);
+  say('back to the main menu, with the panel gone', (await p.eval(`app.scene.at === 'start' && !document.querySelector('#drill').classList.contains('on') && !app.r.showBoxes`)) === true);
+  await tap('Enter'); await wait(300);
+  say('a normal fight still has a countdown and lives', (await p.eval(`!app.scene.training && app.scene.battle.m.phase === 'countdown' && app.scene.battle.m.fighters[0].stocks === 3`)) === true);
   say('no browser errors', errs().length === 0, errs().join(' | '));
 }
 if (what === 'pad') {

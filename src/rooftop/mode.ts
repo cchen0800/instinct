@@ -50,6 +50,7 @@ export const rooftop = {
   restart: false,
   /** Go straight into the fight: the menu opened the page again to load another map. */
   play: q.has('play'),
+  training: q.get('play') === 'training',
   /** True while a menu is up, when V and R do nothing. */
   menu: false,
   /** ?seed=7 replays the same match every time, for before-and-after checks. */

@@ -26,6 +26,11 @@ export class Battle {
   /** Slow motion: frames remaining, stepping every other frame. */
   slow = 0;
   private slowTick = 0;
+  /**
+   * For drawing only. In slow motion the fight steps once every few ticks. These say where between two of its
+   * steps the picture is, so the lifelike maps can show true slow motion instead of holding each step.
+   */
+  readonly show = { step: 0, wait: 0, stretch: 1, freeze: 0 };
   done = false;
   private gameText = 0;
   t = 0;
@@ -55,14 +60,22 @@ export class Battle {
     this.t++;
     if (this.freeze > 0) {
       this.freeze--;
+      this.show.freeze++;
+      this.show.wait++;
       r.cam.update(this.m, r.W, r.H);
       return;
     }
     if (this.slow > 0) {
       this.slow--;
-      if (++this.slowTick % 3 !== 0) return;
+      if (++this.slowTick % 3 !== 0) {
+        this.show.wait++;
+        return;
+      }
     }
-    if (this.speed > 1 && this.t % this.speed !== 0) return;
+    if (this.speed > 1 && this.t % this.speed !== 0) {
+      this.show.wait++;
+      return;
+    }
     const inputs: InputFrame[] = this.m.fighters.map((f, i) => {
       const script = this.scripts[i];
       if (script) return script(f, this.m);
@@ -73,6 +86,7 @@ export class Battle {
     });
     this.m.step(inputs);
     this.react(input, r);
+    Object.assign(this.show, { step: this.show.step + 1, wait: 0, stretch: this.slow > 0 ? 3 : this.speed, freeze: 0 });
     r.consume(this.m, this.m.events);
     r.tick(this.m);
     if (this.m.phase === 'end') {
@@ -114,7 +128,10 @@ export class Battle {
           const d = this.devices[e.v];
           if (d) input.rumble(d, 1, 1, 400);
           const alive = m.fighters.filter((f) => f.stocks > 0).length;
-          if (alive <= 1 || m.phase === 'end') this.slow = 90;
+          if (alive <= 1 || m.phase === 'end') {
+            this.slow = 90;
+            this.slowTick = 0;
+          }
           break;
         }
         case 'jump': audio.sfx(e.air ? 'jump2' : 'jump', { pan: pan(e.x), vol: 0.6 }); break;
@@ -147,7 +164,7 @@ export class Battle {
   }
 
   draw(r: Renderer): void {
-    r.frame(this.m, this.t);
+    r.frame(this.m, this.t, this.show);
     const { ctx, W, H, dpr } = r;
     if (this.m.phase === 'end') {
       const k = Math.min(1, this.gameText / 12);

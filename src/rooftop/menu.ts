@@ -28,6 +28,12 @@ export interface Table {
   head?: string[];
   rows: string[][];
 }
+/** The small panel of numbers in training. */
+export interface Readout {
+  title: string;
+  cells: [string, string][];
+  hints: [string, string][];
+}
 export interface Page {
   /** A new name plays the entrance again. */
   name: string;
@@ -60,6 +66,7 @@ const CSS = `
 #menu .row.sel { background: #fff; color: #0e0e0e; }
 #menu .row.main { margin: 0 0 calc(12 * var(--u)); min-height: calc(62 * var(--u)); padding: 0 calc(22 * var(--u)); font-size: calc(24 * var(--u)); font-weight: 600; background: rgba(255,255,255,.16); }
 #menu .row.main.sel { background: #fff; }
+#menu .many .row:not(.main):not(.maps) { min-height: calc(42 * var(--u)); }
 #menu .row:active { transform: scale(.985); }
 #menu .val { display: flex; align-items: center; font-weight: 500; }
 #menu .val b { font-weight: 500; min-width: calc(104 * var(--u)); text-align: center; }
@@ -83,7 +90,17 @@ const CSS = `
 #menu .long td { padding-top: calc(5 * var(--u)); padding-bottom: calc(5 * var(--u)); font-size: calc(14 * var(--u)); }
 #menu .page table { margin-bottom: calc(22 * var(--u)); }
 #menu .hints { position: absolute; left: calc(56 * var(--u)); bottom: calc(26 * var(--u)); display: flex; gap: calc(22 * var(--u)); font-size: calc(14 * var(--u)); color: rgba(255,255,255,.8); }
-#menu kbd { font: 500 calc(12.5 * var(--u))/1 Geist, sans-serif; color: #fff; padding: calc(4 * var(--u)) calc(8 * var(--u)); margin-right: calc(8 * var(--u)); border: 1px solid rgba(255,255,255,.4); border-radius: calc(4 * var(--u)); }
+#drill { --u: min(calc(100vw / 1280), calc(100vh / 720)); position: fixed; left: calc(24 * var(--u)); top: calc(24 * var(--u)); z-index: 4; pointer-events: none; padding: calc(14 * var(--u)) calc(18 * var(--u)); border-radius: calc(8 * var(--u)); background: rgba(9,11,13,.72);
+  font: 400 calc(14 * var(--u))/1.4 Geist, 'Helvetica Neue', Arial, sans-serif; color: #fff; opacity: 0; transition: opacity .2s ease; }
+#drill.on { opacity: 1; }
+#drill h2 { margin: 0 0 calc(8 * var(--u)); font-size: calc(18 * var(--u)); font-weight: 600; }
+#drill .cells { display: flex; gap: calc(22 * var(--u)); }
+#drill .cells div { min-width: calc(72 * var(--u)); }
+#drill .cells span { display: block; font-size: calc(12 * var(--u)); color: rgba(255,255,255,.72); }
+#drill .cells b { font-weight: 500; font-size: calc(16 * var(--u)); font-variant-numeric: tabular-nums; white-space: nowrap; }
+#drill .cells div:last-child { min-width: calc(112 * var(--u)); }
+#drill .keys { margin-top: calc(10 * var(--u)); display: flex; gap: calc(18 * var(--u)); font-size: calc(12.5 * var(--u)); color: rgba(255,255,255,.8); }
+#menu kbd, #drill kbd { font: 500 calc(12.5 * var(--u))/1 Geist, sans-serif; color: #fff; padding: calc(4 * var(--u)) calc(8 * var(--u)); margin-right: calc(8 * var(--u)); border: 1px solid rgba(255,255,255,.4); border-radius: calc(4 * var(--u)); }
 #menu .load { position: absolute; left: calc(56 * var(--u)); bottom: calc(48 * var(--u)); font-size: calc(24 * var(--u)); font-weight: 600; }
 #menu.loading .page, #menu.loading .side, #menu.loading .hints, #menu:not(.loading) .load { display: none; }
 @media (prefers-reduced-motion: reduce) { #menu .in { animation: none; } #menu .row:active { transform: none; } }
@@ -103,6 +120,8 @@ export class Menu {
   private left = el('div', 'page');
   private right = el('div', 'side');
   private foot = el('div', 'hints');
+  private drill = el('div');
+  private drillWas = '';
   private load = el('div', 'load', 'Loading');
   private rows: Row[] = [];
   private nodes: HTMLElement[] = [];
@@ -133,7 +152,8 @@ export class Menu {
     this.root.append(el('div', 'shade'), this.left, this.right, this.foot, this.load);
     // A click must not take the keyboard away from the game.
     this.root.addEventListener('mousedown', (e) => e.preventDefault());
-    document.body.append(this.root);
+    this.drill.id = 'drill';
+    document.body.append(this.root, this.drill);
   }
 
   /** Cover the live picture with the still of a map, or uncover it (null). */
@@ -177,6 +197,7 @@ export class Menu {
     this.nodes = p.rows.map((r, i) => this.row(r, i));
     this.left.append(...this.nodes);
     this.right.replaceChildren();
+    this.left.classList.toggle('many', p.rows.length > 7);
     if (p.table && p.inside) this.nodes[0].before(this.table(p.table));
     else if (p.table) this.right.append(el('h2', '', p.table.title), this.table(p.table));
     this.foot.replaceChildren(...p.hints.map(([k, t]) => {
@@ -190,6 +211,27 @@ export class Menu {
       e.classList.add('in');
     }
     this.mark();
+  }
+
+  /** The training numbers, or null to take them away. */
+  readout(r: Readout | null): void {
+    this.drill.classList.toggle('on', !!r);
+    const now = JSON.stringify(r);
+    if (!r || now === this.drillWas) return;
+    this.drillWas = now;
+    const cells = el('div', 'cells');
+    for (const [k, v] of r.cells) {
+      const c = el('div');
+      c.append(el('span', '', k), el('b', '', v));
+      cells.append(c);
+    }
+    const keys = el('div', 'keys');
+    for (const [k, v] of r.hints) {
+      const s = el('span');
+      s.append(el('kbd', '', k), v);
+      keys.append(s);
+    }
+    this.drill.replaceChildren(el('h2', '', r.title), cells, keys);
   }
 
   private table(t: Table): HTMLElement {

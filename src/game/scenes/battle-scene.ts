@@ -36,7 +36,7 @@ function shieldScript(): InputFrame {
 }
 
 /** One line of a pause menu: an action, or a setting that left and right change. */
-interface MenuRow {
+export interface MenuRow {
   label: string;
   value?: string;
   /** Change the setting by one step (d is -1 or 1). */
@@ -49,6 +49,8 @@ export interface BattleHooks {
   /** Called instead of the normal results screen (Gauntlet uses this). */
   onEnd?: (app: App, battle: Battle) => void;
   onQuit?: (app: App) => void;
+  /** Leave the training readout to someone else (the lifelike maps draw their own). */
+  plain?: boolean;
   /** Called instead of the normal pause menu (the lifelike maps use this). */
   onPause?: () => void;
   /** Stocks for each fighter (default: the Options setting). */
@@ -73,6 +75,8 @@ export class BattleScene implements Scene {
   private lastMove = '';
   private lastDmg = 0;
   private combo = 0;
+  /** The same in parts, and the damage of the whole combo. */
+  readout: { move: string; from: number; to: number; free: number; land: number | null; dmg: number; combo: number; total: number } | null = null;
 
   constructor(lineup: Lineup, stage: StageDef, hooks: BattleHooks = {}, seed = Math.floor(Math.random() * 1e9)) {
     this.lineup = lineup;
@@ -120,8 +124,11 @@ export class BattleScene implements Scene {
     app.r.hud.infinite = this.training;
     if (this.training) {
       this.battle.skipIntro();
+      // On a normal stage the two start far apart. For practice they start a few steps from each other.
+      if (this.hooks.plain) this.battle.m.fighters.forEach((f, i) => (f.x = i ? 14 : -14));
       this.applyTraining();
       this.lastMove = '';
+      this.readout = null;
       this.lastDmg = 0;
       this.combo = 0;
     }
@@ -162,7 +169,7 @@ export class BattleScene implements Scene {
     else app.go(new MainMenu());
   }
 
-  private menuRows(app: App): MenuRow[] {
+  menuRows(app: App): MenuRow[] {
     const fighters: MenuRow = { label: 'CHANGE FIGHTERS', act: () => this.quit(app, 'fighters') };
     const main: MenuRow = { label: 'MAIN MENU', act: () => this.quit(app, 'menu') };
     if (!this.training) {
@@ -303,6 +310,7 @@ export class BattleScene implements Scene {
       const first = mv.hit.length ? Math.min(...mv.hit.map((h) => h.f[0])) : mv.shoot?.[0]?.[0] ?? 0;
       const last = mv.hit.length ? Math.max(...mv.hit.map((h) => h.f[1])) : first;
       const faf = mv.faf ?? mv.len + 1;
+      this.readout = { dmg: 0, combo: 0, total: 0, ...this.readout, move: mv.name, from: first, to: last, free: faf, land: mv.air ? (mv.landLag ?? 0) : null };
       this.lastMove = `${mv.name}   ·   hits on frame ${first}${last > first ? `-${last}` : ''}   ·   can act on frame ${faf}${mv.air ? `   ·   landing lag ${mv.landLag ?? 0}` : ''}`;
     }
     const p = this.partner;
@@ -311,6 +319,7 @@ export class BattleScene implements Scene {
       if (e.t === 'hit' && e.a === 0) {
         this.lastDmg = e.dmg;
         this.combo = m.fighters[0].comboCount;
+        if (this.readout) Object.assign(this.readout, { dmg: e.dmg, combo: this.combo, total: this.combo > 1 ? this.readout.total + e.dmg : e.dmg });
       }
       if (e.t === 'hit' && e.v === p?.id) this.sinceHit = 0;
       if (e.t === 'respawn' && e.v === p?.id) p.percent = DAMAGES[TRAIN.damage];
@@ -330,7 +339,7 @@ export class BattleScene implements Scene {
     if (this.hooks.label && this.battle.m.phase === 'countdown') {
       text(ctx, this.hooks.label, W / 2, H * 0.2 - 48 * s, { size: 28 * s, color: UI.ink, align: 'center' });
     }
-    if (this.training && !this.paused) this.drawTraining(app, s);
+    if (this.training && !this.paused && !this.hooks.plain) this.drawTraining(app, s);
     // During the countdown, a reminder of your four special moves.
     const me = this.battle.m.fighters[this.lineup.slots.findIndex((x) => x.kind === 'human')];
     if (me && this.battle.m.phase === 'countdown' && GUIDES[me.char.id]) this.drawSpecialsStrip(app, s, me.char.id);

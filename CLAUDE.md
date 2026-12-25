@@ -3,9 +3,10 @@
 A local platform fighter in the style of Smash Ultimate. Chris plays against CPU fighters on this Mac, with a keyboard or a PS5 controller. All characters and art are original. The movement and attack timing copy Ultimate's real numbers.
 
 ## Two games in one
-- **Lifelike game (the default since 2026-12-25, Chris: "make this now the original game"):** Blaze against a CPU Blaze on three lifelike maps (Garden, Neon city, Rooftop), with its own start, pause and result menus. The code is `src/rooftop/` and `src/game/scenes/lifelike.ts`. The rules, moves and hits are the same simulation; only the picture differs. It keeps its choices under `instinct.lifelike` in the browser. The credits for its pictures and models are in `docs/rooftop-assets.md`.
+- **Lifelike game (the default since 2026-12-25, Chris: "make this now the original game"):** Blaze against a CPU Blaze on three lifelike maps (Garden, Neon city, Rooftop), with its own start, pause, training and result menus. The code is `src/rooftop/` and `src/game/scenes/lifelike.ts`. The rules, moves and hits are the same simulation; only the picture differs. It keeps its choices under `instinct.lifelike` in the browser. The credits for its pictures and models are in `docs/rooftop-assets.md`.
+- **How the lifelike picture moves:** bodies are drawn partway between the last two steps of the fight (`Between` in `src/render/renderer.ts`, `Battle.show`), so slow motion and screens that are not 60 Hz stay smooth. Anything new that moves on these maps must go through `keep()` and `show()`, or it will stutter.
 - **Classic game (`?classic`, or "Classic game" in the start menu):** all six fighters, Gauntlet, Training, five stages and the dark menus. Everything below about looks, menus and stages describes this one.
-- `src/rooftop/mode.ts` lists every address option. `node tools/rooftop/check.ts <same|switch|pad|others|fallback|file|normal|menu>` tests the built game in Chrome (start `npx vite preview --port 4219` first). `same` proves a full match plays out identically in both looks.
+- `src/rooftop/mode.ts` lists every address option. `node tools/rooftop/check.ts <same|switch|pad|others|fallback|file|normal|menu|training>` tests the built game in Chrome (start `npx vite preview --port 4219` first). `same` proves a full match plays out identically in both looks.
 
 ## Stack
 - Vite and TypeScript. Matches draw in 3D with Three.js (`src/render3d/`) on a canvas behind a 2D canvas. The 2D canvas still draws effects, projectiles, the HUD and every menu. No game engine.

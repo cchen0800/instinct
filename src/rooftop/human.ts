@@ -489,15 +489,61 @@ export class HumanBody {
     for (const n in all) {
       const k = n === 'faceB' ? 1 : n === 'blink' ? 0.6 : n.startsWith('look') ? 0.45 : quick;
       this.mood[n] = (this.mood[n] ?? all[n]) + (all[n] - (this.mood[n] ?? all[n])) * k;
-      for (const m of this.faces) {
-        const at = m.morphTargetDictionary?.[n];
-        if (at !== undefined && m.morphTargetInfluences) m.morphTargetInfluences[at] = this.mood[n];
-      }
+      this.shape(n, this.mood[n]);
     }
   }
 
+  /** Set one shape of the face or hands, 0 to 1. */
+  private shape(n: string, k: number): void {
+    for (const m of this.faces) {
+      const at = m.morphTargetDictionary?.[n];
+      if (at !== undefined && m.morphTargetInfluences) m.morphTargetInfluences[at] = k;
+    }
+  }
+
+  /** The body's own give when it is struck: the head whips and the trunk bends away from the blow, then swings back. */
+  private blow = 0;
+  private blowV = 0;
+  private whip = 0;
+  private whipV = 0;
+  private struck = false;
+  /** 0 to 1 over a few steps: the hands reach for the ledge and close on it. */
+  private hang = 0;
+  private recoil(foe: Fighter | null): void {
+    const f = this.f;
+    const hit = f.hitlag > 0 && !!f.pending;
+    this.hang = /^ledge(Hang|Climb)$/.test(f.state) ? Math.min(1, this.hang + 0.25) : 0;
+    if (hit && !this.struck && f.pending) {
+      const from = foe ? Math.sign(f.x - foe.x) * f.facing || -1 : -1;
+      const power = clamp(f.pending.kb / 110, 0.25, 1);
+      const up = Math.sin((f.pending.ang * Math.PI) / 180);
+      this.blowV += from * 2.6 * power;
+      // An uppercut throws the head back, a straight blow snaps it the way it travels.
+      this.whipV += (from * 4.2 - Math.max(0, up) * 2.6) * power;
+    }
+    this.struck = hit;
+    this.blowV += -this.blow * 0.05 - this.blowV * 0.2;
+    this.blow = clamp(this.blow + this.blowV, -13, 13);
+    this.whipV += -(this.whip - this.blow * 0.4) * 0.075 - this.whipV * 0.19;
+    this.whip = clamp(this.whip + this.whipV, -24, 24);
+  }
+
+  /** Fists in a fight, open hands at rest, on the run, in a fall and when struck. */
+  private hands(calm: number, run: number, air: number, limp: number, stepped: boolean): void {
+    if (!stepped) return;
+    const f = this.f;
+    const mo = this.motion;
+    let to = 0.3;
+    if (f.state === 'attack' || /^(shield|shieldStun)$/.test(f.state)) to = 0;
+    else if (/^(ledgeHang|ledgeClimb|grabHold)$/.test(f.state)) to = 0.25;
+    else if (/^(hitstun|tumble|knockdown|downWait|dizzy|shieldBreak|getup|grabbed)$/.test(f.state)) to = 0.75;
+    else to = Math.max(mix(0.3, mix(0.95, 0.12, mo.ready), calm), 0.45 * run, 0.9 * air, 0.8 * limp);
+    this.mood.open = (this.mood.open ?? to) + (to - (this.mood.open ?? to)) * (to < (this.mood.open ?? to) ? 0.32 : 0.1);
+    this.shape('open', this.mood.open);
+  }
+
   /** Every joint's place and turn at the last step and the one before it, for pictures drawn between steps. */
-  private poses: { at: Float32Array; side: number; tips: V3[] }[] = [];
+  private poses: { at: Float32Array; side: number; tips: V3[]; mood: Record<string, number> }[] = [];
   private parts: THREE.Object3D[] = [];
   /** Call once per step, after update. */
   keep(): void {
@@ -505,7 +551,7 @@ export class HumanBody {
     // The older of the two is written over, unless both are still the same one.
     const at = this.poses.length > 1 && this.poses[0].at !== this.poses[1].at ? this.poses[0].at : new Float32Array(this.parts.length * 7);
     this.parts.forEach((o, i) => { o.position.toArray(at, i * 7); o.quaternion.toArray(at, i * 7 + 3); });
-    const now = { at, side: this.root.scale.x, tips: Object.values(this.tips).map((v) => v.clone()) };
+    const now = { at, side: this.root.scale.x, tips: Object.values(this.tips).map((v) => v.clone()), mood: { ...this.mood } };
     this.poses = [this.poses[1] ?? this.poses[0] ?? now, now];
     this.cloth?.settle();
   }
@@ -529,18 +575,27 @@ export class HumanBody {
     this.root.updateMatrixWorld(true);
     Object.values(this.tips).forEach((v, i) => v.lerpVectors(a.tips[i], b.tips[i], k));
     this.cloth?.show(k);
+    for (const n in b.mood) this.shape(n, mix(a.mood[n] ?? b.mood[n], b.mood[n], k));
   }
 
   headPos(out: THREE.Vector3): THREE.Vector3 {
     return out.copy(this.tips.head);
   }
 
-  /** Flash one color over the whole body (a hit, or a held smash). */
+  /** 0 to 1: a soft light over the body while nothing can hit it. */
+  pulse = 0;
+  private shine = 0;
+  private shone = new THREE.Color();
+  /** Light one color over the whole body (a hit, or a held smash). It comes and goes over a few steps. */
   private glow(c: THREE.Color | null, k: number): void {
+    const to = c ? k : this.pulse * 0.05;
+    if (c) this.shone.copy(c);
+    else if (to > 0) this.shone.set('#dfe9ff');
+    this.shine += (to - this.shine) * (c ? 0.5 : 0.22);
+    if (this.shine < 0.0005) this.shine = 0;
     for (const n in this.mats) {
-      const m = this.mats[n];
-      if (c) m.emissive.copy(c);
-      m.emissiveIntensity = c ? k : 0;
+      this.mats[n].emissive.copy(this.shone);
+      this.mats[n].emissiveIntensity = this.shine;
     }
   }
 
@@ -550,7 +605,7 @@ export class HumanBody {
    */
   private pin(bone: string): number {
     const f = this.f;
-    if (f.state === 'ledgeHang' || f.state === 'ledgeClimb') return bone.startsWith('hand') ? 1 : 0;
+    if (f.state === 'ledgeHang' || f.state === 'ledgeClimb') return bone.startsWith('hand') ? smooth(this.hang) : 0;
     if (f.state !== 'attack' || !f.move) return 0;
     let k = 0;
     const alt = bone.replace('hand', 'elbow');
@@ -621,6 +676,7 @@ export class HumanBody {
     // Tired or not, the chest moves less in the middle of a strike.
     const breath = mo.breath * (f.state === 'attack' || f.state === 'hitstun' ? 0.35 : 1);
     this.express(t, foe, foeOut);
+    this.hands(calm, run * go, air, limp, stepped);
     const R = rest as Rest;
     const r0 = R.pos;
     const rig = f.char.rig;
@@ -633,6 +689,7 @@ export class HumanBody {
     const A = armLen(rig);
     const S = SIZE;
     const down = Math.abs(((p.rot % 360) + 360) % 360 - 270) < 40 && f.grounded;
+    if (stepped) this.recoil(foe);
     this.springs(t, down);
     const planted = f.grounded && !down;
     const g = smooth(this.onFeet);
@@ -669,7 +726,7 @@ export class HumanBody {
     chestYaw += drop * 20 * Math.sin(wheel) + limp * 14 * Math.sin(wheel * 0.9 + 1);
     chestYaw = clamp(chestYaw, hipYaw - 48, hipYaw + 48);
     const lean = mo.to('lean', mix(mix(flat.t, mix(3, 17, run) * (mo.gait.speed < 0 ? -0.3 : 1), go), mix(1, 7, mo.ready) + 1.2 * mo.drift(390, 5), calm), loose ? 0.7 : 0.9, loose) + this.sway * mix(0.4, 1, g)
-      + air * (6 + clamp(f.vx * f.facing, -1, 1) * 7) + drop * (4 + 11 * Math.sin(wheel * 0.62)) + limp * 9 * Math.sin(wheel * 1.3);
+      + air * (6 + clamp(f.vx * f.facing, -1, 1) * 7) + drop * (4 + 11 * Math.sin(wheel * 0.62)) + limp * 9 * Math.sin(wheel * 1.3) + this.blow;
 
     const place = (yaw: number, tilt: number) => qAxis(0, 0, 1, -tilt).multiply(qAxis(0, 1, 0, yaw)).multiply(FACE);
     const qp = place(hipYaw, lean * 0.35);
@@ -873,7 +930,8 @@ export class HumanBody {
       faceYaw += limp * 18 * Math.sin(wheel * 0.8);
     }
     faceYaw = mo.to('faceYaw', faceYaw + 5 * calm * mo.drift(330, 8), 0.75) * (1 - even);
-    headTilt = mo.to('headTilt', headTilt + 1.8 * calm * mo.drift(270, 9), 0.75) - breath * 0.5;
+    // The head nods on a landing, and whips when the body is struck.
+    headTilt = mo.to('headTilt', headTilt + 1.8 * calm * mo.drift(270, 9), 0.75) - breath * 0.5 + this.whip + clamp(this.dip, 0, 1.7) * 7 * g;
     world.head = place(faceYaw, headTilt + 6);
     world.neck = qc.clone().slerp(world.head, 0.5);
     this.bone.pelvis.position.copy(pelvis).divideScalar(S);
@@ -951,24 +1009,26 @@ export class HumanBody {
       py = mo.to('pivotY', py);
     }
     this.spin.position.set(px, py, 0);
-    this.spin.rotation.z = -(mo.roll(p.rot, f.state === 'attack') + drop * 9 * Math.sin(wheel * 0.45 + 0.6)) * DEG;
+    const tilt = -(mo.roll(p.rot, f.state === 'attack', f.state === 'hitstun') + drop * 9 * Math.sin(wheel * 0.45 + 0.6)) * DEG;
     // The drawings show a spin by squeezing the picture from its full width to its mirror image. Here the body
     // really turns: the width is the cosine of the angle, so the fists stay on the game's hit points.
     const cos = clamp(p.sx, -1, 1);
     if (Math.abs(cos - this.lastWide) > 0.01) this.half = cos < this.lastWide ? 1 : -1;
     this.lastWide = cos;
-    this.spin.rotation.y = this.half * Math.acos(cos);
+    // All three angles are set each time: show() may have left the same pose written in another way.
+    this.spin.rotation.set(0, this.half * Math.acos(cos), tilt);
     this.model.position.set(-px, -py, 0);
     this.spin.position.y = mix(py, Math.max(py - 0.55, 1.25), flatOut);
     this.root.position.set(f.x, f.y, 0);
     // The game flips a fighter in one step. Here they turn around: from the old side, past the camera, to the new one.
     this.root.scale.set(facing, 1, 1);
-    this.root.rotation.y = -(about > 90 ? 180 - about : about) * DEG * facing;
+    this.root.rotation.set(0, -(about > 90 ? 180 - about : about) * DEG * facing, 0);
     this.root.updateMatrixWorld(true);
     for (const k of ['handN', 'handF', 'footN', 'footF'] as const) this.tips[k].applyMatrix4(mA.copy(this.model.matrixWorld).multiply(mB.makeScale(1 / S, 1 / S, 1 / S)));
     this.cloth?.update(mo.advance, this.root.matrixWorld, t);
     this.bone.head.getWorldPosition(this.tips.head);
     this.tips.head.y += 0.9;
-    this.glow(tint, 0.07);
+    // Steady light needs far less than a flicker did, or the clothes wash out.
+    this.glow(tint, f.state === 'attack' ? 0.035 : 0.014);
   }
 }

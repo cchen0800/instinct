@@ -58,14 +58,16 @@ class Actor {
     // The nearest other fighter still in the match: the one to keep an eye on.
     let foe: Fighter | null = null;
     for (const o of m.fighters) if (o !== f && o.state !== 'dead' && (!foe || Math.abs(o.x - f.x) < Math.abs(foe.x - f.x))) foe = o;
-    const blink = f.isIntangible() && (f.invincible > 0 || f.state === 'respawn') && t % 8 < 4;
-    const seen = f.state !== 'dead' && !blink;
+    // The original body flickers while nothing can hit it. The lifelike one glows softly instead.
+    const safe = f.isIntangible() && (f.invincible > 0 || f.state === 'respawn');
+    const seen = f.state !== 'dead';
     if (this.old) this.old.update(t);
     if (this.human) {
       this.human.root.visible = seen;
       let tint: THREE.Color | null = null;
-      if (f.hitlag > 0 && f.pending && f.hitlag % 4 < 2) tint = WHITE;
-      if (f.state === 'attack' && f.charging && t % 6 < 3) tint = CHARGE;
+      if (f.hitlag > 0 && f.pending) tint = WHITE;
+      if (f.state === 'attack' && f.charging) tint = CHARGE;
+      this.human.pulse = safe ? 0.5 + 0.5 * Math.sin(t * 0.16) : 0;
       this.human.clothRounds = this.lite ? 2 : 3;
       if (seen) this.human.update(f.display, tint, t, foe, m.fighters.some((o) => o !== f && o.state === 'dead'));
     }
@@ -266,6 +268,10 @@ export class RooftopWorld {
 
   /** Set by the renderer when pictures fall between game steps: the share of the way to the last step. */
   between: number | null = null;
+  /** The same for the bodies, which creep on while a finishing blow holds everything else still. */
+  bodyPart = 1;
+  /** Where the picture is between two ticks of the screen's own clock, from -1 to 0. Grass and rain keep real time. */
+  clock = 0;
   /** One game step's work, done once however many pictures are drawn of it. */
   advance(m: Match, t: number): void {
     if (this.match !== m) this.setMatch(m);
@@ -366,7 +372,7 @@ export class RooftopWorld {
     c.updateMatrixWorld();
     const k = this.between;
     // The world's clock runs between steps too, so grass and rain move evenly.
-    if (k !== null) t += k - 1;
+    if (k !== null) t += this.clock;
     this.sky?.position.copy(c.position);
     this.rig?.aim(0, 8);
     this.city?.update(t, c.position);
@@ -375,7 +381,7 @@ export class RooftopWorld {
     for (const a of this.actors) {
       a.lite = this.lite;
       if (k === null) a.update(m, t);
-      else a.show(m, k);
+      else a.show(m, this.bodyPart);
       a.detail(vh < 26);
     }
     if (k === null) this.limbs(t);

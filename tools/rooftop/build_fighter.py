@@ -180,7 +180,7 @@ def rot(axis, deg):
     K = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]])
     return np.eye(3) + np.sin(t) * K + (1 - np.cos(t)) * K @ K
 
-local = {}  # bone -> (3x3 rotation about its head)
+local, loose = {}, {}  # bone -> (3x3 rotation about its head)
 for s in 'LR':
     wrist = head[f'wrist.{s}']
     mid = head[f'finger3-1.{s}'] - wrist
@@ -191,10 +191,13 @@ for s in 'LR':
         for k, deg in ((1, 78), (2, 98), (3, 62)):
             b = f'finger{f}-{k}.{s}'; d = tail[b] - head[b]
             local[b] = rot(np.cross(d / np.linalg.norm(d), n), deg)
+            # A hand at ease: fingers a little bent, the small ones more.
+            loose[b] = rot(np.cross(d / np.linalg.norm(d), n), (14 + 3 * f, 20 + 3 * f, 12 + 2 * f)[k - 1])
     ac = across / np.linalg.norm(across)
     for k, deg, mix in ((1, 28, .6), (2, 34, 1.3), (3, 48, 1.6)):
         b = f'finger1-{k}.{s}'; d = tail[b] - head[b]
         local[b] = rot(np.cross(d / np.linalg.norm(d), n + ac * mix), deg)
+        loose[b] = rot(np.cross(d / np.linalg.norm(d), n + ac * mix), (4, 8, 14)[k - 1])
 SCALE = {'wrist.L': 1.16, 'wrist.R': 1.16, 'head': 1.05, 'foot.L': 1.05, 'foot.R': 1.05}
 M4 = {}
 def mat(b):
@@ -205,9 +208,13 @@ def mat(b):
     M4[b] = mat(p) @ m if p else m
     return M4[b]
 BM = np.stack([mat(b) for b in names])
-def posed(v, w): return np.einsum('vb,bij,vj->vi', w, BM, np.concatenate([v, np.ones((len(v), 1))], 1))[:, :3]
+fists, local, M4 = (local, M4), loose, {}
+BM_OPEN = np.stack([mat(b) for b in names])
+local, M4 = fists
+def posed(v, w, bm=None): return np.einsum('vb,bij,vj->vi', w, BM if bm is None else bm, np.concatenate([v, np.ones((len(v), 1))], 1))[:, :3]
 for n, p in parts.items():
     p['m'] = {m: posed(v, p['w']) for m, v in moves.get(n, {}).items()}
+    if n == 'gloves': p['m']['open'] = posed(p['v'], p['w'], BM_OPEN)
     p['v'] = posed(p['v'], p['w'])
 
 # ---------------------------------------------------------------- smooth surfaces
