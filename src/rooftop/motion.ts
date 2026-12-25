@@ -163,6 +163,11 @@ export class Motion {
     this.clock = f.id * 977;
   }
 
+  /** Game steps since the last drawing, or -1 after a cut (a new match, a return to the stage). */
+  get advance(): number {
+    return this.snap ? -1 : this.steps;
+  }
+
   /** Call once per drawing, before anything else. t: the game's step count. */
   begin(f: Fighter, t: number, foe: Fighter | null): void {
     const gap = t - this.at;

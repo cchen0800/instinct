@@ -17,6 +17,7 @@ import denimN from '../assets/neon/denim_fabric_04-normal.webp?url';
 import denimC from '../assets/neon/denim_fabric_04-color.webp?url';
 import hideN from '../assets/neon/leather_white-normal.webp?url';
 import { rooftop } from './mode.ts';
+import { Cloth, loadCloth } from './cloth.ts';
 import { Motion } from './motion.ts';
 import glbUrl from '../assets/rooftop/blaze.glb?url';
 import browsUrl from '../assets/rooftop/brows.webp?url';
@@ -77,8 +78,11 @@ export function loadHuman(): Promise<void> {
   // ?breakmodel tests the fallback: the model "fails" and the original body must appear.
   const broken = new URLSearchParams(location.search).has('breakmodel');
   const glb = broken ? Promise.reject(new Error('breakmodel')) : new GLTFLoader().loadAsync(glbUrl);
+  // Without the cloth pattern the clothes simply follow the body, as they did before.
+  const cloth = loadCloth().catch((e) => console.warn('Cloth pattern did not load', e));
   waiting = Promise.all([glb, ...TEX.map(([, u]) => tl.loadAsync(u))])
-    .then(([g, ...ts]) => {
+    .then(async ([g, ...ts]) => {
+      await cloth;
       const tex: Record<string, THREE.Texture> = {};
       TEX.forEach(([k, , srgb], i) => {
         const t = ts[i] as THREE.Texture;
@@ -404,8 +408,20 @@ export class HumanBody {
     this.model.scale.setScalar(SIZE);
     this.spin.add(this.model);
     this.root.add(this.spin);
+    const suit = this.model.getObjectByName('suit') as THREE.SkinnedMesh | undefined;
+    // ?nocloth: clothes that only follow the body, to compare speed.
+    if (suit?.isSkinnedMesh && Cloth.ready() && !/[?&]nocloth/.test(location.search)) {
+      this.cloth = new Cloth(suit, SIZE);
+      suit.visible = false;
+      this.root.add(this.cloth.mesh);
+    }
+  }
+  /** Fewer rounds of cloth work on a busy Mac. */
+  set clothRounds(n: number) {
+    if (this.cloth) this.cloth.rounds = n;
   }
 
+  private cloth: Cloth | null = null;
   private scalp: THREE.SkinnedMesh | null = null;
   private faces: THREE.SkinnedMesh[] = [];
   /** Every strand of hair in close-ups, about a third of them at fighting distance. */
@@ -888,6 +904,7 @@ export class HumanBody {
     this.root.rotation.y = -(about > 90 ? 180 - about : about) * DEG * facing;
     this.root.updateMatrixWorld(true);
     for (const k of ['handN', 'handF', 'footN', 'footF'] as const) this.tips[k].applyMatrix4(mA.copy(this.model.matrixWorld).multiply(mB.makeScale(1 / S, 1 / S, 1 / S)));
+    this.cloth?.update(mo.advance, this.root.matrixWorld, t);
     this.bone.head.getWorldPosition(this.tips.head);
     this.tips.head.y += 0.9;
     this.glow(tint, 0.07);

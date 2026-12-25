@@ -231,9 +231,34 @@ def smooth(p):
     even = sparse.diags(np.where(on, .75, 1 - val * beta)) + sparse.diags(np.where(on, 0, beta)) @ A + sparse.diags(np.where(on, .25 / bv, 0)) @ B
     S = sparse.vstack([even, odd]).tocsr()
     ut, ft = np.unique(p['ft'], return_inverse=True); ft = ft.reshape(-1, 3); ue, uinv, _, _ = edges(ft); vt = p['vt'][ut]
-    return dict(v=S @ p['v'][used], w=S @ p['w'][used], m={q: S @ x[used] for q, x in p['m'].items()}, f=split(f, inv, n), vt=np.concatenate([vt, (vt[ue[:, 0]] + vt[ue[:, 1]]) / 2]), ft=split(ft, uinv, len(ut)))
+    return dict(S=S, used=used, tri=f, v=S @ p['v'][used], w=S @ p['w'][used], m={q: S @ x[used] for q, x in p['m'].items()}, f=split(f, inv, n), vt=np.concatenate([vt, (vt[ue[:, 0]] + vt[ue[:, 1]]) / 2]), ft=split(ft, uinv, len(ut)))
 # Passers-by stand far back: they wear the plain versions, a quarter of the shapes.
-low = {f'far_{n}': dict(parts[n], m={'faceB': parts[n]['m']['faceB']} if parts[n]['m'] else {}) for n in ('suit', 'skin')}
+# The fighters' clothes hang loose: jeans wider toward the cuff, the jacket toward its hem.
+from scipy.sparse.csgraph import connected_components
+def looser(p):
+    used, f = np.unique(p['f'], return_inverse=True); f = f.reshape(-1, 3); n = len(used); v = p['v'][used]
+    k, lab = connected_components(sparse.coo_matrix((np.ones(3 * len(f)), (f.ravel(), np.roll(f, 1, 1).ravel())), (n, n)), False)
+    kind = np.full(n, 'fixed', object)                       # shirt, tie, buttons: they stay on the body
+    for i in range(k):
+        m = lab == i; lo, hi = v[m].min(0), v[m].max(0)
+        if lo[1] < -5: kind[m] = 'jeans'
+        elif m.sum() > 1000: kind[m] = 'jacket'
+    e, inv, cnt, _ = edges(f); rim = np.zeros(n, bool); rim[e[cnt == 1].ravel()] = True
+    nor = np.zeros_like(v); fn = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+    for q in range(3): np.add.at(nor, f[:, q], fn)
+    nor /= np.maximum(np.linalg.norm(nor, axis=1, keepdims=True), 1e-9)
+    y, out = v[:, 1], np.abs(v[:, 0]); jeans, jacket = kind == 'jeans', kind == 'jacket'; sleeve = jacket & (out > 2.25)
+    ramp = lambda t: np.clip(t, 0, 1) ** 2 * (3 - 2 * np.clip(t, 0, 1))
+    reach = (np.abs(v[:, 0]) - 2.25) / 3.4                     # along the arm, shoulder 0 to cuff 1
+    wide = np.where(jeans, .03 + .30 * ramp((1.2 - y) / 8), 0) + np.where(jacket & ~sleeve, .02 + .20 * ramp((5.2 - y) / 4.6), 0) + np.where(sleeve, .10 * ramp(reach * 4) * ramp((1 - reach) * 5), 0)
+    free = np.where(jeans, .85 * ramp((1.7 - y) / 6.5), 0) + np.where(jacket & ~sleeve, .75 * ramp((5.4 - y) / 4.4), 0) + np.where(sleeve, .42 * ramp(reach * 5) * ramp((1 - reach) * 7), 0)
+    spare = np.where(jeans, .015 + .075 * ramp((0 - y) / 6), 0) + np.where(jacket & ~sleeve, .025, 0) + np.where(sleeve, .055 * ramp(reach * 4), 0)
+    v2 = v + nor * wide[:, None]
+    p['v'] = p['v'].copy(); p['v'][used] = v2
+    return dict(used=used, kind=kind, free=free, spare=spare)
+suit0 = {k: (v.copy() if hasattr(v, 'copy') else v) for k, v in parts['suit'].items()}; hang = looser(parts['suit'])
+low = {f'far_{n}': dict(suit0 if n == 'suit' else parts[n], m={'faceB': parts[n]['m']['faceB']} if parts[n]['m'] else {}) for n in ('suit', 'skin')}
+base_suit = dict(parts['suit']); base_suit_tri = np.unique(base_suit['f'], return_inverse=True)[1].reshape(-1, 3)
 for n in ('suit', 'skin'): parts[n] = smooth(parts[n])
 
 # The head gets most of its own picture. Its corner of the old picture (right side) is spread over
@@ -308,7 +333,7 @@ def pack(p):
     u, inv = np.unique(key, axis=0, return_inverse=True)
     top, tw = reduce(p['w'])
     uv = p['vt'][u[:, 1]].copy(); uv[:, 1] = 1 - uv[:, 1]
-    return dict(pos=v[u[:, 0]], nor=n[u[:, 0]], uv=uv, j=top[u[:, 0]], w=tw[u[:, 0]], idx=inv.reshape(-1), morphs=[((x - v)[u[:, 0]], (normals(x) - n)[u[:, 0]]) for x in p['m'].values()])
+    return dict(corner=u[:, 0], pos=v[u[:, 0]], nor=n[u[:, 0]], uv=uv, j=top[u[:, 0]], w=tw[u[:, 0]], idx=inv.reshape(-1), morphs=[((x - v)[u[:, 0]], (normals(x) - n)[u[:, 0]]) for x in p['m'].values()])
 
 ground = parts['shoes']['v'][:, 1].min()
 EYE[1] -= ground; hb[1] -= ground
@@ -340,6 +365,7 @@ for name, p in parts.items():
     # A part keeps only the shapes that move it.
     p['m'] = {k: v for k, v in p['m'].items() if np.abs(v - p['v']).max() > 2e-3}
     m = pack(p)
+    if name == 'suit': suit_corner = m['corner']
     at = {'POSITION': acc(m['pos'].astype('<f4'), 5126, 'VEC3', 34962, True), 'NORMAL': acc(m['nor'].astype('<f4'), 5126, 'VEC3', 34962),
           'TEXCOORD_0': acc(m['uv'].astype('<f4'), 5126, 'VEC2', 34962), 'JOINTS_0': acc(m['j'].astype('u1'), 5121, 'VEC4', 34962), 'WEIGHTS_0': acc(m['w'].astype('<f4'), 5126, 'VEC4', 34962)}
     ix = acc(m['idx'].astype('<u2' if len(m['pos']) < 65536 else '<u4'), 5123 if len(m['pos']) < 65536 else 5125, 'SCALAR', 34963)
@@ -354,6 +380,39 @@ g = {'extensionsUsed': ['KHR_mesh_quantization'], 'extensionsRequired': ['KHR_me
 js = json.dumps(g, separators=(',', ':')).encode(); js += b' ' * (-len(js) % 4)
 with open(f'{OUT}/blaze.glb', 'wb') as fh:
     fh.write(struct.pack('<4sII', b'glTF', 2, 28 + len(js) + len(blob)) + struct.pack('<I4s', len(js), b'JSON') + js + struct.pack('<I4s', len(blob), b'BIN\0') + blob)
+# ---------------------------------------------------------------- cloth
+def cloth():
+    """What the game needs to hang the clothes: points with weight, the threads between them, and how the drawn surface follows the points."""
+    p = parts['suit']; S1 = p['S'].tocsr(); kind = hang['kind']; nb = len(kind); ns = S1.shape[0]
+    # Jeans are simulated at the drawn fineness, everything else at the coarser one.
+    jeans_f = np.array([(kind[S1.indices[S1.indptr[i]:S1.indptr[i + 1]]] == 'jeans').all() for i in range(ns)])
+    coarse = np.flatnonzero(kind != 'jeans'); fine = np.flatnonzero(jeans_f); n = len(coarse) + len(fine)
+    ci = np.full(nb, -1); ci[coarse] = np.arange(len(coarse)); fi = np.full(ns, -1); fi[fine] = len(coarse) + np.arange(len(fine))
+    bv = base_suit['v'][hang['used']].copy(); bv[:, 1] -= ground; bw = base_suit['w'][hang['used']]
+    pos = np.concatenate([bv[coarse], p['v'][fine]]); w = np.concatenate([bw[coarse], p['w'][fine]])
+    free = np.concatenate([hang['free'][coarse], (S1 @ hang['free'])[fine]]); spare = np.concatenate([hang['spare'][coarse], (S1 @ hang['spare'])[fine]])
+    bf = base_suit_tri; f = np.concatenate([ci[bf[(kind[bf] != 'jeans').all(1)]], fi[p['f'][jeans_f[p['f']].all(1)]]]); assert f.min() >= 0
+    e, inv, cnt, opp = edges(f); order = np.argsort(inv, kind='stable'); si = inv[order]; two = np.flatnonzero((si[1:] == si[:-1])); bend = np.stack([opp[order[two]], opp[order[two + 1]]], 1)
+    # The drawn surface: each of its corners is a mix of a few points.
+    ptr, idx, wt = [0], [], []
+    for i in range(ns):
+        if jeans_f[i]: idx.append(fi[i]); wt.append(1.)
+        else:
+            a, b = S1.indptr[i], S1.indptr[i + 1]; idx += ci[S1.indices[a:b]].tolist(); wt += S1.data[a:b].tolist()
+        ptr.append(len(idx))
+    assert min(idx) >= 0
+    from scipy.spatial import cKDTree
+    dist, mir = cKDTree(pos).query(pos * [-1, 1, 1]); print('cloth', n, 'points', len(e), 'threads', len(bend), 'stiffeners', ns, 'drawn corners; mirror gap', np.percentile(dist, [50, 99]).round(3))
+    nor = np.zeros_like(pos); fn = np.cross(pos[f[:, 1]] - pos[f[:, 0]], pos[f[:, 2]] - pos[f[:, 0]])
+    for q in range(3): np.add.at(nor, f[:, q], fn)
+    nor /= np.maximum(np.linalg.norm(nor, axis=1, keepdims=True), 1e-9)
+    top, tw = reduce(w); L = lambda ed: np.linalg.norm(pos[ed[:, 0]] - pos[ed[:, 1]], axis=1)
+    ln = L(e) * (1 + (spare[e[:, 0]] + spare[e[:, 1]]) / 2)
+    live = (free[e] > .002).any(1); e, ln = e[live], ln[live]; bend = bend[(free[bend] > .002).any(1)]
+    head = np.array([n, len(e), len(bend), ns, len(idx), len(p['f']), len(suit_corner)], '<u4')
+    with open(f'{OUT}/cloth.bin', 'wb') as fh:
+        for a, t in ((head, '<u4'), (pos, '<f4'), (nor, '<f4'), (tw, '<f4'), (free, '<f4'), (ln, '<f4'), (L(bend), '<f4'), (wt, '<f4'), (ptr, '<u4'), (top, '<u2'), (mir, '<u2'), (e, '<u2'), (bend, '<u2'), (idx, '<u2'), (p['f'], '<u2'), (suit_corner, '<u2')): fh.write(np.asarray(a).astype(t).tobytes())
+cloth()
 for n in ('pelvis', 'chest', 'neck', 'head', 'armR', 'foreR', 'handR', 'thighR', 'shinR', 'footR'): print(n, bpos[bi[n]].round(2))
 print('height', parts['skin']['v'][:, 1].max().round(2), parts['hairA']['v'][:, 1].max().round(2))
 

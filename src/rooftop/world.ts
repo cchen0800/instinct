@@ -28,6 +28,7 @@ class Actor {
   private old: FighterView | null = null;
   private blob: THREE.Mesh;
   readonly f: Fighter;
+  lite = false;
 
   constructor(f: Fighter, blobTex: THREE.Texture) {
     this.f = f;
@@ -63,6 +64,7 @@ class Actor {
       let tint: THREE.Color | null = null;
       if (f.hitlag > 0 && f.pending && f.hitlag % 4 < 2) tint = WHITE;
       if (f.state === 'attack' && f.charging && t % 6 < 3) tint = CHARGE;
+      this.human.clothRounds = this.lite ? 2 : 3;
       if (seen) this.human.update(f.display, tint, t, foe, m.fighters.some((o) => o !== f && o.state === 'dead'));
     }
     // The soft dark patch where feet meet concrete. It shrinks and fades as he rises.
@@ -240,7 +242,7 @@ export class RooftopWorld {
 
   private seenAt = -1;
   private wasCam = new THREE.Vector3();
-  private spots = Array.from({ length: 8 }, () => ({ x: 0, y: 0, wx: 0, wy: 0, on: false }));
+  private spots = Array.from({ length: 8 }, () => ({ wx: 0, wy: 0, wz: 0, on: false }));
   /** Tells the finish how far each fist and foot moved across the picture since the last step. */
   private smear(t: number, vh: number): void {
     const post = this.neon?.post;
@@ -256,6 +258,17 @@ export class RooftopWorld {
     else post.pan.set(dx, dy).multiplyScalar(0.9);
     post.wide = 1.25 / vh;
     const p = new THREE.Vector3();
+    const names = ['handN', 'handF', 'footN', 'footF'] as const;
+    // Halfway through a turn the body is mirrored, and its two hands and two feet trade names. Follow the limb itself.
+    for (let i = 0; i < 8; i += 2) {
+      const tips = this.actors[i >> 2]?.tips();
+      const a = this.spots[i], b = this.spots[i + 1];
+      if (!tips || !a.on || !b.on) continue;
+      const u = tips[names[i & 3]], v = tips[names[(i & 3) + 1]];
+      const gap = (o: typeof a, w: THREE.Vector3) => Math.hypot(o.wx - w.x + f.x, o.wy - w.y + f.y, o.wz - w.z);
+      const f = this.actors[i >> 2].f;
+      if (gap(a, v) + gap(b, u) < gap(a, u) + gap(b, v)) [this.spots[i], this.spots[i + 1]] = [b, a];
+    }
     for (let i = 0; i < 8; i++) {
       const a = this.actors[i >> 2];
       const tips = a?.tips();
@@ -266,17 +279,20 @@ export class RooftopWorld {
         o.on = false;
         continue;
       }
-      const w = tips[(['handN', 'handF', 'footN', 'footF'] as const)[i & 3]];
+      const w = tips[names[i & 3]];
       p.copy(w).project(this.cam);
       const x = p.x / 2 + 0.5, y = p.y / 2 + 0.5;
-      const d = Math.hypot(w.x - o.wx, w.y - o.wy);
+      // Only the limb's own movement counts. The whole body rushing along stays sharp, as the camera follows it.
+      const rx = w.x - a.f.x, ry = w.y - a.f.y;
+      const d = Math.hypot(rx - o.wx, ry - o.wy);
       // Slow movement stays sharp. A jump right across the stage is a restart, not a movement.
       if (near && o.on && d > 1.1 && d < 14) {
         // At most 3.2 units long, so a very fast blow blurs the fist and not the whole body.
         const k = Math.min(1, (d - 1.1) / 1.2, 3.2 / d);
-        to.set(x + (o.x - x) * k, y + (o.y - y) * k, x, y);
+        p.set(w.x + (o.wx - rx) * k, w.y + (o.wy - ry) * k, w.z).project(this.cam);
+        to.set(p.x / 2 + 0.5, p.y / 2 + 0.5, x, y);
       }
-      Object.assign(o, { x, y, wx: w.x, wy: w.y, on: true });
+      Object.assign(o, { wx: rx, wy: ry, wz: w.z, on: true });
     }
   }
 
@@ -305,6 +321,7 @@ export class RooftopWorld {
     this.roof?.update(m, t, c.position);
     this.neon?.update(m, t, c);
     for (const a of this.actors) {
+      a.lite = this.lite;
       a.update(m, t);
       a.detail(vh < 26);
     }
