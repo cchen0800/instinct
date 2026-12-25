@@ -83,8 +83,18 @@ export const outfitOf = (f: Fighter): 'A' | 'B' => (Math.max(0, f.char.palettes.
 
 function materials(o: 'A' | 'B'): Record<string, THREE.MeshStandardMaterial> {
   const t = (kit as Kit).tex;
-  const M = (p: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ envMapIntensity: 1, ...p });
-  const hair = M({ map: t['hair' + o], roughness: 0.5, alphaTest: 0.42, side: THREE.DoubleSide });
+  const M = (p: THREE.MeshStandardMaterialParameters) => {
+    const m = new THREE.MeshStandardMaterial({ envMapIntensity: 1, ...p });
+    // A thin edge of evening sky around the body, so he stands out against a dark tower.
+    m.onBeforeCompile = (sh) => {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
+        float edge = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.2);
+        outgoingLight += edge * mix(vec3(0.95, 0.46, 0.20), vec3(0.30, 0.44, 0.80), smoothstep(-0.5, 0.35, normal.x)) * (0.55 + 0.45 * max(normal.y, 0.0));
+        #include <opaque_fragment>`);
+    };
+    return m;
+  };
+  const hair = M({ map: t['hair' + o], roughness: 0.5, alphaTest: 0.3, alphaToCoverage: true, side: THREE.DoubleSide });
   const suit = M({ map: t['suit' + o], normalMap: t.suitN, roughnessMap: t.suitOrm, aoMap: t.suitOrm, roughness: 1, side: THREE.DoubleSide });
   suit.normalScale.set(1.5, 1.5);
   return {
@@ -469,6 +479,6 @@ export class HumanBody {
     for (const k of ['handN', 'handF', 'footN', 'footF'] as const) this.tips[k].applyMatrix4(mA.copy(this.model.matrixWorld).multiply(mB.makeScale(1 / S, 1 / S, 1 / S)));
     this.bone.head.getWorldPosition(this.tips.head);
     this.tips.head.y += 0.9;
-    this.glow(tint, 0.34);
+    this.glow(tint, 0.07);
   }
 }

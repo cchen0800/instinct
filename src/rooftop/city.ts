@@ -2,7 +2,10 @@
 // original. It is a handful of draw calls: towers are copies of one box, and their windows, lit rooms
 // and reflections are worked out on the graphics card, with no textures.
 import * as THREE from 'three';
-import { SKY_GLSL, SUN, SUN_COLOR, skyUniforms } from './light.ts';
+import { SKY_GLSL, SUN_COLOR, skyUniforms } from './light.ts';
+
+/** The same sun as the roof's, turned a little so towers glow on their left side and rest in shade in front. */
+const CITY_SUN = new THREE.Vector3(-0.92, 0.3, -0.1).normalize();
 
 /** Street level. The roof is about 100 meters up. */
 export const GROUND = -860;
@@ -14,8 +17,10 @@ vec3 haze(vec3 c, vec3 wp) {
   vec3 air = skyColor(normalize(vec3(dir.x, 0.035, dir.z)));
   // Thicker near the ground, like evening smog.
   float low = 1.0 + 1.1 * (1.0 - smoothstep(-860.0, 100.0, wp.y));
-  float k = 1.0 - exp(-d * 0.000165 * low);
-  return mix(c, air * 0.86, k);
+  float k = 1.0 - exp(-pow(d * 0.00021 * low, 1.25));
+  // Near haze is the blue of evening shade. Only far away does it take the color of the glowing sky.
+  vec3 cool = vec3(0.075, 0.098, 0.160) + air * 0.20;
+  return mix(c, mix(cool, air * 0.80, smoothstep(1200.0, 7500.0, d)), k);
 }
 `;
 
@@ -46,8 +51,8 @@ void main() {
     float n = fbm(p * vec2(0.55, 1.5) + vec2(3.1, 0.7));
     float k = smoothstep(0.50, 0.78, n) * smoothstep(0.01, 0.12, d.y);
     float side = clamp(dot(normalize(d.xz), normalize(uGlow.xz)) * 0.5 + 0.5, 0.0, 1.0);
-    vec3 lit = mix(vec3(0.62, 0.36, 0.40), vec3(1.5, 0.66, 0.34), side * side);
-    vec3 cl = mix(vec3(0.20, 0.19, 0.29), lit, smoothstep(0.52, 0.72, fbm(p * vec2(0.55, 1.5) + vec2(3.0, 0.86))));
+    vec3 lit = mix(vec3(0.46, 0.25, 0.26), vec3(2.0, 0.78, 0.24), pow(side, 2.2));
+    vec3 cl = mix(vec3(0.105, 0.11, 0.20), lit, smoothstep(0.52, 0.72, fbm(p * vec2(0.55, 1.5) + vec2(3.0, 0.86))));
     c = mix(c, cl, k * 0.72);
   }
   gl_FragColor = vec4(c, 1.0);
@@ -83,33 +88,54 @@ void main() {
   float sun = max(dot(n, uSun), 0.0);
   vec3 toCam = normalize(uCam - vW);
   // Light on plain wall: the warm sun on faces turned to it, cool sky on the rest.
-  vec3 amb = mix(vec3(0.16, 0.17, 0.24), vec3(0.30, 0.30, 0.40), n.y * 0.5 + 0.5);
-  vec3 wall = vTint * (amb + uSunColor * sun * 1.7);
+  vec3 amb = mix(vec3(0.052, 0.072, 0.128), vec3(0.120, 0.140, 0.225), n.y * 0.5 + 0.5);
+  vec3 wall = vTint * (amb * 1.25 + uSunColor * sun * 3.4);
   vec3 c;
   if (n.y > 0.5) {
     c = wall * (0.55 + 0.25 * vn(vW.xz * 0.05));
   } else {
     float u = abs(vLN.x) > 0.5 ? vL.z : vL.x, v = vL.y + vH * 0.5;
     vec2 size = vLook.zw; vec2 q = vec2(u, v) / size; vec2 id = floor(q), f = fract(q);
-    vec2 fw = fwidth(q);
-    // Style: 0 windows cut in stone, 1 glass with thin bars, 2 long bands of glass.
-    vec2 pad = vLook.y < 0.5 ? vec2(0.24, 0.22) : vLook.y < 1.5 ? vec2(0.05, 0.05) : vec2(0.0, 0.24);
+    vec2 fw = max(fwidth(q), vec2(1e-4));
+    float blur = smoothstep(0.35, 0.9, max(fw.x, fw.y));
+    // Style: 0 windows cut in stone, 1 glass with thin bars, 2 long bands of glass, 3 a lit office floor.
+    vec2 pad = vLook.y < 0.5 ? vec2(0.22, 0.20) : vLook.y < 1.5 ? vec2(0.045, 0.06) : vLook.y < 2.5 ? vec2(0.0, 0.25) : vec2(0.02, 0.07);
     vec2 e = smoothstep(pad - fw, pad + fw, f) * smoothstep(pad - fw, pad + fw, 1.0 - f);
     if (pad.x == 0.0) e.x = 1.0;
     float area = (1.0 - 2.0 * pad.x) * (1.0 - 2.0 * pad.y);
-    float win = mix(e.x * e.y, area, smoothstep(0.35, 0.9, max(fw.x, fw.y)));
+    float win = mix(e.x * e.y, area, blur);
+    // A thin upright bar splits each pane, and the wall above throws a shadow on the glass.
+    float bar = vLook.y < 0.5 ? smoothstep(0.02, 0.05, abs(f.x - 0.5)) : vLook.y > 1.5 && vLook.y < 2.5 ? smoothstep(0.02, 0.06, abs(fract(q.x) - 0.5) ) : 1.0;
+    win *= mix(bar, 0.94, max(blur, smoothstep(0.02, 0.09, fw.x)));
+    float shade = mix(smoothstep(0.0, 0.26, 1.0 - pad.y - f.y) * 0.65 + 0.35, 0.8, blur);
     float r = h21(id + vLook.x * 91.7);
-    float room = h21(vec2(floor(id.x / 3.0), id.y) + vLook.x * 37.0);
-    vec3 refl = skyColor(reflect(-toCam, n) + vec3(0.0, 0.03 * (r - 0.5), 0.0));
-    float fres = 0.32 + 0.6 * pow(1.0 - max(dot(toCam, n), 0.0), 3.0);
-    vec3 glass = vec3(0.020, 0.026, 0.036) + refl * fres * (0.75 + 0.35 * r);
-    float on = step(0.80, r * 0.55 + room * 0.45);
-    vec3 lamp = mix(vec3(1.0, 0.62, 0.30), vec3(0.85, 0.90, 1.0), step(0.86, room));
-    glass += lamp * on * (0.35 + 0.8 * r) * (0.55 + 0.45 * smoothstep(0.1, 0.6, f.y));
-    // Floors stained by weather, darker toward the street.
-    wall *= 0.86 + 0.22 * vn(vec2(u * 0.06, v * 0.02) + vLook.x * 9.0);
+    float room = h21(vec2(floor(id.x / 4.0), id.y) + vLook.x * 37.0);
+    vec3 refl = skyColor(reflect(-toCam, n) + vec3(0.02 * (r - 0.5), 0.05 * (r - 0.5), 0.0));
+    float fres = 0.26 + 0.66 * pow(1.0 - max(dot(toCam, n), 0.0), 3.0);
+    vec3 glass = (vec3(0.010, 0.013, 0.020) + refl * fres * (0.65 + 0.5 * r)) * shade;
+    float on = step(0.72 + 0.16 * fract(vLook.x * 7.3), r * 0.5 + room * 0.5);
+    vec3 lamp = mix(vec3(1.0, 0.42, 0.12), vec3(0.95, 0.66, 0.36), step(0.93, room));
+    glass += lamp * on * (0.16 + 0.50 * r) * mix(0.35 + 0.65 * smoothstep(0.15, 0.75, f.y), 0.7, blur);
+    // A few panes catch the sun straight on.
+    glass += vec3(1.9, 0.80, 0.24) * step(0.955, h21(id * 1.7 + vLook.x * 53.0)) * step(0.5, vLook.y) * (1.0 - step(2.5, vLook.y)) * smoothstep(-300.0, 250.0, vW.y) * 0.55;
+    if (vLook.y > 2.5) {
+      // Behind the glass: ceiling lights, a paler back wall, and dark shapes of desks and people.
+      float ceil = smoothstep(0.80, 0.84, f.y) * (1.0 - smoothstep(0.88, 0.92, f.y)) * step(0.18, f.x) * step(f.x, 0.82);
+      float cell = floor(q.x * 3.0), cx = fract(q.x * 3.0) - 0.5, kind = h21(vec2(cell, 5.0));
+      // Tables, round-backed chairs, a few plants.
+      float desk = step(f.y, 0.17) * step(abs(cx), 0.42);
+      desk = max(desk, kind > 0.55 ? 1.0 - step(0.16, length(vec2(cx * 0.9, f.y - 0.2))) : 0.0);
+      desk = max(desk, kind < 0.2 ? (1.0 - step(0.17, length(vec2(cx, (f.y - 0.36) * 0.8)) + 0.05 * vn(vec2(q.x * 90.0, f.y * 40.0)))) : 0.0);
+      desk = clamp(desk, 0.0, 1.0);
+      float dim = 0.35 + 0.65 * step(0.35, h21(vec2(floor(id.x / 2.0), 11.0)));
+      glass = refl * fres * 0.6 + vec3(0.20, 0.108, 0.050) * dim * (0.30 + 0.70 * f.y) * (1.0 - 0.7 * desk) + vec3(0.62, 0.38, 0.19) * ceil * dim;
+    }
+    // Stone: weather streaks, a darker line at every floor, and raised piers that catch the light.
+    wall *= 0.74 + 0.42 * vn(vec2(u * 0.07, v * 0.015) + vLook.x * 9.0);
+    wall *= mix(1.0 - 0.28 * smoothstep(0.90, 0.97, f.y), 0.97, blur);
+    if (vLook.y < 0.5) wall *= mix(1.0 + 0.22 * (1.0 - smoothstep(0.05, 0.09, min(f.x, 1.0 - f.x))), 1.05, blur);
     c = mix(wall, glass, win);
-    c *= mix(0.45, 1.0, smoothstep(-860.0, -260.0, vW.y));
+    c *= mix(0.35, 1.0, smoothstep(-860.0, -180.0, vW.y));
   }
   c = haze(c, vW);
   gl_FragColor = vec4(c, 1.0);
@@ -124,7 +150,7 @@ export interface City {
 
 /** A tower material whose windows and light match the rest of downtown. Also used under the roof. */
 export function towerMaterial(cam: { value: THREE.Vector3 }): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({ vertexShader: TOWER_VERT, fragmentShader: TOWER_FRAG, uniforms: { ...skyUniforms(), uCam: cam, uSun: { value: SUN }, uSunColor: { value: SUN_COLOR } } });
+  return new THREE.ShaderMaterial({ vertexShader: TOWER_VERT, fragmentShader: TOWER_FRAG, uniforms: { ...skyUniforms(), uCam: cam, uSun: { value: CITY_SUN }, uSunColor: { value: SUN_COLOR } } });
 }
 
 export interface Block { x: number; y: number; z: number; w: number; h: number; d: number; rot?: number; style?: number; win?: [number, number]; tint?: number }
@@ -155,7 +181,7 @@ export function towers(blocks: Block[], mat: THREE.Material, geo: THREE.BufferGe
   return im;
 }
 
-const TINTS = [0x9a8f84, 0x7d7a7c, 0xb09a84, 0x6a6f78, 0x8a7668, 0xa7a29a, 0x59616d, 0x94806e];
+const TINTS = [0x9a958e, 0x75787f, 0xb5a591, 0x5d6877, 0x86796f, 0xaeb0b0, 0x4b586a, 0x8d857c];
 
 export function buildCity(density: number): City {
   const root = new THREE.Group();
@@ -165,9 +191,10 @@ export function buildCity(density: number): City {
   const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) >>> 8) / 16777216;
   const boxes: Block[] = [];
   const rounds: Block[] = [];
+  const peaks: Block[] = [];
   /** A tower standing on the street with its top at `top`, sometimes with a stepped crown. */
   const tower = (x: number, z: number, w: number, d: number, top: number, style = Math.floor(rnd() * 3), tint = TINTS[Math.floor(rnd() * TINTS.length)], round = false) => {
-    const win: [number, number] = style === 1 ? [11 + rnd() * 5, 26] : [13 + rnd() * 8, 27];
+    const win: [number, number] = style === 1 ? [7 + rnd() * 4, 15] : style === 2 ? [10 + rnd() * 6, 16] : [9 + rnd() * 4, 17];
     const h = top - GROUND;
     const steps = h > 700 && rnd() < 0.65 ? 1 + Math.floor(rnd() * 2) : 0;
     let y = GROUND;
@@ -182,6 +209,14 @@ export function buildCity(density: number): City {
       ww *= 0.7 + rnd() * 0.12;
       dd *= 0.7 + rnd() * 0.12;
     }
+    if (h > 1050 && rnd() < 0.8) {
+      // The tallest towers get a crown: a pyramid, or a drum with a spire.
+      const lw = ww / 0.75;
+      if (rnd() < 0.5) peaks.push({ x, y: top + lw * 0.45, z, w: lw * 1.36, h: lw * 0.9, d: lw * 1.36, rot: Math.PI / 4, style: 1, win: [9, 9], tint: 0x6f8a86 });
+      else rounds.push({ x, y: top + lw * 0.22, z, w: lw * 0.8, h: lw * 0.44, d: lw * 0.8, style: 2, win: [12, 14], tint });
+      boxes.push({ x, y: top + lw * 0.9 + 60, z, w: 5, h: 150, d: 5, style: 0, win: [400, 400], tint: 0x5a5c62 });
+      return;
+    }
     // Machinery and masts on top break up the flat line.
     boxes.push({ x: x + (rnd() - 0.5) * ww * 0.3, y: top + 9, z, w: ww * 0.4, h: 18, d: dd * 0.4, style: 0, win: [400, 400], tint: 0x4c4a4c });
   };
@@ -194,6 +229,10 @@ export function buildCity(density: number): City {
   tower(150, -1050, 150, 150, -70, 0, 0x9b9184);
   tower(-120, -1300, 190, 170, -30, 2, 0x77716c);
 
+  // Three original landmarks for the skyline: a round glass tower, a stepped stone one, a slim blade.
+  tower(-420, -2300, 260, 260, 760, 1, 0x4f6272, true);
+  tower(330, -2700, 240, 220, 560, 0, 0xc2ab8e);
+  tower(-900, -2600, 200, 260, 900, 1, 0x566a78);
   // The heart of downtown: tall, varied, broken by one open avenue so the eye runs to the hills.
   const avenue = (x: number, z: number, half: number) => Math.abs(x - (60 + (z + 1000) * -0.055)) < half + 120;
   for (let i = 0; i < 110 * density; i++) {
@@ -210,10 +249,12 @@ export function buildCity(density: number): City {
     const z = -4500 - rnd() * 4800;
     const x = (rnd() * 2 - 1) * (600 - z * 0.44);
     if (avenue(x, z, 60)) continue;
-    boxes.push({ x, y: GROUND + 100, z, w: 160 + rnd() * 260, h: 200 + rnd() * rnd() * 760, d: 160 + rnd() * 200, style: Math.floor(rnd() * 3), win: [18, 30], tint: TINTS[Math.floor(rnd() * TINTS.length)] });
+    boxes.push({ x, y: GROUND + 100, z, w: 160 + rnd() * 260, h: 200 + rnd() * rnd() * 760, d: 160 + rnd() * 200, style: Math.floor(rnd() * 3), win: [14, 20], tint: TINTS[Math.floor(rnd() * TINTS.length)] });
   }
   root.add(towers(boxes, mat));
   if (rounds.length) root.add(towers(rounds, mat, new THREE.CylinderGeometry(0.5, 0.5, 1, 28), 5));
+
+  if (peaks.length) root.add(towers(peaks, mat, new THREE.CylinderGeometry(0.02, 0.5, 1, 4), 9));
 
   // Street level: dark ground, a lit avenue, and a freeway crossing it.
   const ground = new THREE.Mesh(
@@ -254,7 +295,10 @@ export function buildCity(density: number): City {
       side: THREE.DoubleSide,
       uniforms: { ...skyUniforms(), uCam: cam },
       vertexShader: 'varying vec3 vW; void main(){ vW = position; gl_Position = projectionMatrix * viewMatrix * vec4(position,1.0); }',
-      fragmentShader: `${SKY_GLSL}${HAZE} varying vec3 vW; void main(){ gl_FragColor = vec4(haze(vec3(0.10,0.09,0.14), vW), 1.0);
+      fragmentShader: `${SKY_GLSL}${HAZE}${NOISE} varying vec3 vW; void main(){ // Folds in the hillside: sunlit on their left, blue in shade.
+        float fold = vn(vec2(vW.x * 0.0042 + vW.y * 0.0016, vW.y * 0.0009 + vW.z)) + 0.5 * vn(vec2(vW.x * 0.013 + vW.y * 0.006, vW.z));
+        vec3 rock = mix(vec3(0.030, 0.038, 0.080), vec3(0.62, 0.27, 0.12), smoothstep(0.75, 1.25, fold));
+        gl_FragColor = vec4(haze(rock, vW), 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,

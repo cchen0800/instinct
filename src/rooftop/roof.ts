@@ -21,7 +21,7 @@ export interface Roof {
   update(m: Match, t: number, cam: THREE.Vector3): void;
 }
 
-type MatName = 'wall' | 'steel' | 'dark' | 'duct' | 'yellow' | 'lamp' | 'red' | 'rubber' | 'white';
+type MatName = 'wall' | 'steel' | 'dark' | 'duct' | 'yellow' | 'lamp' | 'red' | 'rubber' | 'white' | 'slat' | 'hut' | 'marker';
 
 /** Collects simple shapes and joins all of one material into a single mesh. */
 class Kit {
@@ -60,7 +60,7 @@ class Kit {
   build(mats: Record<string, THREE.Material>, root: THREE.Object3D, cast = true): void {
     for (const [k, gs] of this.by) {
       const m = new THREE.Mesh(mergeGeometries(gs), mats[k]);
-      m.castShadow = cast && k !== 'lamp';
+      m.castShadow = cast && k !== 'lamp' && k !== 'marker';
       m.receiveShadow = true;
       root.add(m);
     }
@@ -92,7 +92,7 @@ function roofPaint(x1: number, x2: number): { map: THREE.CanvasTexture; rough: T
   };
   const [cc, g] = mk();
   const [rc, r] = mk();
-  g.fillStyle = '#b3aca3';
+  g.fillStyle = '#a19a92';
   g.fillRect(0, 0, W, H);
   r.fillStyle = 'rgb(0,215,0)';
   r.fillRect(0, 0, W, H);
@@ -112,12 +112,12 @@ function roofPaint(x1: number, x2: number): { map: THREE.CanvasTexture; rough: T
     c.fillRect(-1, -1, 2, 2);
     c.restore();
   };
-  for (let i = 0; i < 150; i++) blot(g, rnd() * W, rnd() * H, 60 + rnd() * 360, 40 + rnd() * 160, rnd() < 0.62 ? '66,60,58' : '214,204,190', 0.05 + rnd() * 0.12);
+  for (let i = 0; i < 150; i++) blot(g, rnd() * W, rnd() * H, 60 + rnd() * 360, 40 + rnd() * 160, rnd() < 0.62 ? '46,42,44' : '222,208,188', 0.08 + rnd() * 0.17);
   // Poured slabs, each a slightly different gray.
   const cols = 6;
   const rows = 3;
   for (let i = 0; i < cols; i++) for (let k = 0; k < rows; k++) {
-    g.fillStyle = `rgba(${rnd() < 0.5 ? '40,38,42' : '236,228,214'},${rnd() * 0.10})`;
+    g.fillStyle = `rgba(${rnd() < 0.5 ? '40,38,42' : '236,228,214'},${rnd() * 0.17})`;
     g.fillRect((i * W) / cols, (k * H) / rows, W / cols, H / rows);
   }
   // The old landing circle and its worn yellow border.
@@ -185,12 +185,12 @@ function roofPaint(x1: number, x2: number): { map: THREE.CanvasTexture; rough: T
   // Oil, rust under the vents, and damp patches that mirror the sky.
   for (let i = 0; i < 16; i++) blot(g, rnd() * W, rnd() * H * 0.8, 20 + rnd() * 70, 14 + rnd() * 36, '30,24,24', 0.35);
   for (let i = 0; i < 9; i++) blot(g, rnd() * W, rnd() * H * 0.35, 30 + rnd() * 60, 60 + rnd() * 110, '122,66,34', 0.28);
-  for (const [x, z, w, d] of [[-46, -20, 13, 5], [-15, -9, 9, 2.6], [31, -14, 15, 5], [52, -36, 10, 6], [-30, -44, 14, 5], [12, -52, 16, 4]] as const) {
+  for (const [x, z, w, d] of [[-46, -16, 17, 7], [-17, -8, 13, 3.4], [33, -13, 19, 6.5], [58, -9, 9, 3], [52, -36, 10, 6], [-30, -44, 14, 5], [12, -52, 16, 4]] as const) {
     for (let k = 0; k < 7; k++) {
       const ox = (rnd() - 0.5) * w * 1.1;
       const oz = (rnd() - 0.5) * d * 1.1;
-      blot(g, X(x + ox), Z(z + oz), w * K * (0.4 + rnd() * 0.4), d * K * (0.4 + rnd() * 0.4), '38,34,38', 0.34);
-      blot(r, X(x + ox), Z(z + oz), w * K * (0.4 + rnd() * 0.4), d * K * (0.4 + rnd() * 0.4), '0,16,0', 0.8);
+      blot(g, X(x + ox), Z(z + oz), w * K * (0.4 + rnd() * 0.4), d * K * (0.4 + rnd() * 0.4), '26,24,30', 0.40);
+      blot(r, X(x + ox), Z(z + oz), w * K * (0.4 + rnd() * 0.4), d * K * (0.4 + rnd() * 0.4), '0,9,0', 0.95);
     }
   }
   // Soft dark where the machines meet the roof.
@@ -220,22 +220,26 @@ export function buildRoof(def: StageDef): Roof {
   const wallNor = load(wallN, false);
   const grime = load(floorR, false, 0.7);
   const mats: Record<MatName, THREE.MeshStandardMaterial> = {
-    wall: std({ map: wallTex, normalMap: wallNor, color: 0xb9b2ac, roughness: 0.92 }),
+    wall: std({ map: wallTex, normalMap: wallNor, color: 0x9a9ca6, roughness: 0.92 }),
     steel: std({ color: 0x9aa0a6, metalness: 0.85, roughness: 0.42, roughnessMap: grime }),
-    duct: std({ color: 0x8f9499, metalness: 0.55, roughness: 0.62, roughnessMap: grime }),
+    duct: std({ color: 0x5f656c, metalness: 0.5, roughness: 0.62, roughnessMap: grime }),
     dark: std({ color: 0x2b2c31, metalness: 0.4, roughness: 0.6 }),
     yellow: std({ color: 0xd99a1c, roughness: 0.55, metalness: 0.1 }),
     rubber: std({ color: 0x17171a, roughness: 0.85 }),
-    white: std({ color: 0xc9c5bd, roughness: 0.6 }),
+    white: std({ color: 0x9a968f, roughness: 0.6 }),
     lamp: std({ color: 0x000000, emissive: 0xffc27a, emissiveIntensity: 5 }),
-    red: std({ color: 0x8c2418, roughness: 0.5 }),
+    slat: std({ color: 0x474c53, metalness: 0.4, roughness: 0.7 }),
+    hut: std({ map: wallTex, normalMap: wallNor, color: 0xa9b6cc, roughness: 0.9 }),
+    // The two front corners glow a little, so the end of the roof is clear against any background.
+    marker: std({ color: 0xffc43a, emissive: 0xffa21c, emissiveIntensity: 1.1, roughness: 0.6 }),
+    red: std({ color: 0x35453f, roughness: 0.5, metalness: 0.2 }),
   };
 
   // ---- the floor: its top is the stage's own floor height, its sides the stage's own ledges
   const paint = roofPaint(x1, x2);
   const nor = load(floorN, false, W / 40, D / 40);
   const fine = load(floorD, true, W / 40, D / 40);
-  const floorMat = std({ map: paint.map, roughnessMap: paint.rough, roughness: 1, normalMap: nor, normalScale: new THREE.Vector2(1.1, 1.1) });
+  const floorMat = std({ map: paint.map, roughnessMap: paint.rough, roughness: 1, normalMap: nor, normalScale: new THREE.Vector2(1.7, 1.7) });
   // Fine scratches and pores from the photo, multiplied over the painted picture.
   floorMat.onBeforeCompile = (sh) => {
     sh.uniforms.uFine = { value: fine };
@@ -253,10 +257,16 @@ export function buildRoof(def: StageDef): Roof {
   // Metal trim around the edge: bright, thin, and exactly at the drop.
   k.box('steel', W, 1.1, 0.5, mid, s.top - 0.56, FRONT + 0.2);
   k.box('steel', 0.5, 1.1, D, x1 + 0.25, s.top - 0.56, cz).box('steel', 0.5, 1.1, D, x2 - 0.25, s.top - 0.56, cz);
+  for (const [e, d] of [[x1, 1], [x2, -1]] as const) k.box('marker', 5, 1.16, 0.3, e + d * 2.5, s.top - 0.58, FRONT + 0.4).box('marker', 0.3, 1.16, 7, e - d * 0.02, s.top - 0.58, FRONT - 3.3);
   // The thick concrete rim under it, with a shadow gap.
   k.box('dark', W - 1.6, 1, D - 1.6, mid, s.top - 1.5, cz);
   k.box('wall', W - 0.3, h * 0.34, D - 0.3, mid, s.top - 2 - h * 0.17, cz);
   const y2 = s.top - 2 - h * 0.34;
+  // Panel joints, a pipe run and small down-lights, so the face of the building is not one flat slab.
+  for (let i = 1; i < 6; i++) k.box('dark', 0.35, h * 0.34 - 0.4, 0.3, x1 + (W * i) / 6, s.top - 2 - h * 0.17, FRONT - 0.2);
+  k.box('steel', W - 2, 0.5, 1.2, mid, s.top - 2.6, FRONT + 0.2).box('dark', W - 1, 0.8, 1.4, mid, y2 + 0.2, FRONT - 0.1);
+  k.bar('steel', 0.34, [x1 + 5, y2 + 2.4, FRONT + 0.35], [x2 - 5, y2 + 2.4, FRONT + 0.35], 8);
+  for (let i = 0; i < 6; i++) k.box('lamp', 1.5, 0.18, 0.5, x1 + (W * (i + 0.5)) / 6, y2 - 0.3, FRONT + 0.1);
   const low = y2 - s.bottom;
   // Steel ribs across the front, and a lit yellow edge stripe under the ledges.
   for (let i = 0; i <= 12; i++) k.box('dark', 0.9, low - 2, 2.4, x1 + 3 + ((W - 6) * i) / 12, y2 - low / 2 + 0.6, FRONT - 1.6);
@@ -267,16 +277,18 @@ export function buildRoof(def: StageDef): Roof {
   const unit = (x: number, z: number, w: number, hh: number, d: number) => {
     k.box('rubber', w + 1, 0.8, d + 1, x, 0.4, z).box('duct', w, hh, d, x, 0.8 + hh / 2, z).box('steel', w + 0.5, 0.5, d + 0.5, x, hh + 0.9, z);
     const n = Math.floor(hh / 0.9) - 1;
-    for (let i = 0; i < n; i++) k.box('dark', w * 0.42, 0.42, 0.3, x - w * 0.22, 1.8 + i * 0.9, z + d / 2 + 0.1);
-    k.box('white', 2.4, 1.5, 0.15, x + w * 0.28, hh * 0.72, z + d / 2 + 0.1).box('dark', w * 0.34, hh * 0.45, 0.12, x + w * 0.26, hh * 0.35, z + d / 2 + 0.08);
+    for (let i = 0; i < n; i++) k.box('slat', w * 0.42, 0.42, 0.3, x - w * 0.22, 1.8 + i * 0.9, z + d / 2 + 0.1);
+    k.box('white', 2.4, 1.5, 0.15, x + w * 0.28, hh * 0.72, z + d / 2 + 0.1).box('slat', w * 0.34, hh * 0.45, 0.12, x + w * 0.26, hh * 0.35, z + d / 2 + 0.08);
+    for (const e of [-0.5, 0, 0.5]) k.box('steel', 0.35, hh, 0.2, x + e * (w - 0.5), 0.8 + hh / 2, z + d / 2 + 0.05);
   };
   unit(-46, -50, 22, 10, 12);
   unit(43, -51, 27, 12.5, 14);
   // Stair house with a door and a lamp.
-  k.box('wall', 13, 17, 9, -13, 8.5, -57).box('steel', 14, 0.7, 10, -13, 17.3, -57).box('red', 5, 10, 0.4, -14, 5, -52.4).box('dark', 5.8, 10.8, 0.3, -14, 5.3, -52.5).box('steel', 0.4, 1.4, 0.5, -12.2, 5, -52.1);
+  k.box('hut', 13, 17, 9, -13, 8.5, -57).box('steel', 14, 0.7, 10, -13, 17.3, -57).box('red', 5, 10, 0.4, -14, 5, -52.4).box('dark', 5.8, 10.8, 0.3, -14, 5.3, -52.5).box('steel', 0.4, 1.4, 0.5, -12.2, 5, -52.1);
   k.box('dark', 2.6, 0.6, 1.4, -14, 12.6, -51.9).box('lamp', 2.1, 0.35, 1, -14, 12.2, -51.8);
   // Ducts, pipes and their brackets.
   k.box('duct', 3.6, 3.6, 24, 24, 3.4, -52).box('duct', 20, 3.6, 3.6, 16, 3.4, -58).add('duct', new THREE.CylinderGeometry(1.7, 1.7, 9, 18), 8, 4.5, -58).add('steel', new THREE.ConeGeometry(2.9, 1.9, 18), 8, 10.2, -58);
+  for (let i = 0; i < 5; i++) k.box('steel', 0.4, 4, 4, 8 + i * 4, 3.4, -58).box('steel', 4, 4, 0.4, 24, 3.4, -62 + i * 5);
   for (const [z, r] of [[-62.2, 0.7], [-60.4, 0.45], [-59.2, 0.45]] as const) k.bar('steel', r, [x1 + 4, 1.9, z], [-22, 1.9, z], 10).bar('steel', r, [30, 1.9, z], [x2 - 4, 1.9, z], 10);
   for (let x = x1 + 8; x < x2 - 4; x += 11) if (x < -22 || x > 30) k.box('dark', 0.7, 1.7, 5, x, 0.85, -60.6);
   // Fence along the back.
@@ -295,8 +307,8 @@ export function buildRoof(def: StageDef): Roof {
   const cam = { value: new THREE.Vector3() };
   const tm = towerMaterial(cam);
   const body: Block[] = [
-    { x: mid, y: y2 - low / 2, z: cz - 3, w: W - 7, h: low, d: D - 6, style: 1, win: [(W - 7) / 24, low + 0.5], tint: 0x6e6862 },
-    { x: mid, y: (GROUND + s.bottom) / 2, z: BACK - 16, w: W * 0.8, h: s.bottom - GROUND, d: 60, style: 0, win: [9.3, 24], tint: 0x8a7a6c },
+    { x: mid, y: y2 - low / 2, z: cz - 3, w: W - 7, h: low, d: D - 6, style: 3, win: [(W - 7) / 12, low + 0.5], tint: 0x55524f },
+    { x: mid, y: (GROUND + s.bottom) / 2, z: BACK - 16, w: W * 0.8, h: s.bottom - GROUND, d: 60, style: 0, win: [9.3, 19], tint: 0x6f6862 },
   ];
   root.add(towers(body, tm, undefined, 8));
   const under = new Kit();
@@ -342,7 +354,8 @@ export function buildRoof(def: StageDef): Roof {
     glow(x, 7.3, z + 1.2, 9, 9, 0.55);
     glow(x, 0.08, z + 8, 26, 24, 0.22, true);
   }
-  glow(-14, 9, -51.6, 14, 16, 0.4);
+  glow(-14, 9, -51.6, 12, 14, 0.22);
+  for (let i = 0; i < 6; i++) glow(x1 + (W * (i + 0.5)) / 6, y2 - 3, FRONT + 0.3, 15, 13, 0.2);
 
   // ---- things that move: fans, windsock, a plume of steam, the beacon
   const fans: THREE.Mesh[] = [];
@@ -361,7 +374,7 @@ export function buildRoof(def: StageDef): Roof {
   sockC.width = 5;
   sockC.height = 1;
   const sg = sockC.getContext('2d') as CanvasRenderingContext2D;
-  ['#d9541e', '#e8e0d2', '#d9541e', '#e8e0d2', '#d9541e'].forEach((c, i) => { sg.fillStyle = c; sg.fillRect(i, 0, 1, 1); });
+  ['#8d7a63', '#b9b1a4', '#8d7a63', '#b9b1a4', '#8d7a63'].forEach((c, i) => { sg.fillStyle = c; sg.fillRect(i, 0, 1, 1); });
   const st = new THREE.CanvasTexture(sockC);
   st.colorSpace = THREE.SRGBColorSpace;
   st.magFilter = THREE.NearestFilter;

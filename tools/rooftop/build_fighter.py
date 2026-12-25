@@ -94,7 +94,7 @@ parts = {}
 parts['suit'], d1 = fit('suit', 'male_casualsuit05.obj', 'male_casualsuit05.mhclo')
 parts['shoes'], d2 = fit('shoes', 'shoes02.obj', 'shoes02.mhclo')
 parts['gloves'], d3 = fit('gloves', 'mma_gloves.obj', 'learning_mma_fighting_gloves.mhclo')
-parts['hairA'], _ = fit('hairA', 'short04.obj', 'short04.mhclo')
+parts['hairA'], _ = fit('hairA', 'short01.obj', 'short01.mhclo')
 parts['hairB'], _ = fit('hairB', 'short02.obj', 'short02.mhclo')
 parts['eyes'], _ = fit('eyes', 'low-poly.obj', 'low-poly.mhclo')
 parts['brows'], _ = fit('brows', 'eyebrow001.obj', 'eyebrow001.mhclo')
@@ -333,6 +333,6 @@ def hair(path, out, dark, light, size):
     l = h[..., :3] @ np.array([.3, .55, .15]); al = h[..., 3]; ok = al > .3; lo, hi = np.percentile(l[ok], [3, 98]); k = np.clip((l - lo) / (hi - lo), 0, 1)[..., None]
     c = bleed(hx(dark) * (1 - k) + hx(light) * k, ok)
     Image.fromarray((np.dstack([np.clip(c, 0, 1), al]) * 255).astype('u1'), 'RGBA').save(f'{OUT}/{out}.webp', quality=86, method=6)
-hair(f'{SRC}/hairA/short04_diffuse.png', 'hair-ember', '#0c0908', '#54382a', 1024)
+hair(f'{SRC}/hairA/short01_diffuse.png', 'hair-ember', '#0b0807', '#4a3226', 1024)
 hair(f'{SRC}/hairB/short02_diffuse.png', 'hair-tide', '#6d5230', '#ead3a0', 1024)
 hair(f'{SRC}/brows/eyebrow001.png', 'brows', '#120c0a', '#3a2820', 256)

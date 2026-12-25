@@ -7,7 +7,7 @@ export const SUN = new THREE.Vector3(-0.8, 0.44, 0.42).normalize();
 /** Where the bright part of the sky sits: low and to the left, off to the side of the fight. */
 export const GLOW = new THREE.Vector3(-0.86, 0.02, -0.5).normalize();
 
-export const SUN_COLOR = new THREE.Color('#ffb070');
+export const SUN_COLOR = new THREE.Color('#ffa860');
 
 /** The sky's color in any direction. Shared by the sky itself, far haze, and window reflections. */
 export const SKY_GLSL = /* glsl */ `
@@ -16,11 +16,11 @@ vec3 skyColor(vec3 d) {
   float h = max(d.y, 0.0);
   vec2 a = normalize(d.xz + 1e-5), g = normalize(uGlow.xz);
   float side = clamp(dot(a, g) * 0.5 + 0.5, 0.0, 1.0);
-  vec3 zenith = vec3(0.085, 0.150, 0.300);
-  vec3 mid = mix(vec3(0.200, 0.250, 0.400), vec3(0.500, 0.330, 0.340), side * side);
-  vec3 low = mix(vec3(0.400, 0.300, 0.360), vec3(1.250, 0.560, 0.230), pow(side, 2.6));
-  vec3 c = mix(low, mid, smoothstep(0.0, 0.17, h));
-  c = mix(c, zenith, smoothstep(0.10, 0.62, h));
+  vec3 zenith = vec3(0.045, 0.092, 0.225);
+  vec3 mid = mix(vec3(0.110, 0.150, 0.300), vec3(0.520, 0.265, 0.215), side * side);
+  vec3 low = mix(vec3(0.330, 0.200, 0.215), vec3(1.750, 0.700, 0.190), pow(side, 3.0));
+  vec3 c = mix(low, mid, smoothstep(0.0, 0.14, h));
+  c = mix(c, zenith, smoothstep(0.06, 0.42, h));
   float s = max(dot(normalize(d), uGlow), 0.0);
   c += vec3(1.5, 0.62, 0.2) * pow(s, 26.0) * 0.8 + vec3(3.0, 1.6, 0.7) * pow(s, 420.0);
   if (d.y < 0.0) c = mix(c, vec3(0.115, 0.100, 0.125), 1.0 - smoothstep(-0.25, 0.0, d.y));
@@ -70,8 +70,8 @@ export function sunset(gl: THREE.WebGLRenderer, scene: THREE.Scene, shadowSize: 
   gl.shadowMap.enabled = shadowSize > 0;
   gl.shadowMap.type = THREE.PCFShadowMap;
   scene.environment = skyEnvironment(gl);
-  scene.environmentIntensity = 1.15;
-  const sun = new THREE.DirectionalLight(SUN_COLOR, 5.2);
+  scene.environmentIntensity = 1.55;
+  const sun = new THREE.DirectionalLight(SUN_COLOR, 6.4);
   sun.castShadow = shadowSize > 0;
   sun.shadow.mapSize.set(shadowSize, shadowSize);
   sun.shadow.bias = -0.0004;
@@ -79,7 +79,7 @@ export function sunset(gl: THREE.WebGLRenderer, scene: THREE.Scene, shadowSize: 
   sun.shadow.radius = 2.2;
   scene.add(sun, sun.target);
   // Cool light from behind on the right: the open sky opposite the sun draws the far edge of each body.
-  const rim = new THREE.DirectionalLight('#8fb4ff', 2.1);
+  const rim = new THREE.DirectionalLight('#8fb4ff', 1.5);
   rim.position.set(120, 90, -150);
   scene.add(rim, rim.target);
   // Soft light from the camera side, so the shaded half of a fighter still shows its cloth.

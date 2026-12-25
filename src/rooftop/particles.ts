@@ -31,8 +31,10 @@ void main() {
   else if (vKind < 2.5) { a = 1.0; }
   else { a = pow(max(1.0 - d, 0.0), 2.4); add = 1.0; }
   a *= vCol.a; if (a < 0.003) discard;
-  gl_FragColor = vec4(c * a, a * (1.0 - add));
+  // To screen color first, then fade: the other way round, faint dust glows white.
+  gl_FragColor = vec4(min(c, vec3(4.0)), 1.0);
   #include <colorspace_fragment>
+  gl_FragColor = vec4(gl_FragColor.rgb * a, a * (1.0 - add));
 }`;
 
 const MAX = 420;
@@ -68,6 +70,12 @@ export class Particles {
     this.pool.length = 0;
   }
 
+  /** One particle of each kind, only to make the graphics card build what it needs. */
+  prime(): void {
+    for (const k of [0, 1, 2, 3] as const) this.add(k, 0, -400, {});
+    this.draw();
+  }
+
   private rnd(): number {
     this.s = (this.s * 16807) % 2147483647;
     return this.s / 2147483647;
@@ -91,7 +99,7 @@ export class Particles {
       const k = 0.4 + this.rnd() * 0.8;
       this.add(0, x + d * this.rnd() * 1.6, y + 0.3 + this.rnd() * 0.5, {
         z: 3 - this.rnd() * 9, vx: d * speed * k, vy: 0.03 + this.rnd() * 0.07 * speed * 2, life: 20 + this.rnd() * 22, size: size * (0.6 + this.rnd() * 0.7), grow: 0.10 + speed * 0.07,
-        r: 0.36, g: 0.29, b: 0.25, a: a * (0.6 + this.rnd() * 0.5), drag: 0.90, fall: -0.002,
+        r: 0.24, g: 0.18, b: 0.165, a: a * (0.6 + this.rnd() * 0.5), drag: 0.90, fall: -0.002,
       });
     }
   }
@@ -109,7 +117,7 @@ export class Particles {
       const a = 0.35 + this.rnd() * 2.4;
       const v = speed * (0.4 + this.rnd());
       const g = 0.10 + this.rnd() * 0.16;
-      this.add(2, x, y, { z: 4 - this.rnd() * 6, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 26 + this.rnd() * 26, size: 0.18 + this.rnd() * 0.38, r: g * 1.15, g, b: g * 0.92, drag: 0.985, fall: 0.075, ang: this.rnd() * 6, spin: (this.rnd() - 0.5) * 0.7, floor });
+      this.add(2, x, y, { z: 4 - this.rnd() * 6, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 26 + this.rnd() * 26, size: 0.12 + this.rnd() * 0.24, r: g * 1.15, g, b: g * 0.92, drag: 0.985, fall: 0.075, ang: this.rnd() * 6, spin: (this.rnd() - 0.5) * 0.7, floor });
     }
   }
 
@@ -126,7 +134,7 @@ export class Particles {
           const fire = e.fx === 'fire';
           const [r, g, b] = fire ? [2.6, 1.0, 0.25] : e.fx === 'elec' ? [0.7, 1.6, 3] : [2.2, 1.7, 1.15];
           // Light blow: a small pop and a few sparks. Heavy blow: a wide flash, long sparks, chips and dust.
-          this.add(3, e.x, e.y, { z: 6, life: heavy ? 9 : mid ? 7 : 5, size: heavy ? 15 : mid ? 9 : 5.5, grow: heavy ? 0.9 : 0.4, r, g, b, a: heavy ? 0.95 : 0.75, drag: 1 });
+          this.add(3, e.x, e.y, { z: 6, life: heavy ? 9 : mid ? 7 : 5, size: heavy ? 9.5 : mid ? 6.5 : 4.2, grow: heavy ? 0.7 : 0.35, r, g, b, a: heavy ? 0.8 : 0.65, drag: 1 });
           this.sparks(e.x, e.y, a, heavy ? 1.5 : 2.2, heavy ? 24 : mid ? 11 : 5, heavy ? 2.6 : mid ? 1.6 : 1.0, floor, fire ? [3.4, 1.3, 0.3] : undefined);
           if (heavy) {
             this.sparks(e.x, e.y, a + Math.PI, 1.2, 7, 1.3, floor);
@@ -137,19 +145,21 @@ export class Particles {
             const q = this.rnd() * 6.28;
             this.add(3, e.x, e.y, { z: 4, vx: Math.cos(q) * this.rnd() * 0.9, vy: Math.sin(q) * this.rnd() * 0.9 + 0.25, life: 18 + this.rnd() * 22, size: 0.7 + this.rnd() * 0.9, r: 3, g: 0.9, b: 0.2, drag: 0.94, fall: -0.012 });
           }
-          this.flash(e.x, e.y, heavy ? 2600 : mid ? 900 : 300, r / 2.6, g / 2.6, b / 2.6);
+          this.flash(e.x, e.y, heavy ? 620 : mid ? 260 : 110, r / 2.6, g / 2.6, b / 2.6);
           break;
         }
         case 'land': {
           const f = m.fighters[e.v];
-          this.dust(e.x, e.y, e.hard ? 13 : 5, e.hard ? 0.95 : 0.45, e.hard ? 2.6 : 1.6, e.hard ? 0.5 : 0.3);
+          this.dust(e.x, e.y, e.hard ? 22 : 9, e.hard ? 1.25 : 0.6, e.hard ? 2.9 : 1.9, e.hard ? 0.62 : 0.4);
+          // The dust sheet under a hard landing: low, wide, quick.
+          if (e.hard) for (const d of [-1, 1]) this.add(0, e.x + d * 2, e.y + 0.6, { z: 3, vx: d * 0.9, life: 16, size: 5, grow: 0.35, r: 0.26, g: 0.2, b: 0.18, a: 0.55, drag: 0.88 });
           if (e.hard && f.y === e.y) this.chips(e.x, e.y + 0.3, 4, 0.55, e.y);
           break;
         }
         case 'dash': this.dust(e.x, e.y, 6, 0.6, 1.9, 0.38, -e.dir); break;
         case 'jump': if (!e.air) this.dust(e.x, e.y, 6, 0.42, 1.7, 0.34); else this.dust(e.x, e.y, 4, 0.3, 1.5, 0.16); break;
-        case 'blast': this.flash(e.x, e.y, 3000); this.chips(e.x, e.y, 10, 1.3, -1e9); break;
-        case 'ko': this.flash(e.x, e.y, 2000, 1, 0.8, 0.6); break;
+        case 'blast': this.flash(e.x, e.y, 900); this.chips(e.x, e.y, 10, 1.3, -1e9); break;
+        case 'ko': this.flash(e.x, e.y, 700, 1, 0.8, 0.6); break;
       }
     }
   }
@@ -159,7 +169,7 @@ export class Particles {
     this.light.intensity = this.light.intensity > 4 ? this.light.intensity * 0.72 : 0;
     for (const f of m.fighters) {
       const sp = Math.hypot(f.kbx, f.kby);
-      if (f.state === 'hitstun' && sp > 1.9 && f.hitlag === 0) this.add(0, f.x, f.centerY(), { z: -2, vx: f.kbx * 0.12, vy: f.kby * 0.12, life: 24, size: 2.4 + sp * 0.5, grow: 0.12, r: 0.5, g: 0.43, b: 0.4, a: 0.26 });
+      if (f.state === 'hitstun' && sp > 1.5 && f.hitlag === 0) this.add(0, f.x, f.centerY(), { z: -2, vx: f.kbx * 0.12, vy: f.kby * 0.12, life: 24, size: 2.4 + sp * 0.5, grow: 0.12, r: 0.34, g: 0.27, b: 0.26, a: 0.42 });
       if (f.state === 'run' && m.frame % 8 === 0) this.dust(f.x, f.y, 2, 0.35, 1.3, 0.26, -f.facing);
       if (f.state === 'runBrake' && m.frame % 2 === 0) this.dust(f.x + f.facing * 2, f.y, 2, 0.5, 1.5, 0.34, f.facing);
       // Fire moves shed embers from the fist or foot that carries them.
@@ -167,12 +177,12 @@ export class Particles {
       if (tr.length > 1 && f.move?.trail) {
         const p = tr[tr.length - 1];
         for (let i = 0; i < 2; i++) this.add(3, p.x + (this.rnd() - 0.5) * 1.2, p.y + (this.rnd() - 0.5) * 1.2, { z: 3, vx: (this.rnd() - 0.5) * 0.25, vy: 0.06 + this.rnd() * 0.14, life: 9 + this.rnd() * 11, size: 1.1 + this.rnd() * 1.7, r: 2.1, g: 0.66, b: 0.13, a: 0.75, drag: 0.92 });
-        if (this.light.intensity < 260) this.flash(p.x, p.y, 260);
+        if (this.light.intensity < 130) this.flash(p.x, p.y, 130);
       }
     }
     for (const p of m.projectiles) if (p.def.look === 'fireball') {
       this.add(3, p.x, p.y, { z: 1, vy: 0.08, vx: p.vx * 0.2, life: 14, size: 2.6, grow: -0.12, r: 2.2, g: 0.6, b: 0.1, a: 0.6 });
-      if (this.light.intensity < 420) this.flash(p.x, p.y, 420);
+      if (this.light.intensity < 200) this.flash(p.x, p.y, 200);
     }
     let n = 0;
     for (const p of this.pool) {

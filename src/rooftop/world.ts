@@ -67,7 +67,7 @@ class Actor {
     if (this.blob.visible) {
       this.blob.position.set(f.x, ground + 0.07, 0);
       this.blob.scale.set(11 + (1 - k) * 5, 1, 7);
-      (this.blob.material as THREE.MeshBasicMaterial).opacity = 0.72 * k * k;
+      (this.blob.material as THREE.MeshBasicMaterial).opacity = 0.85 * k ** 1.5;
     }
   }
 
@@ -155,6 +155,21 @@ export class RooftopWorld {
       this.scene.add(this.roof.root);
     }
     this.fx.clear();
+    this.warm = false;
+  }
+
+  private warm = false;
+  /** Build every shader and send every picture to the graphics card before the fight, so the first hit does not stutter. */
+  private warmUp(): void {
+    if (this.warm || humanState === 'loading') return;
+    this.warm = true;
+    this.fx.prime();
+    const hidden: THREE.Object3D[] = [];
+    this.scene.traverse((o) => { if (!o.visible && !/^hair/.test(o.name)) { hidden.push(o); o.visible = true; } });
+    this.gl.compile(this.scene, this.cam);
+    this.gl.render(this.scene, this.cam);
+    for (const o of hidden) o.visible = false;
+    this.fx.clear();
   }
 
   /** Fist and foot places of fighter i, for the hit overlay test. */
@@ -185,6 +200,7 @@ export class RooftopWorld {
     this.city.update(t, c.position);
     this.roof?.update(m, t, c.position);
     for (const a of this.actors) a.update(m, t);
+    this.warmUp();
     this.fx.draw();
     this.gl.render(this.scene, c);
   }

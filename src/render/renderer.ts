@@ -221,7 +221,7 @@ export class Renderer {
     if (this.koZoom > 0 && !letters) {
       // Darken the world behind the dramatic zoom.
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.fillStyle = `rgba(10,0,8,${Math.min(0.75, this.koZoom * 0.05)})`;
+      ctx.fillStyle = `rgba(10,0,8,${Math.min(roof ? 0.38 : 0.75, this.koZoom * 0.05)})`;
       ctx.fillRect(0, 0, W, H);
     }
 
@@ -237,11 +237,11 @@ export class Renderer {
     if (this.showBoxes) for (const f of m.fighters) if (f.state !== 'dead') drawBoxes(ctx, f);
 
     this.drawOffscreen(m, t);
-    if (this.koZoom > 0 && !letters) this.speedLines(t);
+    if (this.koZoom > 0 && !letters && !roof) this.speedLines(t);
     this.hud.draw(ctx, m, W, H, dpr, t);
     this.drawCountdown(m);
 
-    if (this.flash > 0) {
+    if (this.flash > 0 && !roof) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.fillStyle = `rgba(255,255,255,${this.flash * 0.08})`;
       ctx.fillRect(0, 0, W, H);
