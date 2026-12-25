@@ -354,7 +354,7 @@ export function buildDeck(def: StageDef, cube: { value: THREE.CubeTexture | null
   void loadHuman().then(() => {
     const down: Stance = { armL: [4, 0, -32], armR: [4, 0, 32], foreL: [-6, 0, -6], foreR: [-6, 0, 6] };
     const person = (x: number, y: number, z: number, ry: number, st: Stance, o: 'A' | 'B', cloth: number, skin: number, hair: number, s = 1) => {
-      const b = bystander({ ...down, ...st }, o, cloth, skin, hair);
+      const b = bystander({ ...down, ...st }, o, cloth, skin, hair, rnd() * 1.6 - 0.5);
       b.position.set(x, y, z);
       b.rotation.y = ry;
       b.scale.multiplyScalar(s);
@@ -365,12 +365,12 @@ export function buildDeck(def: StageDef, cube: { value: THREE.CubeTexture | null
       } else root.add(b);
     };
     const sit: Stance = { thighL: [-84, 6, 4], thighR: [-84, -6, -4], shinL: [78, 0, 0], shinR: [84, 0, 0], spine1: [10, 0, 0], chest: [8, 0, 0], armL: [-34, 0, -26], armR: [-40, 0, 26], foreL: [-42, 0, 0], foreR: [-48, 0, 0] };
-    person(-53, SEAT, -31.2, Math.PI - 0.12, { ...sit, head: [16, 0, 0] }, 'B', 0x4b5560, 0xc79a80, 0x3a2c22, 0.98);
-    person(-41.8, SEAT, -31.2, Math.PI + 0.2, { ...sit, head: [4, -34, 0] }, 'A', 0x8f8a86, 0xe0b498, 0xffffff, 0.94);
-    person(-46.8, 0.2, -44.6, 0.35, { armL: [-30, 0, -26], armR: [-46, 0, 26], foreL: [-40, 0, 0], foreR: [-52, 0, 0], head: [18, 0, 0], spine2: [6, 0, 0] }, 'B', 0xf2f0ea, 0xd6a88c, 0x2a201a, 0.97);
-    person(50.2, 0.2, -48.6, -0.25, { armL: [-26, 0, -28], armR: [-20, 0, 28], foreL: [-46, 0, 0], foreR: [-40, 0, 0], head: [10, 12, 0] }, 'B', 0x3c6a66, 0xb98468, 0x30241c, 0.95);
-    person(35.4, 0.2, -48.4, Math.PI - 0.4, { armR: [-60, 0, 20], foreR: [-50, 0, 0], head: [-4, 10, 0], thighL: [-5, 0, 0], shinL: [8, 0, 0] }, 'A', 0x6d7884, 0xe6bfa4, 0xffffff, 0.98);
-    person(-8.6, 0, -58.6, Math.PI - 0.5, { spine1: [12, 0, 0], armL: [-42, 0, -20], armR: [-42, 0, 20], foreL: [-40, 0, 0], foreR: [-40, 0, 0], head: [2, 20, 0], thighR: [-10, 0, 0], shinR: [14, 0, 0] }, 'B', 0x57524c, 0xcf9f86, 0x5a4634, 0.96);
+    person(-53, SEAT, -31.2, Math.PI - 0.12, { ...sit, head: [16, 0, 0] }, 'B', 0x4b5560, 0xe8d0c0, 0x3a2c22, 0.98);
+    person(-41.8, SEAT, -31.2, Math.PI + 0.2, { ...sit, head: [4, -34, 0] }, 'A', 0x8f8a86, 0xffffff, 0xffffff, 0.94);
+    person(-46.8, 0.2, -44.6, 0.35, { armL: [-30, 0, -26], armR: [-46, 0, 26], foreL: [-40, 0, 0], foreR: [-52, 0, 0], head: [18, 0, 0], spine2: [6, 0, 0] }, 'B', 0xf2f0ea, 0xf0dccc, 0x2a201a, 0.97);
+    person(50.2, 0.2, -48.6, -0.25, { armL: [-26, 0, -28], armR: [-20, 0, 28], foreL: [-46, 0, 0], foreR: [-40, 0, 0], head: [10, 12, 0] }, 'B', 0x3c6a66, 0x9a7a68, 0x30241c, 0.95);
+    person(35.4, 0.2, -48.4, Math.PI - 0.4, { armR: [-60, 0, 20], foreR: [-50, 0, 0], head: [-4, 10, 0], thighL: [-5, 0, 0], shinL: [8, 0, 0] }, 'A', 0x6d7884, 0xf6e6dc, 0xffffff, 0.98);
+    person(-8.6, 0, -58.6, Math.PI - 0.5, { spine1: [12, 0, 0], armL: [-42, 0, -20], armR: [-42, 0, 20], foreL: [-40, 0, 0], foreR: [-40, 0, 0], head: [2, 20, 0], thighR: [-10, 0, 0], shinR: [14, 0, 0] }, 'B', 0x57524c, 0xdcc4b4, 0x5a4634, 0.96);
   });
 
   k.build(mats, root);

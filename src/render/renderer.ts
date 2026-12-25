@@ -237,7 +237,7 @@ export class Renderer {
     if (!letters) this.drawWorldFx(m, t);
     if (this.showBoxes) for (const f of m.fighters) if (f.state !== 'dead') drawBoxes(ctx, f);
 
-    this.drawOffscreen(m, t);
+    if (!this.cam.portrait) this.drawOffscreen(m, t);
     if (this.koZoom > 0 && !letters && !roof) this.speedLines(t);
     this.hud.draw(ctx, m, W, H, dpr, t);
     this.drawCountdown(m);

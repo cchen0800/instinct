@@ -10,7 +10,7 @@ const S = Number(secs);
 // "retina" copies this MacBook's own full screen: 1280 x 832 at double density.
 const retina = opt.includes('retina');
 const p = await chrome({ ...(retina ? { width: 1280, height: 832, dpr: 2 } : {}), headless: opt.includes('headless'), flags: free ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : [] });
-await p.goto(`${process.env.URL_BASE ?? 'http://localhost:4219/'}?rooftop&view=${view}&quality=${quality}&auto=7&level=7&seed=7`);
+await p.goto(`${process.env.URL_BASE ?? 'http://localhost:4219/'}?rooftop&view=${view}&quality=${quality}&auto=7&level=7&seed=7${free ? '&fixed' : ''}`);
 await p.until('window.app && window.__rooftop && __rooftop.ready');
 await p.send('Page.bringToFront');
 await new Promise((r) => setTimeout(r, S > 60 ? 15000 : 4000)); // warm-up

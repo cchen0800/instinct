@@ -29,6 +29,8 @@ export class Camera {
 
   /** 0 = the normal framing, 1 = closer to the fighters (the neon city). It changes only the picture. */
   close = 0;
+  /** True during the close-ups before the bell. */
+  portrait = false;
 
   update(m: Match, w: number, h: number, snap = false): void {
     const cam = m.stage.def.cam;
@@ -60,8 +62,8 @@ export class Camera {
     const padX = 48 - 20 * c;
     const padTop = 42 - 14 * c;
     const padBot = 30 - 8 * c;
-    const needW = Math.max(150 - 48 * c, maxX - minX + padX * 2);
-    const needH = Math.max(95 - 37 * c, maxY - minY + padTop + padBot);
+    const needW = Math.max(150 - 58 * c, maxX - minX + padX * 2);
+    const needH = Math.max(95 - 43 * c, maxY - minY + padTop + padBot);
     let zoom = Math.min(w / needW, h / needH);
     const minZoom = Math.min(w / (cam.right - cam.left), h / (cam.top - cam.bottom));
     zoom = Math.max(zoom, minZoom);
@@ -80,6 +82,22 @@ export class Camera {
     const halfH = h / zoom / 2;
     cx = cam.right - cam.left <= halfW * 2 ? (cam.left + cam.right) / 2 : clamp(cx, cam.left + halfW, cam.right - halfW);
     cy = cam.top - cam.bottom <= halfH * 2 ? (cam.top + cam.bottom) / 2 : clamp(cy, cam.bottom + halfH, cam.top - halfH);
+
+    this.portrait = false;
+    // Before the bell the neon city shows each face in close-up, then pulls back to the fight.
+    if (c && m.phase === 'countdown' && m.fighters.length === 2) {
+      const f = m.fighters[m.countdown > 96 ? 0 : 1];
+      if (m.countdown > 42) {
+        const slow = (m.countdown > 96 ? 150 - m.countdown : 96 - m.countdown) / 54;
+        this.x = f.x + f.facing * (3.5 - slow * 0.5);
+        this.y = f.y + 10.9 + slow * 0.15;
+        this.portrait = true;
+        this.zoom = h / (8.2 - slow * 0.6);
+        this.sx = this.sy = 0;
+        return;
+      }
+      if (m.countdown > 41) snap = true;
+    }
 
     const k = snap ? 1 : this.focus && this.focus.t > 0 ? 0.25 : 0.085;
     this.x = lerp(this.x, cx, k);

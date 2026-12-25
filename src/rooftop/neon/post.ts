@@ -10,7 +10,7 @@ const target = (depth = false) => new THREE.WebGLRenderTarget(4, 4, { type: THRE
 const COC = /* glsl */ `
 uniform sampler2D tDepth; uniform vec4 uLens; // near, far, distance to the fight, blur strength
 float dist(vec2 uv) { float z = texture2D(tDepth, uv).x * 2.0 - 1.0; return 2.0 * uLens.x * uLens.y / (uLens.y + uLens.x - z * (uLens.y - uLens.x)); }
-float coc(vec2 uv) { float d = dist(uv); float a = d - uLens.z - 26.0; return clamp(a / (a + uLens.z * 1.5), 0.0, 1.0) * step(0.0, a); }`;
+float coc(vec2 uv) { float d = dist(uv); float a = d - uLens.z - min(26.0, uLens.z * 0.22); return clamp(a / (a + uLens.z * 1.5), 0.0, 1.0) * step(0.0, a); }`;
 const LEVELS = 6;
 
 export class Post {
@@ -130,7 +130,9 @@ export class Post {
     this.aoBlur.uniforms.uPx.value.set(2 / w, 2 / h);
     this.pass(gl, this.aoBlur, this.ao2);
     this.pass(gl, this.pre, this.half);
-    this.blur.uniforms.px.value.set((h * 0.0024) / w, 0.0024);
+    // Close-ups blur the background more, as a real lens does.
+    const wide = 0.0024 * Math.min(6, Math.max(1, 90 / focus));
+    this.blur.uniforms.px.value.set((h * wide) / w, wide);
     this.pass(gl, this.blur, this.soft);
     this.pass(gl, this.mixDof, this.sharp);
     let from = this.sharp;

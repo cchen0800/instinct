@@ -6,7 +6,7 @@ Where every outside file in `src/assets/rooftop/` comes from. All are CC0 (publi
 
 | Part | Source | Author | License |
 |---|---|---|---|
-| Body shape, bones, skin picture, eyes, eyebrows | MakeHuman base mesh and system assets, `github.com/makehumancommunity/makehuman` (`makehuman/data`) and `files2.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip` | MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier) | CC0 1.0, see `LICENSE.ASSETS.md` in that repository |
+| Body shape, bones, skin pictures (young, middle-aged and old men, blended), face shapes and expressions, eyes, eyebrows, eyelashes, teeth | MakeHuman base mesh and system assets, `github.com/makehumancommunity/makehuman` (`makehuman/data`) and `files2.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip` | MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier) | CC0 1.0, see `LICENSE.ASSETS.md` in that repository |
 | Jacket and jeans (`male_casualsuit05`), shoes (`shoes02`), hair (`short01`, `short02`) | The same system assets pack | MakeHuman team | CC0 1.0 |
 | Gloves | Original: grown from the MakeHuman base hands (CC0) by `build_fighter.py` | This project | CC0 base |
 | Leather grain in the jacket sleeves and gloves (`fabric_leather_02`) | Poly Haven, `polyhaven.com/a/fabric_leather_02` | Rob Tuytel | CC0 1.0 |

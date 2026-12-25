@@ -26,7 +26,13 @@ import hairAUrl from '../assets/rooftop/hair-ember.webp?url';
 import hairBUrl from '../assets/rooftop/hair-tide.webp?url';
 import shoeAUrl from '../assets/rooftop/shoes-ember.webp?url';
 import shoeBUrl from '../assets/rooftop/shoes-tide.webp?url';
-import skinUrl from '../assets/rooftop/skin.webp?url';
+import skinAUrl from '../assets/rooftop/skin-a.webp?url';
+import skinBUrl from '../assets/rooftop/skin-b.webp?url';
+import skinNUrl from '../assets/rooftop/skin-normal.webp?url';
+import skinMUrl from '../assets/rooftop/skin-mask.webp?url';
+import lashUrl from '../assets/rooftop/lashes.webp?url';
+import teethUrl from '../assets/rooftop/teeth.webp?url';
+import eyeBUrl from '../assets/rooftop/eye-b.webp?url';
 import suitAUrl from '../assets/rooftop/suit-ember.webp?url';
 import suitNUrl from '../assets/rooftop/suit-normal.webp?url';
 import suitOrmUrl from '../assets/rooftop/suit-orm.webp?url';
@@ -42,6 +48,12 @@ const smooth = (x: number) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 
 /** Game units for one model unit (the model is in tenths of a meter). Sets how tall he stands. */
 const SIZE = 0.845;
 
+/** The face shapes stored in the model, in order. The first is fighter B's own face; the rest are expressions. */
+const FACES = ['faceB', 'angry', 'effort', 'pain', 'blink'] as const;
+const HAIR_LAYERS = 18;
+/** Heights of the hair layers. The first ten are spread evenly, so they can be used alone. */
+const LAYER_ORDER = [...Array.from({ length: 10 }, (_, i) => (i + 1) / 10), ...Array.from({ length: 8 }, (_, i) => (i + 0.5) / 10)];
+
 // ---------------------------------------------------------------- loading
 
 interface Kit { scene: THREE.Group; tex: Record<string, THREE.Texture> }
@@ -53,7 +65,8 @@ let waiting: Promise<void> | null = null;
 const TEX: [string, string, boolean][] = [
   ['suitA', suitAUrl, true], ['suitB', suitBUrl, true], ['suitN', suitNUrl, false], ['suitOrm', suitOrmUrl, false],
   ['gloveA', gloveAUrl, true], ['gloveB', gloveBUrl, true], ['shoeA', shoeAUrl, true], ['shoeB', shoeBUrl, true],
-  ['hairA', hairAUrl, true], ['hairB', hairBUrl, true], ['skin', skinUrl, true], ['eye', eyeUrl, true], ['brows', browsUrl, true],
+  ['hairA', hairAUrl, true], ['hairB', hairBUrl, true], ['skinA', skinAUrl, true], ['skinB', skinBUrl, true], ['skinN', skinNUrl, false], ['skinM', skinMUrl, false],
+  ['lashes', lashUrl, true], ['teeth', teethUrl, true], ['eyeA', eyeUrl, true], ['eyeB', eyeBUrl, true], ['brows', browsUrl, true],
 ];
 
 export function loadHuman(): Promise<void> {
@@ -73,7 +86,17 @@ export function loadHuman(): Promise<void> {
         if (srgb) t.colorSpace = THREE.SRGBColorSpace;
         tex[k] = t;
       });
-      kit = { scene: (g as { scene: THREE.Group }).scene, tex };
+      const scene = (g as { scene: THREE.Group }).scene;
+      // Short hair is the scalp drawn again and again, each copy a little further out and with fewer strands.
+      scene.traverse((o) => {
+        const m = o as THREE.SkinnedMesh;
+        if (m.name !== 'scalp' || !m.isMesh) return;
+        const ig = new THREE.InstancedBufferGeometry().copy(m.geometry as THREE.InstancedBufferGeometry);
+        ig.instanceCount = HAIR_LAYERS;
+        ig.setAttribute('aLayer', new THREE.InstancedBufferAttribute(Float32Array.from(LAYER_ORDER), 1));
+        m.geometry = ig;
+      });
+      kit = { scene, tex };
       humanState = 'ready';
     })
     .catch((e) => {
@@ -89,7 +112,7 @@ export type Stance = Partial<Record<string, [number, number, number]>>;
  * A person in the background: the same body, frozen in a stance, in other clothes. The shape is worked
  * out once, so a bystander costs no more than a barrel. Feet at y = 0, facing +z, in game units.
  */
-export function bystander(stance: Stance, o: 'A' | 'B', cloth: number, skin: number, hairColor: number): THREE.Group {
+export function bystander(stance: Stance, o: 'A' | 'B', cloth: number, skin: number, hairColor: number, face = 0): THREE.Group {
   const out = new THREE.Group();
   if (!kit) return out;
   const model = cloneSkinned(kit.scene) as THREE.Group;
@@ -106,13 +129,16 @@ export function bystander(stance: Stance, o: 'A' | 'B', cloth: number, skin: num
   const n = new THREE.Vector3();
   model.traverse((x) => {
     const m = x as THREE.SkinnedMesh;
-    if (!m.isSkinnedMesh || m.name === (o === 'A' ? 'hairB' : 'hairA')) return;
+    if (!m.isSkinnedMesh || /^(scalp|teeth|lashes|suit|skin)$/.test(m.name) || m.name === (o === 'A' ? 'hairB' : 'hairA')) return;
     m.skeleton.update();
     const g = m.geometry.clone();
     const pa = g.attributes.position;
     const na = g.attributes.normal;
+    // Mix in some of the second face, so no two people look the same.
+    const mp = g.morphAttributes.position?.[FACES.indexOf('faceB')];
     for (let i = 0; i < pa.count; i++) {
       p.fromBufferAttribute(pa, i);
+      if (mp) p.add(n.fromBufferAttribute(mp, i).multiplyScalar(face));
       n.fromBufferAttribute(na, i).multiplyScalar(0.01).add(p);
       m.applyBoneTransform(i, p);
       m.applyBoneTransform(i, n);
@@ -120,11 +146,12 @@ export function bystander(stance: Stance, o: 'A' | 'B', cloth: number, skin: num
       pa.setXYZ(i, p.x, p.y, p.z);
       na.setXYZ(i, n.x, n.y, n.z);
     }
+    g.morphAttributes = {};
     g.deleteAttribute('skinIndex');
     g.deleteAttribute('skinWeight');
     // Bare hands: the fighting gloves are tinted like skin.
     if (m.name === 'gloves') mats.gloves.color.setHex(0x3a3634);
-    const s = new THREE.Mesh(g, mats[m.name] ?? mats.skin);
+    const s = new THREE.Mesh(g, mats[m.name.replace('far_', '')] ?? mats.skin);
     s.receiveShadow = true;
     s.castShadow = m.name !== 'brows';
     out.add(s);
@@ -136,7 +163,7 @@ export function bystander(stance: Stance, o: 'A' | 'B', cloth: number, skin: num
 /** The resting body's shapes, for the city's hologram. Empty if the body did not load. */
 export function bodyParts(): THREE.BufferGeometry[] {
   const out: THREE.BufferGeometry[] = [];
-  kit?.scene.traverse((o) => { if ((o as THREE.Mesh).isMesh && /^(skin|suit|hairA|gloves)/.test(o.name)) out.push((o as THREE.Mesh).geometry); });
+  kit?.scene.traverse((o) => { if ((o as THREE.Mesh).isMesh && /^(skin|suit|hairA|gloves)$/.test(o.name)) out.push((o as THREE.Mesh).geometry); });
   return out;
 }
 
@@ -184,15 +211,47 @@ function materials(o: 'A' | 'B', plain = false): Record<string, THREE.MeshStanda
           { vec3 d = mix(texture2D(uHideN, vNormalMapUv * 17.0).xyz, texture2D(uWeaveN, vNormalMapUv * 13.0).xyz, jean) * 2.0 - 1.0; normal = normalize(normal + tbn * vec3(d.xy * mix(0.75, 1.1, jean), 0.0)); }`)
         // Rain has soaked in: shoulders and the tops of folds shine.
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor * mix(1.18, 1.05, jean) - 0.15 * smoothstep(0.45, 0.75, ns(vMapUv * 26.0)) * (1.0 - jean), 0.36, 1.0);');
-      if (kind === 'skin') sh.fragmentShader = sh.fragmentShader
-        .replace('#include <map_fragment>', '#include <map_fragment>\nfloat pore = ns(vMapUv * 900.0); float blotch = ns(vMapUv * 38.0); diffuseColor.rgb *= vec3(0.96, 0.90, 0.88) + vec3(0.10, 0.14, 0.15) * blotch; diffuseColor.rgb *= 0.90 + 0.18 * pore; diffuseColor.rgb = pow(diffuseColor.rgb, vec3(1.04));')
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.34, 0.58, pore * 0.6 + blotch * 0.4);')
-        // Light passes a little way through skin, so its shadows turn red instead of gray.
-        .replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * vec3(0.07, 0.022, 0.014) * (1.0 - abs(dot(normal, normalize(vViewPosition))) * 0.5);\n#include <opaque_fragment>');
+      if (kind === 'skin') {
+        sh.uniforms.uMask = { value: t.skinM };
+        sh.fragmentShader = sh.fragmentShader
+          .replace('#include <common>', '#include <common>\nuniform sampler2D uMask; vec3 gMask;')
+          .replace('#include <map_fragment>', '#include <map_fragment>\ngMask = texture2D(uMask, vMapUv).rgb;')
+          .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(gMask.r, 0.2, 0.9);')
+          // Light enters skin and comes out nearby: shade begins softly, and its edge is red.
+          .replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );', `
+            { float nl = dot(geometryNormal, directLight.direction); vec3 w = vec3(0.42, 0.17, 0.10); vec3 soft = clamp((vec3(nl) + w) / (1.0 + w), 0.0, 1.0); soft = soft * soft * (1.0 + 0.5 * w) ;
+              reflectedLight.directDiffuse += mix(vec3(clamp(nl, 0.0, 1.0)), soft, 0.85) * directLight.color * BRDF_Lambert(material.diffuseColor); }`))
+          // Thin parts (ears, nostrils) glow a little when lit from behind.
+          .replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * vec3(0.050, 0.014, 0.008);\n#include <opaque_fragment>');
+      }
     };
     m.customProgramCacheKey = () => kind + plain;
     return m;
   };
+  // Strands: each cell of the scalp holds one hair. Further out, fewer and thinner ones are left.
+  const scalp = new THREE.MeshStandardMaterial({ map: t['skin' + o], roughness: 0.72, alphaToCoverage: true, side: THREE.DoubleSide });
+  scalp.onBeforeCompile = (sh) => {
+    sh.uniforms.uMask = { value: t.skinM };
+    sh.uniforms.uLen = { value: o === 'A' ? 0.24 : 0.10 };
+    sh.uniforms.uRoot = { value: new THREE.Color(o === 'A' ? 0x0a0706 : 0x7a5c34) };
+    sh.uniforms.uTip = { value: new THREE.Color(o === 'A' ? 0x4a3426 : 0xc9a468) };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aLayer; uniform sampler2D uMask; uniform float uLen; varying float vLay, vLen;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vLay = aLayer; vLen = texture2D(uMask, uv).g; float hl = uLen * vLen;
+        // Hair lies back over the skull and sweeps to the front on top.
+        vec3 lie = normalize(vec3(objectNormal.x * 0.2 + 0.15, -0.35 + 0.35 * objectNormal.y, 0.75 * objectNormal.y - 0.25)); lie -= objectNormal * dot(lie, objectNormal);
+        transformed += (objectNormal * aLayer + lie * aLayer * aLayer * 0.75) * hl;`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+        uniform vec3 uRoot, uTip; varying float vLay, vLen; float hh(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }`)
+      .replace('#include <map_fragment>', `
+        ${o === 'B' ? 'if (vLen < 0.6) discard; // his own hair covers the sides' : ''}
+        { vec2 q = vMapUv * vec2(330.0, 470.0); vec2 id = floor(q); float r = hh(id), r2 = hh(id + 31.7); vec2 c = vec2(hh(id + 5.1), hh(id + 9.4)) * 0.5 + 0.25; float w = max(fwidth(q.x), fwidth(q.y));
+          float lock = hh(floor(q / 13.0 + 0.8 * vec2(sin(q.y * 0.11), sin(q.x * 0.09)))); float tuft = 0.5 + 0.5 * mix(hh(floor(q / 6.0)), lock, 0.6); float tall = (0.55 + 0.45 * r) * tuft * smoothstep(0.02, 0.25, vLen - 0.15 * r2); float rad = 0.46 * (1.0 - 0.65 * vLay / max(tall, 0.01));
+          float hard = step(vLay, tall) * (1.0 - smoothstep(rad - w * 0.5, rad + w * 0.5, length(fract(q) - c)));
+          float far = 1.0 - smoothstep(0.55 * tuft, 0.95 * tuft, vLay); far *= smoothstep(0.12, 0.5, vLen) * 0.8 + 0.2; float a = mix(hard, far, smoothstep(0.55, 1.4, w)); if (a < 0.04) discard;
+          float clump = hh(floor(q / 9.0)); diffuseColor = vec4(mix(uRoot, uTip, vLay * vLay * (0.55 + 0.6 * r2)) * (0.45 + 0.6 * clump + 0.55 * lock) * mix(0.35, 1.15, vLay), a); }`);
+  };
+  scalp.customProgramCacheKey = () => 'scalp' + o;
   const hair = M({ map: t['hair' + o], roughness: 0.5, alphaTest: 0.3, alphaToCoverage: true, side: THREE.DoubleSide });
   const suit = M({ map: t['suit' + o], normalMap: t.suitN, roughnessMap: t.suitOrm, aoMap: t.suitOrm, roughness: 1, side: THREE.DoubleSide }, 'cloth');
   suit.normalScale.setScalar(rooftop.city === 'neon' ? 1.9 : 1.5);
@@ -201,8 +260,12 @@ function materials(o: 'A' | 'B', plain = false): Record<string, THREE.MeshStanda
     suit,
     gloves: M({ map: t['glove' + o], roughness: 0.42, side: THREE.DoubleSide }),
     shoes: M({ map: t['shoe' + o], roughness: 0.6 }),
-    skin: M({ map: t.skin, color: o === 'A' ? 0xd9b39c : 0xe6bfa4, roughness: 0.52 }, 'skin'),
-    eyes: M({ map: t.eye, roughness: 0.15 }),
+    skin: M({ map: t['skin' + o], normalMap: t.skinN, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.52 }, 'skin'),
+    // Wet eyes: almost a mirror, a little dark, so the signs show in them as small bright points.
+    eyes: M({ map: t['eye' + o], color: 0xb8b0ac, roughness: 0.04, envMapIntensity: 1.6 }),
+    lashes: M({ map: t.lashes, roughness: 0.7, alphaTest: 0.25, alphaToCoverage: true, side: THREE.DoubleSide }),
+    teeth: M({ map: t.teeth, color: 0xb5a99a, roughness: 0.22 }),
+    scalp,
     brows: M({ map: t.brows, roughness: 0.8, transparent: true, depthWrite: false }),
     hairA: hair,
     hairB: hair,
@@ -318,11 +381,39 @@ export class HumanBody {
       m.castShadow = m.name !== 'brows' && m.name !== 'eyes';
       m.receiveShadow = true;
       m.frustumCulled = false;
-      m.visible = m.name !== other;
+      m.visible = m.name !== other && !m.name.startsWith('far_') && !(this.outfit === 'A' && m.name === 'hairA');
+      if (/^(scalp|lashes|teeth)$/.test(m.name)) m.castShadow = false;
+      if (m.name === 'scalp') this.scalp = m;
+      if (m.visible && m.morphTargetInfluences) this.faces.push(m.morphTargetInfluences);
     });
     this.model.scale.setScalar(SIZE);
     this.spin.add(this.model);
     this.root.add(this.spin);
+  }
+
+  private scalp: THREE.SkinnedMesh | null = null;
+  private faces: number[][] = [];
+  /** Every strand of hair in close-ups, about half of them at fighting distance. */
+  detail(close: boolean): void {
+    if (this.scalp) (this.scalp.geometry as THREE.InstancedBufferGeometry).instanceCount = close ? HAIR_LAYERS : 10;
+  }
+  private mood = [0, 0.4, 0, 0, 0];
+  private moodAt = -1;
+
+  /** The face follows the fight: set jaw in guard, bared teeth on a strike, a wince when hit. It also blinks. */
+  private express(t: number): void {
+    if (t === this.moodAt) return;
+    this.moodAt = t;
+    const f = this.f;
+    const hurt = f.state === 'hitstun' || f.state === 'tumble' || (f.hitlag > 0 && !!f.pending);
+    let strike = 0;
+    if (f.state === 'attack' && f.move) for (const h of f.move.hit) if (f.mf >= h.f[0] - 5 && f.mf <= h.f[1] + 5) strike = 1;
+    const beat = (t + f.id * 97) % 210;
+    const want = [this.outfit === 'B' ? 1 : 0, hurt ? 0 : strike ? 0.2 : f.state === 'attack' ? 1 : 0.55, hurt ? 0 : strike, hurt ? 1 : 0, !hurt && beat < 5 ? 1 : 0];
+    for (let i = 0; i < want.length; i++) {
+      this.mood[i] += (want[i] - this.mood[i]) * (i === 0 ? 1 : i === 4 ? 0.6 : 0.34);
+      for (const w of this.faces) w[i] = this.mood[i];
+    }
   }
 
   headPos(out: THREE.Vector3): THREE.Vector3 {
@@ -386,6 +477,7 @@ export class HumanBody {
 
   update(p: PoseN, tint: THREE.Color | null, t: number): void {
     const f = this.f;
+    this.express(t);
     const R = rest as Rest;
     const r0 = R.pos;
     const rig = f.char.rig;

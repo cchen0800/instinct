@@ -74,6 +74,10 @@ class Actor {
     }
   }
 
+  detail(close: boolean): void {
+    this.human?.detail(close);
+  }
+
   tips(): HumanBody['tips'] | null {
     return this.human?.tips ?? null;
   }
@@ -135,12 +139,45 @@ export class RooftopWorld {
   info(): Record<string, unknown> {
     const c = this.gl.getContext();
     const e = c.getExtension('WEBGL_debug_renderer_info');
-    return { renderer: e ? c.getParameter(e.UNMASKED_RENDERER_WEBGL) : 'unknown', buffer: [c.drawingBufferWidth, c.drawingBufferHeight], calls: this.gl.info.render.calls, triangles: this.gl.info.render.triangles, quality: rooftop.quality };
+    return { renderer: e ? c.getParameter(e.UNMASKED_RENDERER_WEBGL) : 'unknown', buffer: [c.drawingBufferWidth, c.drawingBufferHeight], calls: this.gl.info.render.calls, triangles: this.gl.info.render.triangles, quality: rooftop.quality, sharp: +this.sharp.toFixed(2) };
   }
 
+  /** Share of the preset's sharpness in use. It drops when frames run late and climbs back when there is room. */
+  private sharp = 1;
+  private size: [number, number, number] = [1, 1, 1];
+  private lastAt = 0;
+  private times: number[] = [];
+  private calm = 0;
+  private wait = 6;
+  private pace(): void {
+    if (this.fixed) return;
+    const now = performance.now();
+    const ms = now - this.lastAt;
+    this.lastAt = now;
+    if (ms > 120) return; // the tab was hidden, or a loading hitch
+    this.times.push(ms);
+    if (this.times.length < 50) return;
+    const mean = this.times.reduce((a, b) => a + b, 0) / this.times.length;
+    this.times.length = 0;
+    if (mean > 17.6 && this.sharp > 0.56) {
+      // A step up that failed is not tried again for a while.
+      if (this.calm === 0) this.wait = Math.min(72, this.wait * 2);
+      this.sharp = Math.max(0.55, this.sharp * (mean > 22 ? 0.8 : 0.9));
+      this.calm = 0;
+      this.resize(...this.size);
+    } else if (mean < 17.1 && this.sharp < 1 && ++this.calm >= this.wait) {
+      this.sharp = Math.min(1, this.sharp * 1.08);
+      this.calm = 0;
+      this.resize(...this.size);
+    }
+  }
+  /** Tests that move the game by hand, or let it run without a limit, always draw at full sharpness. */
+  private fixed = /[?&](step|fixed)/.test(location.search);
+
   resize(w: number, h: number, dpr: number): void {
+    this.size = [w, h, dpr];
     // The picture never has more lines than the preset allows, whatever the screen.
-    this.gl.setPixelRatio(Math.min(dpr, this.preset.lines / h));
+    this.gl.setPixelRatio(Math.min(dpr, this.preset.lines / h) * this.sharp);
     this.gl.setSize(w, h, false);
   }
 
@@ -192,6 +229,7 @@ export class RooftopWorld {
   }
 
   render(m: Match, cam: Camera, w: number, h: number, t: number): void {
+    this.pace();
     if (this.match !== m) this.setMatch(m);
     // At z = 0, where the fight is, the view must match the 2D camera to the pixel. The lens itself
     // sits higher and looks straight ahead: the picture is cut off-center, so the roof's surface
@@ -201,10 +239,10 @@ export class RooftopWorld {
     const cx = cam.x - cam.sx / cam.zoom;
     const cy = cam.y + cam.sy / cam.zoom;
     const dist = vh / 2 / Math.tan((FOV * Math.PI) / 360);
-    const rise = 5 + vh * 0.075;
+    const rise = Math.min(5, vh * 0.1) + vh * 0.075;
     const c = this.cam;
     c.position.set(cx, cy + rise, dist);
-    c.near = Math.max(10, dist * 0.35);
+    c.near = Math.max(1, dist * 0.35);
     const n = c.near / dist;
     c.projectionMatrix.makePerspective((-vw / 2) * n, (vw / 2) * n, (vh / 2 - rise) * n, (-vh / 2 - rise) * n, c.near, c.far, c.coordinateSystem);
     c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
@@ -214,7 +252,10 @@ export class RooftopWorld {
     this.city?.update(t, c.position);
     this.roof?.update(m, t, c.position);
     this.neon?.update(m, t, c);
-    for (const a of this.actors) a.update(m, t);
+    for (const a of this.actors) {
+      a.update(m, t);
+      a.detail(vh < 26);
+    }
     this.warmUp();
     this.fx.draw();
     if (this.neon) this.neon.render(c, dist, t);
