@@ -1,11 +1,15 @@
-// The one switch for the rooftop experiment. Off unless the address has ?rooftop, so the normal game
-// never loads or runs any of it.
-//   ?rooftop                      Blaze against a CPU Blaze on the roof
+// Which game opens. Since 2026-12-25 (Chris: "make this now the original game") it is the lifelike one:
+// Blaze against a CPU Blaze on a lifelike map, with its own menus (src/game/scenes/lifelike.ts).
+//   ?classic                      the game as it was before: six fighters, Gauntlet, Training, five stages.
+//                                 It never loads or runs any of the lifelike code.
+//   ?quick                        a classic fight at once, for tests
+// For the lifelike game (the old ?rooftop still works and changes nothing):
 //   &level=1..9                   CPU level (default 5)
 //   &foe=kestrel  &char=wraith    other fighters   &stage=forge   another stage (original look)
 //   &quality=ultra|high|balanced|light  drawing detail (default high)   &view=original  start in the original look
-//   &city=la                      the first version: a downtown LA roof at sunset (default: neon, the futuristic city)
-//   &city=fantasy                 a cliff-top ruin over a green valley, in daylight
+//   &city=la                      the first version: a downtown LA roof at sunset
+//   &city=neon                    a futuristic city at night
+//   &city=fantasy                 a cliff-top ruin over a green valley, in daylight (the default)
 //   &play                         skip the start menu (any set match, such as &level or &seed, skips it too)
 //   &auto=7                       a CPU of this level plays both sides (captures and speed tests)
 //   &seed=7                       the same match every time   &step  no clock: a test moves the game by hand
@@ -40,7 +44,7 @@ function lastMap(): string | null {
 }
 const wanted = q.get('city') ?? lastMap();
 export const rooftop = {
-  on: q.has('rooftop'),
+  on: !!globalThis.location && !q.has('classic') && !q.has('quick'),
   view: (q.get('view') === 'original' ? 'original' : 'rooftop') as 'rooftop' | 'original',
   /** Set by the R key. The battle reads it once and starts over. */
   restart: false,
@@ -50,7 +54,7 @@ export const rooftop = {
   menu: false,
   /** ?seed=7 replays the same match every time, for before-and-after checks. */
   fixedSeed: q.has('seed'),
-  city: (wanted === 'la' || wanted === 'fantasy' ? wanted : 'neon') as 'la' | 'neon' | 'fantasy',
+  city: (wanted === 'la' || wanted === 'neon' ? wanted : 'fantasy') as 'la' | 'neon' | 'fantasy',
   quality: (asked === 'ultra' || asked === 'balanced' || asked === 'light' ? asked : 'high') as Quality,
 };
 

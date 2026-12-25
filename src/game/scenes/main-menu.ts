@@ -13,7 +13,7 @@ import { CharacterSelect } from './select.ts';
 import { TitleScene } from './title.ts';
 
 interface Item {
-  id: 'battle' | 'gauntlet' | 'training' | 'howto' | 'controls' | 'options';
+  id: 'battle' | 'gauntlet' | 'training' | 'howto' | 'controls' | 'options' | 'lifelike';
   label: string;
   blurb: string;
 }
@@ -25,6 +25,7 @@ const ITEMS: Item[] = [
   { id: 'howto', label: 'HOW TO PLAY', blurb: 'A step-by-step guide: the goal, moving, attacking, defending, and every fighter\'s special moves.' },
   { id: 'controls', label: 'CONTROLS', blurb: 'Pick what the arrow keys do. Keyboard and PS5 controller layouts.' },
   { id: 'options', label: 'OPTIONS', blurb: 'Stocks, time limit, sound, rumble, tap jump, screen shake.' },
+  { id: 'lifelike', label: 'LIFELIKE GAME', blurb: 'BLAZE against a CPU on the lifelike maps.' },
 ];
 
 export class MainMenu implements Scene {
@@ -60,7 +61,8 @@ export class MainMenu implements Scene {
     if (m.ok || m.start) {
       audio.sfx('menuSelect');
       const id = ITEMS[this.sel].id;
-      if (id === 'battle') app.go(new CharacterSelect('battle'));
+      if (id === 'lifelike') location.assign(location.pathname);
+      else if (id === 'battle') app.go(new CharacterSelect('battle'));
       else if (id === 'gauntlet') app.go(new CharacterSelect('gauntlet'));
       else if (id === 'training') app.go(new CharacterSelect('training'));
       else if (id === 'howto') app.go(new HowToScene(this.sel), true);

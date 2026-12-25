@@ -2,6 +2,11 @@
 
 A local platform fighter in the style of Smash Ultimate. Chris plays against CPU fighters on this Mac, with a keyboard or a PS5 controller. All characters and art are original. The movement and attack timing copy Ultimate's real numbers.
 
+## Two games in one
+- **Lifelike game (the default since 2026-12-25, Chris: "make this now the original game"):** Blaze against a CPU Blaze on three lifelike maps (Garden, Neon city, Rooftop), with its own start, pause and result menus. The code is `src/rooftop/` and `src/game/scenes/lifelike.ts`. The rules, moves and hits are the same simulation; only the picture differs. It keeps its choices under `instinct.lifelike` in the browser. The credits for its pictures and models are in `docs/rooftop-assets.md`.
+- **Classic game (`?classic`, or "Classic game" in the start menu):** all six fighters, Gauntlet, Training, five stages and the dark menus. Everything below about looks, menus and stages describes this one.
+- `src/rooftop/mode.ts` lists every address option. `node tools/rooftop/check.ts <same|switch|pad|others|fallback|file|normal|menu>` tests the built game in Chrome (start `npx vite preview --port 4219` first). `same` proves a full match plays out identically in both looks.
+
 ## Stack
 - Vite and TypeScript. Matches draw in 3D with Three.js (`src/render3d/`) on a canvas behind a 2D canvas. The 2D canvas still draws effects, projectiles, the HUD and every menu. No game engine.
 - The look is flat and simple (Chris's choice, 2026-10-01): every fighter is a few bold solid shapes in flat bands of color, posed from the 2D skeleton, so the hitboxes and the body stay together. `src/render3d/shape-body.ts` builds most fighters from their `look` and palette in the character file. TALOS (`robot-body.ts`) and HARRIER (`harrier-body.ts`) have their own bodies. `src/render3d/flat.ts` holds the shared flat materials and lights; use `flatMat` for every new 3D piece. The camera is narrow (14 degrees), so stages look almost flat-on.

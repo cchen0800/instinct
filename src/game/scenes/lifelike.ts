@@ -243,7 +243,7 @@ export class LifelikeScene implements Scene {
         { label: 'Lives', value: `${p.stocks}`, step: (d) => change(() => (p.stocks = limit(p.stocks + d, 1, 5))) },
         controls,
         settings,
-        { label: 'Original game', act: () => location.assign(location.pathname) },
+        { label: 'Classic game', act: () => location.assign(`${location.pathname}?classic`) },
       ],
       hints,
     };

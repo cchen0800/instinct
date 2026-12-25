@@ -155,15 +155,27 @@ if (what === 'file') {
   say('the one-file build opens with no server and loads the model', st === 'true' && errs().length === 0, errs().join(' | '));
 }
 if (what === 'normal') {
-  await p.goto(base);
+  await p.goto(`${base}?classic`);
   await p.until('window.app');
   await new Promise((r) => setTimeout(r, 900));
-  say('the normal game loads none of the rooftop', (await p.eval('!window.__rooftop && !document.getElementById("rooftop3d")')) === true && errs().length === 0, errs().join(' | '));
+  say('the classic game loads none of the lifelike one', (await p.eval('!window.__rooftop && !document.getElementById("rooftop3d")')) === true && errs().length === 0, errs().join(' | '));
   await p.goto(`${base}?quick&stage=skyline&foe=blaze`);
   await p.until('window.app');
   await new Promise((r) => setTimeout(r, 900));
   await p.shot('out/check-normal.jpg');
-  say('the normal quick match still runs', (await p.eval('app.scene.battle.m.frame > 10 && !window.__rooftop')) === true && errs().length === 0);
+  say('a classic quick match still runs', (await p.eval('app.scene.battle.m.frame > 10 && !window.__rooftop')) === true && errs().length === 0);
+  // Opening the game plainly shows the lifelike one, and each game leads to the other.
+  const tap = async (c: string) => { await p.key(c, c, true); await new Promise((r) => setTimeout(r, 60)); await p.key(c, c, false); await new Promise((r) => setTimeout(r, 500)); };
+  await p.goto(base);
+  await ready();
+  await new Promise((r) => setTimeout(r, 500));
+  say('the game opens on the lifelike start menu in the garden', (await p.eval(`app.scene.at === 'start' && app.scene.picks.city === 'fantasy'`)) === true);
+  await tap('ArrowUp'); await tap('Enter');
+  await p.until(`location.search === '?classic' && window.app && !window.__rooftop`);
+  await new Promise((r) => setTimeout(r, 900));
+  await tap('Enter'); await tap('ArrowUp'); await p.shot('out/check-classic-menu.jpg'); await tap('Enter');
+  await p.until(`location.search === '' && window.app && window.__rooftop && __rooftop.ready`);
+  say('classic and back again', (await p.eval(`app.scene.at`)) === 'start' && errs().length === 0, errs().join(' | '));
 }
 p.close();
 process.exit(ok ? 0 : 1);

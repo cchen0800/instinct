@@ -26,7 +26,7 @@ window.addEventListener('pointerdown', unlock);
 window.addEventListener('gamepadconnected', unlock);
 
 // ?quick jumps straight into a fight (handy while testing): ?quick&stage=forge&level=7&char=wraith
-// ?rooftop is the graphics experiment: Blaze against a CPU Blaze on the roof (see src/rooftop/mode.ts).
+// Without ?quick or ?classic the lifelike game opens (see src/rooftop/mode.ts).
 const params = new URLSearchParams(location.search);
 const seed = params.has('seed') ? Number(params.get('seed')) : undefined;
 const fight = (hooks: BattleHooks = {}, level?: number) =>

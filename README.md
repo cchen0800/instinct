@@ -2,6 +2,8 @@
 
 A local platform fighter in the style of Super Smash Bros. Ultimate, built with TypeScript, Three.js, and Vite. Runs in the browser or as a standalone offline bundle with keyboard and PS5 controller support.
 
+The game opens on the lifelike maps, where Blaze fights a CPU Blaze. The classic game, with six fighters, Gauntlet and Training, is under "Classic game" in the start menu or at `?classic`.
+
 ## Architecture
 
 - **Deterministic simulation (`src/sim/`):** Pure TypeScript running at a fixed 60 steps/sec with no browser dependencies, allowing headless execution in Node for tests and CPU benchmarks.
