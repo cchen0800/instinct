@@ -189,10 +189,10 @@ function materials(o: 'A' | 'B', plain = false): Record<string, THREE.MeshStanda
     const m = new THREE.MeshStandardMaterial({ envMapIntensity: 1, ...p });
     // A thin edge of evening sky around the body, so he stands out against a dark tower.
     m.onBeforeCompile = (sh) => {
-      const city = rooftop.city === 'neon';
+      const city = rooftop.city !== 'la';
       sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
         float edge = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), ${city ? '4.5' : '3.2'});
-        outgoingLight += edge * ${city ? 'mix(vec3(0.04, 0.22, 0.29), vec3(0.32, 0.08, 0.15), smoothstep(-0.35, 0.35, normal.x))' : 'mix(vec3(0.95, 0.46, 0.20), vec3(0.30, 0.44, 0.80), smoothstep(-0.5, 0.35, normal.x))'} * (0.55 + 0.45 * max(normal.y, 0.0));
+        outgoingLight += edge * ${rooftop.city === 'fantasy' ? 'mix(vec3(0.16, 0.15, 0.11), vec3(0.07, 0.10, 0.14), smoothstep(-0.35, 0.35, normal.x))' : city ? 'mix(vec3(0.04, 0.22, 0.29), vec3(0.32, 0.08, 0.15), smoothstep(-0.35, 0.35, normal.x))' : 'mix(vec3(0.95, 0.46, 0.20), vec3(0.30, 0.44, 0.80), smoothstep(-0.5, 0.35, normal.x))'} * (0.55 + 0.45 * max(normal.y, 0.0));
         #include <opaque_fragment>`);
       if (!city || kind === 'plain') return;
       Object.assign(sh.uniforms, { uWeaveN: { value: fabric(denimN) }, uWeaveC: { value: fabric(denimC) }, uHideN: { value: fabric(hideN) } });
@@ -254,8 +254,8 @@ function materials(o: 'A' | 'B', plain = false): Record<string, THREE.MeshStanda
   scalp.customProgramCacheKey = () => 'scalp' + o;
   const hair = M({ map: t['hair' + o], roughness: 0.5, alphaTest: 0.3, alphaToCoverage: true, side: THREE.DoubleSide });
   const suit = M({ map: t['suit' + o], normalMap: t.suitN, roughnessMap: t.suitOrm, aoMap: t.suitOrm, roughness: 1, side: THREE.DoubleSide }, 'cloth');
-  suit.normalScale.setScalar(rooftop.city === 'neon' ? 1.9 : 1.5);
-  suit.aoMapIntensity = rooftop.city === 'neon' ? 1.5 : 1;
+  suit.normalScale.setScalar(rooftop.city !== 'la' ? 1.9 : 1.5);
+  suit.aoMapIntensity = rooftop.city !== 'la' ? 1.5 : 1;
   return {
     suit,
     gloves: M({ map: t['glove' + o], roughness: 0.42, side: THREE.DoubleSide }),

@@ -12,6 +12,9 @@ uniform sampler2D tDepth; uniform vec4 uLens; // near, far, distance to the figh
 float dist(vec2 uv) { float z = texture2D(tDepth, uv).x * 2.0 - 1.0; return 2.0 * uLens.x * uLens.y / (uLens.y + uLens.x - z * (uLens.y - uLens.x)); }
 float coc(vec2 uv) { float d = dist(uv); float a = d - uLens.z - min(26.0, uLens.z * 0.22); return clamp(a / (a + uLens.z * 1.5), 0.0, 1.0) * step(0.0, a); }`;
 const LEVELS = 6;
+/** How a place is graded. The numbers below are the neon city's. */
+export interface Look { exposure: number; bloom: number; vignette: number; color: number; blur: number }
+const NIGHT: Look = { exposure: 1.5, bloom: 0.075, vignette: 0.55, color: 0.94, blur: 1 };
 
 export class Post {
   readonly main: THREE.WebGLRenderTarget;
@@ -36,7 +39,9 @@ export class Post {
   private aoM: THREE.ShaderMaterial;
   private aoBlur: THREE.ShaderMaterial;
 
-  constructor(samples: number) {
+  private look: Look;
+  constructor(samples: number, look: Look = NIGHT) {
+    this.look = look;
     this.main = target(true);
     this.main.samples = samples;
     this.main.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType);
@@ -82,12 +87,12 @@ export class Post {
         vec3 s0 = texture2D(t, v + vec2(uPx.x, 0.0)).rgb, s1 = texture2D(t, v - vec2(uPx.x, 0.0)).rgb, s2 = texture2D(t, v + vec2(0.0, uPx.y)).rgb, s3 = texture2D(t, v - vec2(0.0, uPx.y)).rgb;
         vec3 hi = max(c, max(max(s0, s1), max(s2, s3))), lo = min(c, min(min(s0, s1), min(s2, s3)));
         c = clamp(c + (c * 4.0 - s0 - s1 - s2 - s3) * 0.30, lo * 0.80, hi * 1.10);
-        c += texture2D(b, v).rgb * 0.075;
-        c *= 1.0 - 0.55 * smoothstep(0.30, 0.95, length(q * vec2(uAspect * 0.62, 1.0)));
-        c = aces(c * 1.5);
+        c += texture2D(b, v).rgb * ${look.bloom.toFixed(4)};
+        c *= 1.0 - ${look.vignette.toFixed(3)} * smoothstep(0.30, 0.95, length(q * vec2(uAspect * 0.62, 1.0)));
+        c = aces(c * ${look.exposure.toFixed(3)});
         // Shadows lean cool, bright parts lean warm. A little less color overall, so skin stays skin.
         float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-        c = mix(vec3(l), c, 0.94); c += mix(vec3(-0.004, 0.004, 0.010), vec3(0.012, 0.004, -0.010), smoothstep(0.0, 0.7, l));
+        c = mix(vec3(l), c, ${look.color.toFixed(3)}); c += mix(vec3(-0.004, 0.004, 0.010), vec3(0.012, 0.004, -0.010), smoothstep(0.0, 0.7, l));
         c = pow(max(c, 0.0), vec3(1.0 / 2.2));
         c += (h(gl_FragCoord.xy * 0.37 + fract(uT) * 71.0) - 0.5) * 0.013 * (1.0 - l * 0.7);
         gl_FragColor = vec4(c, 1.0);
@@ -131,7 +136,7 @@ export class Post {
     this.pass(gl, this.aoBlur, this.ao2);
     this.pass(gl, this.pre, this.half);
     // Close-ups blur the background more, as a real lens does.
-    const wide = 0.0024 * Math.min(6, Math.max(1, 90 / focus));
+    const wide = this.look.blur * 0.0024 * Math.min(6, Math.max(1, 90 / focus));
     this.blur.uniforms.px.value.set((h * wide) / w, wide);
     this.pass(gl, this.blur, this.soft);
     this.pass(gl, this.mixDof, this.sharp);

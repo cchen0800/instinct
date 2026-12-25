@@ -11,13 +11,14 @@ import { type City, buildCity, buildSky } from './city.ts';
 import { HumanBody, humanState, loadHuman } from './human.ts';
 import { type Rig, sunset } from './light.ts';
 import { PRESETS, type Preset, rooftop } from './mode.ts';
+import { Fantasy } from './fantasy/fantasy.ts';
 import { Neon } from './neon/neon.ts';
 import { Particles } from './particles.ts';
 import { type Roof, buildRoof, roofLoaded } from './roof.ts';
 import { stageById } from '../sim/stage.ts';
 
 /** Wider than the original's 14 degrees, for depth between the layers of the city. */
-const FOV = 22;
+const FOV = rooftop.city === 'fantasy' ? 32 : 22;
 const WHITE = new THREE.Color('#ffffff');
 const CHARGE = new THREE.Color('#ffb060');
 
@@ -93,7 +94,7 @@ export class RooftopWorld {
   private city: City | null = null;
   private roof: Roof | null = null;
   /** The futuristic city. Null when the first version (?city=la) is asked for. */
-  private neon: Neon | null = null;
+  private neon: Neon | Fantasy | null = null;
   private match: Match | null = null;
   private actors: Actor[] = [];
   readonly fx = new Particles();
@@ -110,6 +111,7 @@ export class RooftopWorld {
     this.fx.amount = this.preset.particles;
     this.scene.add(this.fx.mesh, this.fx.light);
     if (rooftop.city === 'neon') this.neon = new Neon(this.gl, this.scene, this.preset, stageById('skyline'));
+    else if (rooftop.city === 'fantasy') this.neon = new Fantasy(this.gl, this.scene, this.preset, stageById('skyline'));
     else {
       this.sky = buildSky();
       this.rig = sunset(this.gl, this.scene, this.preset.shadow);
@@ -239,7 +241,7 @@ export class RooftopWorld {
     const cx = cam.x - cam.sx / cam.zoom;
     const cy = cam.y + cam.sy / cam.zoom;
     const dist = vh / 2 / Math.tan((FOV * Math.PI) / 360);
-    const rise = Math.min(5, vh * 0.1) + vh * 0.075;
+    const rise = rooftop.city === 'fantasy' ? vh * 0.09 : Math.min(5, vh * 0.1) + vh * 0.075;
     const c = this.cam;
     c.position.set(cx, cy + rise, dist);
     c.near = Math.max(1, dist * 0.35);

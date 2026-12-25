@@ -79,6 +79,28 @@ Everything else is made in code: the sky, city, hills, traffic, machines, crane,
 
 The hologram uses the fighter's MakeHuman body. The labels on the shop goods are the scan authors' own invented brands. Signs, screens, shop names, rooms behind glass, cars and rain are original and made in code. Sign lettering uses fonts already on the Mac. Rebuild with `python3 tools/rooftop/build_props.py <folder>`.
 
+## Fantasy land (`src/assets/fantasy/`)
+
+| Part | Source | Author | License |
+|---|---|---|---|
+| `golden_gate_hills` | `polyhaven.com/a/golden_gate_hills` | Dimitrios Savva, Jarod Guest | CC0 1.0 |
+| `modular_fort_01` | `polyhaven.com/a/modular_fort_01` | Rico Cilliers | CC0 1.0 |
+| `rock_face_01` | `polyhaven.com/a/rock_face_01` | Dario Barresi | CC0 1.0 |
+| `rock_face_02` | `polyhaven.com/a/rock_face_02` | Dario Barresi, Rico Cilliers | CC0 1.0 |
+| `rock_moss_set_01` | `polyhaven.com/a/rock_moss_set_01` | Kless Gyzen | CC0 1.0 |
+| `rock_moss_set_02` | `polyhaven.com/a/rock_moss_set_02` | Kless Gyzen | CC0 1.0 |
+| `fern_02` | `polyhaven.com/a/fern_02` | Rob Tuytel, Rico Cilliers | CC0 1.0 |
+| `flower_gazania` | `polyhaven.com/a/flower_gazania` | James Ray Cock, Jenelle van Heerden | CC0 1.0 |
+| `flower_ursinia` | `polyhaven.com/a/flower_ursinia` | Jenelle van Heerden, Rico Cilliers | CC0 1.0 |
+| `periwinkle_plant` | `polyhaven.com/a/periwinkle_plant` | Amal Kumar | CC0 1.0 |
+| `shrub_03` | `polyhaven.com/a/shrub_03` | Rico Cilliers | CC0 1.0 |
+| `gothic_statue` | `polyhaven.com/a/gothic_statue` | Benny Weimer | CC0 1.0 |
+| `leafy_grass` | `polyhaven.com/a/leafy_grass` | Charlotte Baglioni | CC0 1.0 |
+| `mossy_cobblestone` | `polyhaven.com/a/mossy_cobblestone` | Sơn Nguyễn | CC0 1.0 |
+| `mossy_rock` | `polyhaven.com/a/mossy_rock` | Rob Tuytel | CC0 1.0 |
+
+The sky photo shows the Golden Gate Highlands in South Africa. Grass, the floating slab, its carved marks and the drifting dust are original and made in code. Nothing comes from another game. Rebuild with `tools/rooftop/build_fantasy.py`.
+
 ## Rebuild the fighter
 
 1. Put the source files in `assets/models/mh/` (git ignores this folder). The copies used on 2026-12-24 are there on this Mac.

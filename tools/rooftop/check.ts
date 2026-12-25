@@ -12,7 +12,7 @@ const say = (name: string, pass: boolean, note = '') => { ok &&= pass; console.l
 if (what === 'same') {
   // One full match, played with the rooftop and with the original look: every event and result must match.
   const play = async (view: string) => {
-    await p.goto(`${base}?rooftop&view=${view}&auto=7&level=7&seed=7&step`);
+    await p.goto(`${base}?rooftop&view=${view}&auto=7&level=7&seed=7&step&${process.env.EXTRA ?? ''}`);
     await ready();
     return p.eval<any>(`(() => { let h = 2166136261, hits = 0, dmg = 0, kos = 0, n = 0; const add = (s) => { for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0; };
       const b = app.scene.battle; let seen = -1;
@@ -27,7 +27,7 @@ if (what === 'same') {
   say('same hits, damage, stocks and result over one full match', JSON.stringify(a) === JSON.stringify(b) && a.done);
 }
 if (what === 'switch') {
-  await p.goto(`${base}?rooftop&seed=3`);
+  await p.goto(`${base}?rooftop&seed=3&${process.env.EXTRA ?? ''}`);
   await ready();
   await new Promise((r) => setTimeout(r, 4200));
   const vis = () => p.eval<string>(`[getComputedStyle(document.getElementById('rooftop3d')).display, getComputedStyle(document.getElementById('world3d')).display].join()`);
@@ -60,7 +60,7 @@ if (what === 'switch') {
 if (what === 'pad') {
   // A pretend controller (no real one here): the left stick must move the player and circle must attack.
   await p.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__pad = { id: 'DualSense Wireless Controller', index: 0, connected: true, mapping: 'standard', timestamp: 1, axes: [0,0,0,0], buttons: Array.from({ length: 18 }, () => ({ pressed: false, touched: false, value: 0 })) }; navigator.getGamepads = () => [window.__pad, null, null, null];` });
-  await p.goto(`${base}?rooftop&seed=3`);
+  await p.goto(`${base}?rooftop&seed=3&${process.env.EXTRA ?? ''}`);
   await ready();
   // The foe is switched off before the fight starts, so on a busy Mac it cannot land a hit first.
   await p.eval('app.scene.battle.cpus[1] = null');
