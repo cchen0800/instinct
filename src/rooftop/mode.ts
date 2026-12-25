@@ -3,7 +3,7 @@
 //   ?rooftop                      Blaze against a CPU Blaze on the roof
 //   &level=1..9                   CPU level (default 5)
 //   &foe=kestrel  &char=wraith    other fighters   &stage=forge   another stage (original look)
-//   &quality=high|balanced|light  drawing detail   &view=original  start in the original look
+//   &quality=high|balanced|light  drawing detail (default high)   &view=original  start in the original look
 //   &auto=7                       a CPU of this level plays both sides (captures and speed tests)
 //   &seed=7                       the same match every time   &step  no clock: a test moves the game by hand
 // While playing: V switches between the rooftop and the original look, R restarts the match.
@@ -33,7 +33,7 @@ export const rooftop = {
   restart: false,
   /** ?seed=7 replays the same match every time, for before-and-after checks. */
   fixedSeed: q.has('seed'),
-  quality: (asked === 'high' || asked === 'light' ? asked : 'balanced') as Quality,
+  quality: (asked === 'balanced' || asked === 'light' ? asked : 'high') as Quality,
 };
 
 /** True when this stage should be drawn as the roof right now. */

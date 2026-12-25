@@ -1,4 +1,4 @@
-// Checks the production build in real Chrome:   node tools/rooftop/check.ts <same|switch|others|fallback|file|normal>
+// Checks the production build in real Chrome:   node tools/rooftop/check.ts <same|switch|pad|others|fallback|file|normal>
 import { chrome } from './chrome.ts';
 const what = process.argv[2];
 const base = process.env.URL_BASE ?? 'http://localhost:4219/';
@@ -56,6 +56,32 @@ if (what === 'switch') {
   await p.key('Enter', 'Enter', true); await new Promise((r) => setTimeout(r, 60)); await p.key('Enter', 'Enter', false);
   say('settings were not written', (await p.eval('localStorage.getItem("instinct.settings")')) === null);
   say('no browser errors', errs().length === 0, errs().join(' | '));
+}
+if (what === 'pad') {
+  // A pretend controller (no real one here): the left stick must move the player and circle must attack.
+  await p.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__pad = { id: 'DualSense Wireless Controller', index: 0, connected: true, mapping: 'standard', timestamp: 1, axes: [0,0,0,0], buttons: Array.from({ length: 18 }, () => ({ pressed: false, touched: false, value: 0 })) }; navigator.getGamepads = () => [window.__pad, null, null, null];` });
+  await p.goto(`${base}?rooftop&seed=3`);
+  await ready();
+  // The foe is switched off before the fight starts, so on a busy Mac it cannot land a hit first.
+  await p.eval('app.scene.battle.cpus[1] = null');
+  await p.until(`app.scene.battle.m.phase === 'play'`);
+  const press = async (k: number, ms: number) => { await p.eval(`__pad.buttons[${k}].pressed = true`); await new Promise((r) => setTimeout(r, ms)); await p.eval(`__pad.buttons[${k}].pressed = false`); };
+  // The game switches device on a button press, so press one first, as a player would.
+  await press(0, 90);
+  await new Promise((r) => setTimeout(r, 1500));
+  await p.until(`app.scene.battle.m.fighters[0].state === 'idle'`);
+  const x0 = await p.eval<number>('app.scene.battle.m.fighters[0].x');
+  await p.eval('__pad.axes[0] = 1');
+  await new Promise((r) => setTimeout(r, 400));
+  await p.eval('__pad.axes[0] = 0');
+  const x1 = await p.eval<number>('app.scene.battle.m.fighters[0].x');
+  say('a pretend controller takes over from the keyboard and moves the player', x1 > x0 + 3, `${x0.toFixed(1)} to ${x1.toFixed(1)}, device ${await p.eval('app.scene.battle.devices[0]')}`);
+  await p.until(`app.scene.battle.m.fighters[0].state === 'idle'`);
+  await p.eval(`window.__mv = new Set(); (() => { const t = app.tick.bind(app); app.tick = () => { t(); const f = app.scene.battle.m.fighters[0]; if (f.move) __mv.add(f.move.name); }; })()`);
+  await press(1, 120);
+  await new Promise((r) => setTimeout(r, 300));
+  const mv = await p.eval<string>('[...__mv].join()');
+  say('circle attacks', mv.length > 0, mv);
 }
 if (what === 'others') {
   for (const q of ['foe=kestrel', 'char=wraith&foe=granite', 'foe=harrier', 'stage=forge', 'stage=proving&foe=talos']) {

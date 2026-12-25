@@ -1,13 +1,15 @@
 // Speed test in a visible Chrome window with its own empty profile. It plays the repeatable match,
 // restarting it when it ends, and records the time between every two frames the screen shows.
-//   node tools/rooftop/bench.ts <seconds> <rooftop|original> [quality] [uncapped] [headless]
+//   node tools/rooftop/bench.ts <seconds> <rooftop|original> [quality] [uncapped] [retina] [headless]
 // The last word "uncapped" lets Chrome draw as fast as it can, which shows how much room is left.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { chrome } from './chrome.ts';
 const [secs, view, quality = 'balanced', ...opt] = process.argv.slice(2);
 const free = opt.includes('uncapped');
 const S = Number(secs);
-const p = await chrome({ headless: opt.includes('headless'), flags: free ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : [] });
+// "retina" copies this MacBook's own full screen: 1280 x 832 at double density.
+const retina = opt.includes('retina');
+const p = await chrome({ ...(retina ? { width: 1280, height: 832, dpr: 2 } : {}), headless: opt.includes('headless'), flags: free ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : [] });
 await p.goto(`${process.env.URL_BASE ?? 'http://localhost:4219/'}?rooftop&view=${view}&quality=${quality}&auto=7&level=7&seed=7`);
 await p.until('window.app && window.__rooftop && __rooftop.ready');
 await p.send('Page.bringToFront');
@@ -40,7 +42,7 @@ const total = t.reduce((x, y) => x + y, 0);
 for (const x of t) { acc += x; if (acc < 60000) first.push(x); if (acc > total - 60000) lastm.push(x); }
 const out = { view, quality, seconds: S, uncapped: free, visibleWindow: !opt.includes('headless'), all: stats(t), ...(S >= 120 ? { firstMinute: stats(first), lastMinute: stats(lastm) } : {}), drawsPerSecond: +(res.draws / S).toFixed(2), stepsPerSecond: +(res.steps / S).toFixed(2), hits: res.hits, restarts: res.restarts, widePct: Math.round((100 * res.wide) / t.length), drawingBuffer: res.buf, hudBuffer: res.hud, info: res.info, chrome: res.ua, visibility: res.vis, focused: res.focus, errors: p.errors.filter((e) => !e.includes('favicon')).slice(0, 5) };
 mkdirSync('out', { recursive: true });
-writeFileSync(`out/bench-${view}-${quality}-${S}s${free ? '-uncapped' : ''}.json`, JSON.stringify(out, null, 1));
+writeFileSync(`out/bench-${view}-${quality}-${S}s${free ? '-uncapped' : ''}${retina ? '-retina' : ''}.json`, JSON.stringify(out, null, 1));
 console.log(JSON.stringify(out, null, 1));
 p.close();
 process.exit(0);

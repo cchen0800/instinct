@@ -17,7 +17,7 @@ export interface Page {
   close(): void;
 }
 
-export async function chrome(o: { width?: number; height?: number; headless?: boolean; flags?: string[]; emulate?: boolean } = {}): Promise<Page> {
+export async function chrome(o: { width?: number; height?: number; headless?: boolean; flags?: string[]; emulate?: boolean; dpr?: number } = {}): Promise<Page> {
   const w = o.width ?? 1920;
   const h = o.height ?? 1080;
   const dir = mkdtempSync(join(tmpdir(), 'instinct-chrome-'));
@@ -54,7 +54,7 @@ export async function chrome(o: { width?: number; height?: number; headless?: bo
   });
   const send = (method: string, params: object = {}) => new Promise<any>((ok, bad) => { wait.set(++id, [ok, bad]); sock.send(JSON.stringify({ id, method, params })); });
   for (const d of ['Page', 'Runtime', 'Log']) await send(d + '.enable');
-  if (o.emulate !== false) await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+  if (o.emulate !== false) await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: o.dpr ?? 1, mobile: false });
   const page: Page = {
     send, errors,
     async eval(js) {

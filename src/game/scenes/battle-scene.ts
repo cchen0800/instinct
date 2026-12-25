@@ -275,6 +275,8 @@ export class BattleScene implements Scene {
       this.reset(app);
       return;
     }
+    // The rooftop shortcut skips the fighter screen, so the player is whoever pressed something last: keyboard or controller.
+    if (rooftop.on && b.devices[0]) b.devices[0] = app.dev;
     b.tick(app.input, app.r);
     if (this.training) this.trainingTick();
     if (b.done && !this.ended) {

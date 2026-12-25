@@ -32,6 +32,7 @@ const V = THREE.Vector3;
 type V3 = THREE.Vector3;
 const DEG = Math.PI / 180;
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
+const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 const smooth = (x: number) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); };
 
 /** Game units for one model unit (the model is in tenths of a meter). Sets how tall he stands. */
@@ -190,6 +191,14 @@ export class HumanBody {
   private wasAir = false;
   private fallV = 0;
   private lastFrame = -1;
+  /** 0 in the air to 1 on the feet, and 0 to 1 lying down. They ease over a few steps, so nothing snaps. */
+  private onFeet = -1;
+  private lying = 0;
+  /** The width of the drawing last step, and which half of a turn the body is in. See the spin in update(). */
+  private lastWide = 1;
+  private half = 1;
+  /** Which way each elbow pointed last step. It damps sudden flips from one side to the other. */
+  private elbow: Partial<Record<Side, V3>> = {};
   /** World places of the fists and feet after the last update, for effects and checks. */
   readonly tips = { handN: new V(), handF: new V(), footN: new V(), footF: new V(), head: new V() };
 
@@ -248,8 +257,15 @@ export class HumanBody {
   }
 
   /** The springs run once per game step, however often the screen draws. */
-  private springs(t: number): void {
+  private springs(t: number, down: boolean): void {
+    const feet = this.f.grounded && !down ? 1 : 0;
+    if (this.onFeet < 0) {
+      this.onFeet = feet;
+      this.lying = down ? 1 : 0;
+    }
     if (t === this.lastFrame) return;
+    this.onFeet += clamp(feet - this.onFeet, -0.25, 0.34);
+    this.lying += clamp((down ? 1 : 0) - this.lying, -0.2, 0.25);
     this.lastFrame = t;
     const f = this.f;
     if (f.facing !== this.lastFacing) {
@@ -273,7 +289,6 @@ export class HumanBody {
     const f = this.f;
     const R = rest as Rest;
     const r0 = R.pos;
-    this.springs(t);
     const rig = f.char.rig;
     // The pose with no flip and no squash: those are put back on the whole body at the end.
     Object.assign(flat, p);
@@ -284,14 +299,17 @@ export class HumanBody {
     const A = armLen(rig);
     const S = SIZE;
     const down = Math.abs(((p.rot % 360) + 360) % 360 - 270) < 40 && f.grounded;
+    this.springs(t, down);
     const planted = f.grounded && !down;
+    const g = smooth(this.onFeet);
+    const flatOut = smooth(this.lying);
 
     // ---- hips
     const legV = r0.pelvis.y * S;
     const lowFoot = Math.min(j.footN.y, j.footF.y);
     const ext = clamp((j.hip.y - lowFoot) / L, 0, 1);
     const pelvis = new V(j.hip.x, j.hip.y + (legV - L) * ext, 0);
-    if (planted) pelvis.y -= this.dip;
+    pelvis.y -= this.dip * g;
     const stride = (j.footN.x - j.footF.x) / L;
     const hipYaw = clamp(-24 + 26 * stride, -52, 22);
 
@@ -301,7 +319,7 @@ export class HumanBody {
     const lead = (j.handN.x - j.handF.x) / A;
     let chestYaw = clamp(-32 + 62 * lead, -66, 40);
     chestYaw = clamp(chestYaw, hipYaw - 48, hipYaw + 48);
-    const lean = flat.t + (planted ? this.sway : this.sway * 0.4);
+    const lean = flat.t + this.sway * mix(0.4, 1, g);
 
     const place = (yaw: number, tilt: number) => qAxis(0, 0, 1, -tilt).multiply(qAxis(0, 1, 0, yaw)).multiply(FACE);
     const qp = place(hipYaw, lean * 0.35);
@@ -310,7 +328,7 @@ export class HumanBody {
     const q1 = place(hipYaw + (chestYaw - hipYaw) * 0.33, lean * 0.6);
     const q2 = place(hipYaw + (chestYaw - hipYaw) * 0.68, lean * 0.85);
     // The model's chest bends forward at rest less than a fighter's guard does.
-    const crunch = planted ? 5 : 2;
+    const crunch = mix(2, 5, g);
     const qc = place(chestYaw, lean + crunch);
 
     // ---- feet
@@ -321,16 +339,16 @@ export class HumanBody {
     const footQ = {} as Record<Side, THREE.Quaternion>;
     for (const s of SIDES) {
       const { pt, knee } = feet[s];
-      const z = SGN[s] * (planted ? 1.25 : 1.0) * S;
+      const z = SGN[s] * mix(1, 1.25, g) * S;
       // Direction of the shin in the game's pose decides how the foot points when it is off the floor.
       const sh = Math.atan2(pt.x - knee.x, -(pt.y - knee.y)) / DEG;
       const kick = f.state === 'attack' && this.f.move?.hit.some((h) => h.bone === (s === 'R' ? 'footN' : 'footF')) ? 1 : 0;
-      const off = planted ? smooth((pt.y - 0.25) / 1.6) : down ? 0.5 : 1;
+      const off = mix(mix(1, 0.5, flatOut), smooth((pt.y - 0.25) / 1.6), g);
       // + = toes up. In the air the toes hang; a kicking foot flexes back to hit with the sole.
       const air = sh + (kick ? 8 : -34);
       const pitch = clamp(air * off, -88, 150);
-      const out = SGN[s] * -(planted ? (s === 'R' ? 26 : 14) : 8);
-      footQ[s] = qAxis(0, 0, 1, pitch).multiply(qAxis(0, 1, 0, out - (planted && s === 'L' ? 14 : 0))).multiply(FACE);
+      const out = SGN[s] * -mix(8, s === 'R' ? 26 : 14, g);
+      footQ[s] = qAxis(0, 0, 1, pitch).multiply(qAxis(0, 1, 0, out - (s === 'L' ? 14 * g : 0))).multiply(FACE);
       ankles[s] = new V(pt.x * wide, planted ? Math.max(0, pt.y) : pt.y, z).add(new V(0, sole, 0).applyQuaternion(footQ[s]).setZ(0));
     }
     // Move the hips if a leg cannot reach its foot. Both legs get a say.
@@ -342,7 +360,7 @@ export class HumanBody {
         const h = hipOf(s);
         const d = new V().subVectors(ankles[s], h);
         const over = d.length() - (thigh + shin) * 0.985;
-        if (over > 0) pelvis.addScaledVector(d.normalize(), over * (planted ? 0.7 : 0.55));
+        if (over > 0) pelvis.addScaledVector(d.normalize(), over * mix(0.55, 0.7, g));
       }
     }
 
@@ -375,8 +393,8 @@ export class HumanBody {
       const free = new V(base.x + (a.hand.x - a.sh.x) * 0.96, base.y + (a.hand.y - a.sh.y) * 0.96, 0);
       // The arm that is not striking pulls back to the ribs, elbow behind, as a boxer's does. The
       // game's own pose lifts it behind the shoulder, which no real shoulder can do.
-      if (f.state === 'attack' && planted) {
-        const back = smooth((-(a.hand.x - a.sh.x) / A + 0.05) / 0.3) * (1 - a.pin);
+      if (f.state === 'attack' && g > 0) {
+        const back = smooth((-(a.hand.x - a.sh.x) / A + 0.05) / 0.3) * (1 - a.pin) * g;
         const high = smooth(((a.hand.y - a.sh.y) / A + 0.75) / 0.4);
         const rx = base.x + A * 0.12;
         const ry = base.y - A * 0.42;
@@ -419,6 +437,11 @@ export class HumanBody {
       // Elbows hang down, back and a little out. Only a striking arm borrows the game's elbow.
       const above = smooth((targets[s].y - sh.y) / A + 0.1);
       const pole = new V(a.elbow.x - mid.x, a.elbow.y - mid.y, 0).multiplyScalar(0.8 * a.pin).add(new V(-0.55 + above * 1.1, -0.95 + above * 0.5, SGN[s] * 0.6));
+      const axis = new V().subVectors(targets[s], sh).normalize();
+      pole.addScaledVector(axis, -pole.dot(axis)).normalize();
+      const was = this.elbow[s];
+      if (was) pole.addScaledVector(was, 1.6 * (1 - a.pin)).normalize();
+      this.elbow[s] = pole.clone();
       let k = 1;
       const gap = sh.distanceTo(targets[s]) / (upperL + foreL);
       if (a.pin > 0.5 && gap > 0.99) k = Math.min(1.07, gap / 0.99);
@@ -443,7 +466,7 @@ export class HumanBody {
       const h = hipOf(s);
       const fk = feet[s];
       const m2 = { x: (fk.hip.x + fk.pt.x) / 2, y: (fk.hip.y + fk.pt.y) / 2 };
-      const kp = new V(fk.knee.x - m2.x, fk.knee.y - m2.y, 0).multiplyScalar(1.2).add(new V(0.55, 0.12, SGN[s] * (planted ? 0.42 : 0.24)));
+      const kp = new V(fk.knee.x - m2.x, fk.knee.y - m2.y, 0).multiplyScalar(1.2).add(new V(0.55, 0.12, SGN[s] * mix(0.24, 0.42, g)));
       const lk = reachIK(h, ankles[s], thigh, shin, kp);
       const t0 = new V().subVectors(r0['shin' + s], r0['thigh' + s]);
       const s0 = new V().subVectors(r0['foot' + s], r0['shin' + s]);
@@ -469,8 +492,14 @@ export class HumanBody {
     const py = p.hy + rig.torso * 0.35;
     this.spin.position.set(px, py, 0);
     this.spin.rotation.z = -p.rot * DEG;
+    // The drawings show a spin by squeezing the picture from its full width to its mirror image. Here the body
+    // really turns: the width is the cosine of the angle, so the fists stay on the game's hit points.
+    const cos = clamp(p.sx, -1, 1);
+    if (Math.abs(cos - this.lastWide) > 0.01) this.half = cos < this.lastWide ? 1 : -1;
+    this.lastWide = cos;
+    this.spin.rotation.y = this.half * Math.acos(cos);
     this.model.position.set(-px, -py, 0);
-    if (down) this.spin.position.y = Math.max(py - 0.55, 1.25);
+    this.spin.position.y = mix(py, Math.max(py - 0.55, 1.25), flatOut);
     this.root.position.set(f.x, f.y, 0);
     this.root.scale.set(f.facing, 1, 1);
     // A turn starts facing the camera and swings out to the new side.

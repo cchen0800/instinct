@@ -425,8 +425,8 @@ export function buildRoof(def: StageDef): Roof {
   if (def.platforms.length) {
     const jib = new Kit();
     const y = def.platforms[0].y + 94.5;
-    jib.bar('yellow', 0.5, [-190, y, -8], [260, y, -8], 5).bar('yellow', 0.5, [-190, y, -13], [260, y, -13], 5).bar('yellow', 0.5, [-190, y + 7, -10.5], [260, y + 7, -10.5], 5);
-    for (let x = -190; x < 260; x += 9) jib.bar('yellow', 0.24, [x, y, -8], [x + 4.5, y + 7, -10.5], 4).bar('yellow', 0.24, [x + 4.5, y + 7, -10.5], [x + 9, y, -8], 4);
+    jib.bar('slat', 0.5, [-190, y, -8], [260, y, -8], 5).bar('slat', 0.5, [-190, y, -13], [260, y, -13], 5).bar('slat', 0.5, [-190, y + 7, -10.5], [260, y + 7, -10.5], 5);
+    for (let x = -190; x < 260; x += 9) jib.bar('slat', 0.24, [x, y, -8], [x + 4.5, y + 7, -10.5], 4).bar('slat', 0.24, [x + 4.5, y + 7, -10.5], [x + 9, y, -8], 4);
     jib.build(mats, root, false);
   }
 

@@ -5,6 +5,7 @@ import type { Camera } from '../render/camera.ts';
 import { FighterView } from '../render3d/fighter-view.ts';
 import type { Fighter } from '../sim/fighter.ts';
 import type { Match } from '../sim/match.ts';
+import { type Joints, computeJoints } from '../sim/rig.ts';
 import type { SimEvent } from '../sim/types.ts';
 import { type City, buildCity, buildSky } from './city.ts';
 import { HumanBody, humanState, loadHuman } from './human.ts';
@@ -173,6 +174,12 @@ export class RooftopWorld {
   /** Fist and foot places of fighter i, for the hit overlay test. */
   tips(i: number): HumanBody['tips'] | null {
     return this.actors[i]?.tips() ?? null;
+  }
+
+  /** The joints the original look draws for fighter i this step, for the joint-snap test. */
+  drawnJoints(i: number): Joints {
+    const f = this.actors[i].f;
+    return computeJoints(f.char.rig, f.display);
   }
 
   render(m: Match, cam: Camera, w: number, h: number, t: number): void {
