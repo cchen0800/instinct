@@ -8,6 +8,7 @@ import { SHIELD_MAX } from '../../sim/constants.ts';
 import type { Fighter } from '../../sim/fighter.ts';
 import { STAGES, TRAINING_STAGE, type StageDef } from '../../sim/stage.ts';
 import { NEUTRAL_INPUT, type InputFrame } from '../../sim/types.ts';
+import { rooftop } from '../../rooftop/mode.ts';
 import type { App, Scene } from '../app.ts';
 import { Battle } from '../battle.ts';
 import { LAYOUTS, LAYOUT_IDS } from '../keys.ts';
@@ -265,6 +266,12 @@ export class BattleScene implements Scene {
     }
     if (this.training && app.input.resetPressed) {
       audio.sfx('menuSelect');
+      this.reset(app);
+      return;
+    }
+    if (rooftop.restart) {
+      rooftop.restart = false;
+      if (!rooftop.fixedSeed) this.seed++;
       this.reset(app);
       return;
     }

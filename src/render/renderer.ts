@@ -12,6 +12,8 @@ import { World3D } from '../render3d/world.ts';
 import { drawFighterAny } from '../render3d/snapshot.ts';
 import { isAscii } from '../render3d/flat.ts';
 import { field } from './ui.ts';
+import { rooftop, showsRooftop } from '../rooftop/mode.ts';
+import type { RooftopWorld } from '../rooftop/world.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -33,6 +35,8 @@ export class Renderer {
   private matchRef: Match | null = null;
   /** The 3D view of the stage and fighters, or null if WebGL is missing. The 2D canvas draws on top. */
   world: World3D | null = null;
+  /** The rooftop experiment's 3D view (?rooftop). Null in the normal game. */
+  roof: RooftopWorld | null = null;
   /** Where sparks, trails and shots are drawn: the screen, or a small hidden picture in the Letters look. */
   private wctx: Ctx;
   /** Size of that picture next to the screen's (1 = the screen itself). */
@@ -52,6 +56,14 @@ export class Renderer {
       this.world = null;
     }
     this.resize();
+    if (rooftop.on) {
+      void import('../rooftop/world.ts')
+        .then(({ RooftopWorld }) => {
+          this.roof = new RooftopWorld(canvas);
+          this.resize();
+        })
+        .catch((e) => console.warn('Rooftop view did not start. The original look is used instead.', e));
+    }
     // Menus ask for the moving field of symbols behind them.
     field.draw = (t) => {
       if (!this.world) return false;
@@ -64,6 +76,7 @@ export class Renderer {
   /** Called before each screen draws. Only a match shows the 3D view; menus draw in 2D alone. */
   beginDraw(): void {
     this.world?.show(false);
+    this.roof?.show(false);
   }
 
   resize(): void {
@@ -73,15 +86,25 @@ export class Renderer {
     this.canvas.width = Math.round(this.W * this.dpr);
     this.canvas.height = Math.round(this.H * this.dpr);
     this.world?.resize(this.W, this.H, this.dpr);
+    this.roof?.resize(this.W, this.H, this.dpr);
+  }
+
+  /** The rooftop view, when it is switched on and draws this stage. */
+  private roofFor(m: Match): RooftopWorld | null {
+    return this.roof && showsRooftop(m.stage.def.id) ? this.roof : null;
   }
 
   /** Feed this frame's sim events to the effects system. */
   consume(m: Match, events: readonly SimEvent[]): void {
+    const roof = this.roofFor(m);
+    roof?.consume(m, events);
     for (const e of events) {
+      // The rooftop draws its own dust and sparks for these.
+      if (roof && (e.t === 'land' || e.t === 'dash' || e.t === 'jump')) continue;
       switch (e.t) {
         case 'hit': {
           const strong = e.kb >= 90 || e.dmg >= 13;
-          this.fx.hit(e.x, e.y, e.dmg, e.fx, e.ang, strong || e.sweet);
+          if (!roof) this.fx.hit(e.x, e.y, e.dmg, e.fx, e.ang, strong || e.sweet);
           if (e.kb > 70) this.cam.shake(Math.min(9, 2 + e.kb * 0.03), 10 + Math.min(10, e.kb * 0.05));
           else if (e.dmg >= 5) this.cam.shake(1.5, 6);
           break;
@@ -140,6 +163,11 @@ export class Renderer {
     this.hud.update(m);
     if (this.flash > 0) this.flash--;
     if (this.koZoom > 0) this.koZoom--;
+    const roof = this.roofFor(m);
+    if (roof) {
+      roof.tick(m);
+      return;
+    }
     for (const f of m.fighters) {
       const sp = Math.hypot(f.kbx, f.kby);
       if (f.state === 'hitstun' && sp > 1.6 && f.hitlag === 0) this.fx.trail(f.x, f.centerY(), sp, fighterColor(m, m.fighters[f.lastHitBy] ?? f));
@@ -156,8 +184,9 @@ export class Renderer {
     }
     const { ctx, W, H, dpr } = this;
     this.cam.update(m, W, H);
-    const w3 = this.world;
-    const letters = !!w3 && isAscii();
+    const roof = this.roofFor(m);
+    const w3 = roof ?? this.world;
+    const letters = !roof && !!w3 && isAscii();
     if (w3 && letters) {
       // Letters look: sparks, trails, shields and shots go into a small picture first. The 3D view
       // then turns the scene and that picture into letters together.
@@ -179,7 +208,7 @@ export class Renderer {
       this.wctx = ctx;
       this.wk = 1;
       w3.show(true);
-      w3.render(m, this.cam, W, H, t, this.fxCanvas, Math.min(1, this.koZoom * 0.07));
+      this.world?.render(m, this.cam, W, H, t, this.fxCanvas, Math.min(1, this.koZoom * 0.07));
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     } else if (w3) {
@@ -228,7 +257,7 @@ export class Renderer {
   private drawWorldFx(m: Match, t: number): void {
     const ctx = this.wctx;
     for (const f of m.fighters) if (f.state === 'respawn') drawRespawnPlatform(ctx, f.x, f.y, fighterColor(m, f), t);
-    this.drawTrails(m);
+    if (!this.roofFor(m)) this.drawTrails(m);
     for (const f of m.fighters) if (f.isShielding()) drawShield(ctx, f, t);
     for (const p of m.projectiles) this.drawProjectile(p, t);
     this.fx.draw(ctx);

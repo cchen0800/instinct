@@ -1,0 +1,191 @@
+// Draws a match on the roof. It has the same job and the same place on the page as the original 3D
+// view (render3d/world.ts) and reads the same match and camera. It never writes to either.
+import * as THREE from 'three';
+import type { Camera } from '../render/camera.ts';
+import { FighterView } from '../render3d/fighter-view.ts';
+import type { Fighter } from '../sim/fighter.ts';
+import type { Match } from '../sim/match.ts';
+import type { SimEvent } from '../sim/types.ts';
+import { type City, buildCity, buildSky } from './city.ts';
+import { HumanBody, humanState, loadHuman } from './human.ts';
+import { type Rig, sunset } from './light.ts';
+import { PRESETS, type Preset, rooftop } from './mode.ts';
+import { Particles } from './particles.ts';
+import { type Roof, buildRoof } from './roof.ts';
+
+/** Wider than the original's 14 degrees, for depth between the layers of the city. */
+const FOV = 22;
+const WHITE = new THREE.Color('#ffffff');
+const CHARGE = new THREE.Color('#ffb060');
+
+class Actor {
+  readonly root = new THREE.Group();
+  private human: HumanBody | null = null;
+  private old: FighterView | null = null;
+  private blob: THREE.Mesh;
+  readonly f: Fighter;
+
+  constructor(f: Fighter, blobTex: THREE.Texture) {
+    this.f = f;
+    this.blob = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: blobTex, color: 0x07060c, transparent: true, depthWrite: false, toneMapped: false }));
+    this.blob.renderOrder = 2;
+    this.root.add(this.blob);
+  }
+
+  update(m: Match, t: number): void {
+    const f = this.f;
+    // Blaze wears the new body once it has loaded. Anyone else, or a failed load, keeps the original.
+    if (f.char.id === 'blaze' && humanState === 'ready') {
+      if (!this.human) {
+        this.human = new HumanBody(f);
+        this.root.add(this.human.root);
+        if (this.old) this.old.root.visible = false;
+        if (this.old) this.root.remove(this.old.root);
+        this.old = null;
+      }
+    } else if (!this.old && !this.human && (f.char.id !== 'blaze' || humanState === 'failed')) {
+      this.old = new FighterView(f);
+      this.old.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true; });
+      this.root.add(this.old.root);
+    }
+    const blink = f.isIntangible() && (f.invincible > 0 || f.state === 'respawn') && t % 8 < 4;
+    const seen = f.state !== 'dead' && !blink;
+    if (this.old) this.old.update(t);
+    if (this.human) {
+      this.human.root.visible = seen;
+      let tint: THREE.Color | null = null;
+      if (f.hitlag > 0 && f.pending && f.hitlag % 4 < 2) tint = WHITE;
+      if (f.state === 'attack' && f.charging && t % 6 < 3) tint = CHARGE;
+      if (seen) this.human.update(f.display, tint, t);
+    }
+    // The soft dark patch where feet meet concrete. It shrinks and fades as he rises.
+    let ground = -Infinity;
+    for (const s of m.stage.def.solids) if (f.x >= s.x1 && f.x <= s.x2 && s.top <= f.y + 1.5) ground = Math.max(ground, s.top);
+    for (const p of m.stage.plats) if (f.x >= p.x1 && f.x <= p.x2 && p.y <= f.y + 1.5) ground = Math.max(ground, p.y);
+    const k = 1 - (f.y - ground) / 46;
+    this.blob.visible = f.state !== 'dead' && k > 0;
+    if (this.blob.visible) {
+      this.blob.position.set(f.x, ground + 0.07, 0);
+      this.blob.scale.set(11 + (1 - k) * 5, 1, 7);
+      (this.blob.material as THREE.MeshBasicMaterial).opacity = 0.72 * k * k;
+    }
+  }
+
+  tips(): HumanBody['tips'] | null {
+    return this.human?.tips ?? null;
+  }
+}
+
+export class RooftopWorld {
+  readonly canvas: HTMLCanvasElement;
+  private gl: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private cam = new THREE.PerspectiveCamera(FOV, 16 / 9, 20, 16000);
+  private rig: Rig;
+  private sky = buildSky();
+  private city: City;
+  private roof: Roof | null = null;
+  private match: Match | null = null;
+  private actors: Actor[] = [];
+  readonly fx = new Particles();
+  private preset: Preset = PRESETS[rooftop.quality];
+  private blobTex: THREE.Texture;
+
+  constructor(under: HTMLCanvasElement) {
+    void loadHuman();
+    this.canvas = document.createElement('canvas');
+    this.canvas.id = 'rooftop3d';
+    this.canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;display:none;';
+    under.parentElement?.insertBefore(this.canvas, under);
+    this.gl = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
+    this.rig = sunset(this.gl, this.scene, this.preset.shadow);
+    Object.assign(this.rig.sun.shadow.camera, { left: -112, right: 112, top: 74, bottom: -58 });
+    this.city = buildCity(this.preset.density);
+    this.fx.amount = this.preset.particles;
+    this.scene.add(this.sky, this.city.root, this.fx.mesh, this.fx.light);
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const g = c.getContext('2d') as CanvasRenderingContext2D;
+    const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,255,255,1)');
+    gr.addColorStop(0.45, 'rgba(255,255,255,0.55)');
+    gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, 64, 64);
+    this.blobTex = new THREE.CanvasTexture(c);
+    (globalThis as unknown as { __rooftop: RooftopWorld }).__rooftop = this;
+  }
+
+  get ready(): boolean {
+    return humanState === 'ready' || humanState === 'failed';
+  }
+
+  /** Facts for the speed test. */
+  info(): Record<string, unknown> {
+    const c = this.gl.getContext();
+    const e = c.getExtension('WEBGL_debug_renderer_info');
+    return { renderer: e ? c.getParameter(e.UNMASKED_RENDERER_WEBGL) : 'unknown', buffer: [c.drawingBufferWidth, c.drawingBufferHeight], calls: this.gl.info.render.calls, triangles: this.gl.info.render.triangles, quality: rooftop.quality };
+  }
+
+  resize(w: number, h: number, dpr: number): void {
+    // The picture never has more lines than the preset allows, whatever the screen.
+    this.gl.setPixelRatio(Math.min(dpr, this.preset.lines / h));
+    this.gl.setSize(w, h, false);
+  }
+
+  show(on: boolean): void {
+    this.canvas.style.display = on ? 'block' : 'none';
+  }
+
+  consume(m: Match, ev: readonly SimEvent[]): void {
+    this.fx.consume(m, ev);
+  }
+
+  tick(m: Match): void {
+    this.fx.tick(m);
+  }
+
+  private setMatch(m: Match): void {
+    this.match = m;
+    for (const a of this.actors) this.scene.remove(a.root);
+    this.actors = m.fighters.map((f) => new Actor(f, this.blobTex));
+    for (const a of this.actors) this.scene.add(a.root);
+    if (!this.roof) {
+      this.roof = buildRoof(m.stage.def);
+      this.scene.add(this.roof.root);
+    }
+    this.fx.clear();
+  }
+
+  /** Fist and foot places of fighter i, for the hit overlay test. */
+  tips(i: number): HumanBody['tips'] | null {
+    return this.actors[i]?.tips() ?? null;
+  }
+
+  render(m: Match, cam: Camera, w: number, h: number, t: number): void {
+    if (this.match !== m) this.setMatch(m);
+    // At z = 0, where the fight is, the view must match the 2D camera to the pixel. The lens itself
+    // sits higher and looks straight ahead: the picture is cut off-center, so the roof's surface
+    // shows, upright things stay upright, and nothing on the fight's own plane moves.
+    const vh = h / cam.zoom;
+    const vw = w / cam.zoom;
+    const cx = cam.x - cam.sx / cam.zoom;
+    const cy = cam.y + cam.sy / cam.zoom;
+    const dist = vh / 2 / Math.tan((FOV * Math.PI) / 360);
+    const rise = 5 + vh * 0.075;
+    const c = this.cam;
+    c.position.set(cx, cy + rise, dist);
+    c.near = Math.max(10, dist * 0.35);
+    const n = c.near / dist;
+    c.projectionMatrix.makePerspective((-vw / 2) * n, (vw / 2) * n, (vh / 2 - rise) * n, (-vh / 2 - rise) * n, c.near, c.far, c.coordinateSystem);
+    c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
+    c.updateMatrixWorld();
+    this.sky.position.copy(c.position);
+    this.rig.aim(0, 8);
+    this.city.update(t, c.position);
+    this.roof?.update(m, t, c.position);
+    for (const a of this.actors) a.update(m, t);
+    this.fx.draw();
+    this.gl.render(this.scene, c);
+  }
+}

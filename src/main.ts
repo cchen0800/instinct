@@ -6,6 +6,7 @@ import { Input } from './game/input.ts';
 import { BattleScene } from './game/scenes/battle-scene.ts';
 import { TitleScene } from './game/scenes/title.ts';
 import { Renderer } from './render/renderer.ts';
+import { rooftop } from './rooftop/mode.ts';
 import { stageById } from './sim/stage.ts';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -23,20 +24,34 @@ window.addEventListener('pointerdown', unlock);
 window.addEventListener('gamepadconnected', unlock);
 
 // ?quick jumps straight into a fight (handy while testing): ?quick&stage=forge&level=7&char=wraith
+// ?rooftop is the graphics experiment: Blaze against a CPU Blaze on the roof (see src/rooftop/mode.ts).
 const params = new URLSearchParams(location.search);
-const first = params.has('quick')
+const seed = params.has('seed') ? Number(params.get('seed')) : undefined;
+const first = params.has('quick') || rooftop.on
   ? new BattleScene(
       {
         mode: 'battle',
         slots: [
-          { kind: 'human', dev: 'kb', char: params.get('char') ?? ROSTER[0].id, palette: 0, level: 5 },
-          { kind: 'cpu', dev: null, char: params.get('foe') ?? 'random', palette: 1, level: Number(params.get('level') ?? 5) },
+          params.has('auto')
+            ? { kind: 'cpu', dev: null, char: params.get('char') ?? ROSTER[0].id, palette: 0, level: Number(params.get('auto')) || 7 }
+            : { kind: 'human', dev: 'kb', char: params.get('char') ?? ROSTER[0].id, palette: 0, level: 5 },
+          { kind: 'cpu', dev: null, char: params.get('foe') ?? (rooftop.on ? 'blaze' : 'random'), palette: 1, level: Number(params.get('level') ?? 5) },
         ],
       },
-      stageById(params.get('stage') ?? 'proving'),
+      stageById(params.get('stage') ?? (rooftop.on ? 'skyline' : 'proving')),
+      {},
+      seed,
     )
   : new TitleScene();
 const app = new App(renderer, input, first);
+
+if (rooftop.on) {
+  window.addEventListener('keydown', (e) => {
+    if (e.repeat) return;
+    if (e.code === 'KeyV') rooftop.view = rooftop.view === 'rooftop' ? 'original' : 'rooftop';
+    if (e.code === 'KeyR') rooftop.restart = true;
+  });
+}
 
 /** Time between game steps at full speed. */
 const BASE = 1000 / 60;
@@ -97,5 +112,6 @@ function loop(now: number): void {
   if (steps > 0 || !locked) app.draw();
   requestAnimationFrame(loop);
 }
-requestAnimationFrame(loop);
+// ?step: no clock. A test page moves the game one step at a time with app.tick() and app.draw().
+if (!params.has('step')) requestAnimationFrame(loop);
 (window as unknown as { app: App }).app = app;

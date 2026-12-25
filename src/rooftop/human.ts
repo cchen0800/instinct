@@ -321,7 +321,7 @@ export class HumanBody {
       const pitch = clamp(air * off, -88, 150);
       const out = SGN[s] * -(planted ? (s === 'R' ? 26 : 14) : 8);
       footQ[s] = qAxis(0, 0, 1, pitch).multiply(qAxis(0, 1, 0, out - (planted && s === 'L' ? 14 : 0))).multiply(FACE);
-      ankles[s] = new V(pt.x * wide, pt.y, z).add(new V(0, sole, 0).applyQuaternion(footQ[s]).setZ(0));
+      ankles[s] = new V(pt.x * wide, planted ? Math.max(0, pt.y) : pt.y, z).add(new V(0, sole, 0).applyQuaternion(footQ[s]).setZ(0));
     }
     // Move the hips if a leg cannot reach its foot. Both legs get a say.
     const thigh = r0.thighR.distanceTo(r0.shinR) * S;
@@ -363,6 +363,16 @@ export class HumanBody {
       const push = clamp((a.hand.x - a.sh.x) / A, -0.7, 1);
       clavQ[s].premultiply(qAxis(1, 0, 0, -SGN[s] * Math.max(0, rise) * 22)).premultiply(qAxis(0, 1, 0, SGN[s] * push * 14));
       const free = new V(base.x + (a.hand.x - a.sh.x) * 0.96, base.y + (a.hand.y - a.sh.y) * 0.96, 0);
+      // The arm that is not striking pulls back to the ribs, elbow behind, as a boxer's does. The
+      // game's own pose lifts it behind the shoulder, which no real shoulder can do.
+      if (f.state === 'attack' && planted) {
+        const back = smooth((-(a.hand.x - a.sh.x) / A + 0.05) / 0.3) * (1 - a.pin);
+        const high = smooth(((a.hand.y - a.sh.y) / A + 0.75) / 0.4);
+        const rx = base.x + A * 0.12;
+        const ry = base.y - A * 0.42;
+        free.x += (rx - free.x) * back * high;
+        free.y += (ry - free.y) * back * high;
+      }
       const x = free.x + (a.hand.x - free.x) * a.pin;
       const y = free.y + (a.hand.y - free.y) * a.pin;
       const reach = clamp(Math.hypot(a.hand.x - a.sh.x, a.hand.y - a.sh.y) / A, 0, 1);
@@ -396,7 +406,9 @@ export class HumanBody {
       world['clav' + s] = clavQ[s];
       const sh = shoulderAt(s);
       const mid = { x: (a.sh.x + a.hand.x) / 2, y: (a.sh.y + a.hand.y) / 2 };
-      const pole = new V(a.elbow.x - mid.x, a.elbow.y - mid.y, 0).multiplyScalar(0.9).add(new V(-0.25, -0.75, SGN[s] * 0.75));
+      // Elbows hang down, back and a little out. Only a striking arm borrows the game's elbow.
+      const above = smooth((targets[s].y - sh.y) / A + 0.1);
+      const pole = new V(a.elbow.x - mid.x, a.elbow.y - mid.y, 0).multiplyScalar(0.8 * a.pin).add(new V(-0.55 + above * 1.1, -0.95 + above * 0.5, SGN[s] * 0.6));
       let k = 1;
       const gap = sh.distanceTo(targets[s]) / (upperL + foreL);
       if (a.pin > 0.5 && gap > 0.99) k = Math.min(1.07, gap / 0.99);
