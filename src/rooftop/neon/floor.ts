@@ -44,8 +44,8 @@ export class WetFloor {
         .replace('#include <opaque_fragment>', `{ vec2 uv = gl_FragCoord.xy / uRes; uv.y = 1.0 - uv.y;
             vec3 wn = inverseTransformDirection(normal, viewMatrix); vec3 toC = normalize(cameraPosition - vP);
             float rough = roughnessFactor; vec2 off = wn.xz * vec2(0.05, 0.09);
-            float lod = rough * 7.5; vec3 r = vec3(0.0); float ws = 0.0; float j = h21(gl_FragCoord.xy * 0.61) - 0.5;
-            for (int i = -3; i <= 3; i++) { float k = (float(i) + j) / 3.0; float w = exp(-k * k * 2.0); vec2 q = uv + off + vec2(0.0, k * rough * 0.16); q.y = abs(q.y); r += min(textureLod(uMirror, q, lod).rgb, vec3(9.0)) * w; ws += w; }
+            float lod = 0.4 + rough * 7.5; vec3 r = vec3(0.0); float ws = 0.0; float j = h21(gl_FragCoord.xy * 0.61) - 0.5;
+            for (int i = -4; i <= 4; i++) { float k = (float(i) + j * 0.6) / 4.0; float w = exp(-k * k * 2.0); vec2 q = uv + off + vec2(0.0, k * rough * 0.16); q.y = abs(q.y); r += min(textureLod(uMirror, q, lod).rgb, vec3(9.0)) * w; ws += w; }
             r /= ws; float f = pow(1.0 - max(dot(wn, toC), 0.0), 4.0);
             outgoingLight += r * mix(0.10 + 0.42 * f, 0.30 + 0.66 * f, wet) * (1.0 - seam * 0.8); }
           #include <opaque_fragment>`);

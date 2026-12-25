@@ -28,14 +28,12 @@ Everything else is made in code: the sky, city, hills, traffic, machines, crane,
 |---|---|---|---|
 | `exterior_aircon_unit` | `polyhaven.com/a/exterior_aircon_unit` | Monsta3D | CC0 1.0 |
 | `rollershutter_door` | `polyhaven.com/a/rollershutter_door` | MP | CC0 1.0 |
-| `rollershutter_window_01` | `polyhaven.com/a/rollershutter_window_01` | MP | CC0 1.0 |
 | `modular_airduct_rectangular_01` | `polyhaven.com/a/modular_airduct_rectangular_01` | James Ray Cock | CC0 1.0 |
 | `modular_airduct_circular_01` | `polyhaven.com/a/modular_airduct_circular_01` | Riley Queen | CC0 1.0 |
 | `modular_industrial_pipes_01` | `polyhaven.com/a/modular_industrial_pipes_01` | Jorge Camacho | CC0 1.0 |
 | `security_camera_01` | `polyhaven.com/a/security_camera_01` | Alexander Otterbeck, Yann Kervran | CC0 1.0 |
 | `utility_box_01` | `polyhaven.com/a/utility_box_01` | James Ray Cock | CC0 1.0 |
 | `utility_box_02` | `polyhaven.com/a/utility_box_02` | James Ray Cock | CC0 1.0 |
-| `power_box_01` | `polyhaven.com/a/power_box_01` | Rico Cilliers, Yann Kervran | CC0 1.0 |
 | `trashbag` | `polyhaven.com/a/trashbag` | Benny Weimer | CC0 1.0 |
 | `cardboard_box_01` | `polyhaven.com/a/cardboard_box_01` | Rahul Chaudhary | CC0 1.0 |
 | `plastic_crate_02` | `polyhaven.com/a/plastic_crate_02` | Fabi_G | CC0 1.0 |
@@ -50,9 +48,36 @@ Everything else is made in code: the sky, city, hills, traffic, machines, crane,
 | `painted_metal_shutter` | `polyhaven.com/a/painted_metal_shutter` | Dario Barresi, Rico Cilliers, Charlotte Baglioni | CC0 1.0 |
 | `blue_metal_plate` | `polyhaven.com/a/blue_metal_plate` | Rob Tuytel | CC0 1.0 |
 | `container_side` | `polyhaven.com/a/container_side` | Dimitrios Savva | CC0 1.0 |
+| `long_life_food` | `polyhaven.com/a/long_life_food` | Mia Pecina Zorko | CC0 1.0 |
+| `russian_food_cans_01` | `polyhaven.com/a/russian_food_cans_01` | Kosan Aziz | CC0 1.0 |
+| `cleaner_tin_01` | `polyhaven.com/a/cleaner_tin_01` | Tom Phillips | CC0 1.0 |
+| `multi_cleaner_bottle` | `polyhaven.com/a/multi_cleaner_bottle` | James Ray Cock | CC0 1.0 |
+| `all_purpose_cleaner` | `polyhaven.com/a/all_purpose_cleaner` | Kuutti Siitonen | CC0 1.0 |
+| `spray_paint_bottles` | `polyhaven.com/a/spray_paint_bottles` | James Ray Cock | CC0 1.0 |
+| `wine_bottles_01` | `polyhaven.com/a/wine_bottles_01` | Rico Cilliers, Jurita Burger | CC0 1.0 |
+| `steel_frame_shelves_01` | `polyhaven.com/a/steel_frame_shelves_01` | James Ray Cock | CC0 1.0 |
+| `food_apple_01` | `polyhaven.com/a/food_apple_01` | Oliver Harries | CC0 1.0 |
+| `television_02` | `polyhaven.com/a/television_02` | Benny Weimer | CC0 1.0 |
+| `CashRegister_01` | `polyhaven.com/a/CashRegister_01` | Joe Seabuhr | CC0 1.0 |
+| `vintage_microwave` | `polyhaven.com/a/vintage_microwave` | Adam Nekola | CC0 1.0 |
+| `brass_pot_02` | `polyhaven.com/a/brass_pot_02` | Rico Cilliers | CC0 1.0 |
+| `pot_enamel_01` | `polyhaven.com/a/pot_enamel_01` | Kuutti Siitonen | CC0 1.0 |
+| `wooden_bowl_02` | `polyhaven.com/a/wooden_bowl_02` | Kuutti Siitonen | CC0 1.0 |
+| `plastic_container` | `polyhaven.com/a/plastic_container` | PierreB3D | CC0 1.0 |
+| `boombox` | `polyhaven.com/a/boombox` | Thomas Paul Mouilleron | CC0 1.0 |
+| `hanging_industrial_lamp` | `polyhaven.com/a/hanging_industrial_lamp` | Kuutti Siitonen | CC0 1.0 |
+| `multi_cleaner_5_litre` | `polyhaven.com/a/multi_cleaner_5_litre` | James Ray Cock | CC0 1.0 |
+| `leather_cleaner_can` | `polyhaven.com/a/leather_cleaner_can` | James Ray Cock | CC0 1.0 |
+| `drain_cleaner` | `polyhaven.com/a/drain_cleaner` | James Ray Cock | CC0 1.0 |
+| `hamburger_buns` | `polyhaven.com/a/hamburger_buns` | Alexander Shulha | CC0 1.0 |
+| `denim_fabric_04` | `polyhaven.com/a/denim_fabric_04` | colormass, Rico Cilliers | CC0 1.0 |
+| `leather_white` | `polyhaven.com/a/leather_white` | Rob Tuytel | CC0 1.0 |
+| `long_white_tiles` | `polyhaven.com/a/long_white_tiles` | Jenelle van Heerden, Sergej Majboroda | CC0 1.0 |
+| `rectangular_facade_tiles` | `polyhaven.com/a/rectangular_facade_tiles` | Charlotte Baglioni | CC0 1.0 |
+| `ribbed_concrete_wall` | `polyhaven.com/a/ribbed_concrete_wall` | Charlotte Baglioni | CC0 1.0 |
 | Tower walls: Facade007, 009, 012, 013, 015, 016, 017, 021A | `ambientcg.com` | ambientCG (Lennart Demes) | CC0 1.0 |
 
-The hologram uses the fighter's MakeHuman body. Signs, screens, shop names, rooms behind glass, cars and rain are original and made in code. Sign lettering uses fonts already on the Mac. Rebuild with `python3 tools/rooftop/build_props.py <folder>`.
+The hologram uses the fighter's MakeHuman body. The labels on the shop goods are the scan authors' own invented brands. Signs, screens, shop names, rooms behind glass, cars and rain are original and made in code. Sign lettering uses fonts already on the Mac. Rebuild with `python3 tools/rooftop/build_props.py <folder>`.
 
 ## Rebuild the fighter
 

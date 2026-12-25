@@ -3,14 +3,14 @@
 //   ?rooftop                      Blaze against a CPU Blaze on the roof
 //   &level=1..9                   CPU level (default 5)
 //   &foe=kestrel  &char=wraith    other fighters   &stage=forge   another stage (original look)
-//   &quality=high|balanced|light  drawing detail (default high)   &view=original  start in the original look
+//   &quality=ultra|high|balanced|light  drawing detail (default high)   &view=original  start in the original look
 //   &city=la                      the first version: a downtown LA roof at sunset (default: neon, the futuristic city)
 //   &auto=7                       a CPU of this level plays both sides (captures and speed tests)
 //   &seed=7                       the same match every time   &step  no clock: a test moves the game by hand
 // While playing: V switches between the rooftop and the original look, R restarts the match.
 const q = new URLSearchParams(globalThis.location?.search ?? '');
 
-export type Quality = 'high' | 'balanced' | 'light';
+export type Quality = 'ultra' | 'high' | 'balanced' | 'light';
 
 export interface Preset {
   /** The tallest 3D picture drawn, in pixels. The screen shows it scaled up; the HUD stays sharp. */
@@ -21,6 +21,7 @@ export interface Preset {
 }
 
 export const PRESETS: Record<Quality, Preset> = {
+  ultra: { lines: 1800, shadow: 4096, density: 1, particles: 1 },
   high: { lines: 1440, shadow: 4096, density: 1, particles: 1 },
   balanced: { lines: 1080, shadow: 3072, density: 1, particles: 1 },
   light: { lines: 810, shadow: 1536, density: 0.6, particles: 0.6 },
@@ -35,7 +36,7 @@ export const rooftop = {
   /** ?seed=7 replays the same match every time, for before-and-after checks. */
   fixedSeed: q.has('seed'),
   city: (q.get('city') === 'la' ? 'la' : 'neon') as 'la' | 'neon',
-  quality: (asked === 'balanced' || asked === 'light' ? asked : 'high') as Quality,
+  quality: (asked === 'ultra' || asked === 'balanced' || asked === 'light' ? asked : 'high') as Quality,
 };
 
 /** True when this stage should be drawn as the roof right now. */

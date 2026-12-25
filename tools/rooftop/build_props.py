@@ -15,23 +15,34 @@ os.makedirs(out, exist_ok=True)
 # asset: {name in the game: the mesh name's ending}
 PICK = {
     'exterior_aircon_unit': {'ac': 'aircon_unit', 'ac_rust': 'unit_rusted'},
-    'rollershutter_door': {'shutter': 'rollershutter_door', 'shutter_tag': 'door_graffiti'},
-    'rollershutter_window_01': {'shutwin': 'window_01', 'shutwin_tag': 'window_01_graffiti'},
-    'modular_airduct_rectangular_01': {'duct': 'tripple_01', 'duct_bend': 'bend_01'},
+    'rollershutter_door': {'shutter': 'door_graffiti'},
+    'modular_airduct_rectangular_01': {'duct': 'tripple_01'},
     'modular_airduct_circular_01': {'tube': 'circular_triple', 'tube_fan': 'airduct_circular_fan'},
-    'modular_industrial_pipes_01': {'pipe_long': 'pipe02', 'pipe_u': 'pipe03'},
+    'modular_industrial_pipes_01': {'pipe_long': 'pipe02'},
     'security_camera_01': {'camera': 'camera_01'},
     'utility_box_01': {'util_a': '_box'},
     'utility_box_02': {'util_b': 'box_02'},
-    'power_box_01': {'power': '01_box', 'power_door': '01_door'},
     'trashbag': {'bag': 'trashbag'},
     'cardboard_box_01': {'carton': 'box_01'},
     'plastic_crate_02': {'crate': 'crate_02'},
     'barrel_03': {'barrel': 'barrel_03'},
-    'metal_trash_can': {'can': 'metal_trash_can', 'can_lid': 'can_lid'},
+    'metal_trash_can': {'can': 'metal_trash_can'},
     'korean_fire_extinguisher_01': {'extinguisher': '_01'},
-    'modular_fire_escape': {'escape': 'platform_middle', 'escape_rail': 'railing_middle', 'escape_stairs': 'stairs'},
+    'modular_fire_escape': {'escape': 'platform_middle', 'escape_rail': 'railing_middle'},
+    # Shop goods and kitchen things.
+    'long_life_food': {'g_milk': 'milk', 'g_tomato': 'tomatoes', 'g_beans': 'beans', 'g_fish': 'sardines'},
+    'russian_food_cans_01': {'g_salt': 'salt_box', 'g_cond': 'can_cond'},
+    'cleaner_tin_01': {'g_tin': 'tin_01'}, 'multi_cleaner_bottle': {'g_bottle': 'bottle'}, 'all_purpose_cleaner': {'g_clean': 'cleaner'},
+    'spray_paint_bottles': {'g_spray': 'paint_bottles'}, 'leather_cleaner_can': {'g_can': 'cleaner_can'}, 'drain_cleaner': {'g_drain': 'drain_cleaner'},
+    'multi_cleaner_5_litre': {'g_five': 'litre'}, 
+    'wine_bottles_01': {'w_a': 'bordeaux', 'w_b': 'alsace', 'w_c': 'burgundy', 'w_d': 'champagne'},
+    'hamburger_buns': {'bun': 'buns_01'}, 'food_apple_01': {'apple': 'apple_01'},
+    'steel_frame_shelves_01': {'shelf': 'shelves_01'}, 'television_02': {'tv': 'television_02'}, 'CashRegister_01': {'till': '_body'},
+    'vintage_microwave': {'oven': 'microwave'}, 'brass_pot_02': {'pot': 'pot_02'}, 'pot_enamel_01': {'pot_red': '_base'}, 'wooden_bowl_02': {'bowl': 'bowl_02'},
+    'plastic_container': {'tub': 'container'}, 'boombox': {'boombox': 'boombox'}, 'hanging_industrial_lamp': {'hang': 'lamp'},
 }
+# The largest things on screen keep their full pictures.
+SHARP = {'exterior_aircon_unit', 'rollershutter_door', 'metal_trash_can', 'barrel_03', 'trashbag', 'cardboard_box_01', 'utility_box_01', 'utility_box_02', 'security_camera_01', 'plastic_crate_02', 'steel_frame_shelves_01'}
 DT = {5120: 'i1', 5121: 'u1', 5122: '<i2', 5123: '<u2', 5125: '<u4', 5126: '<f4'}
 NC = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}
 
@@ -77,9 +88,9 @@ for asset, names in PICK.items():
             g['images'].append({'bufferView': view(b.getvalue()), 'mimeType': 'image/webp'})
             g['textures'].append({'sampler': 0, 'extensions': {'EXT_texture_webp': {'source': len(g['images']) - 1}}}); return {'index': len(g['textures']) - 1}
         o = {'name': asset, 'doubleSided': m.get('doubleSided', False), 'pbrMetallicRoughness': {}}
-        if 'baseColorTexture' in p: o['pbrMetallicRoughness']['baseColorTexture'] = tex(p['baseColorTexture'], 512, 82)
+        if 'baseColorTexture' in p: o['pbrMetallicRoughness']['baseColorTexture'] = tex(p['baseColorTexture'], 1024 if asset in SHARP else 512, 86)
         if 'metallicRoughnessTexture' in p: o['pbrMetallicRoughness']['metallicRoughnessTexture'] = tex(p['metallicRoughnessTexture'], 256, 75, True)
-        if 'normalTexture' in m: o['normalTexture'] = tex(m['normalTexture'], 512, 80)
+        if 'normalTexture' in m: o['normalTexture'] = tex(m['normalTexture'], 1024 if asset in SHARP else 256, 84)
         if m.get('alphaMode', 'OPAQUE') != 'OPAQUE': o['alphaMode'] = 'MASK'; o['alphaCutoff'] = 0.4
         g['materials'].append(o); mats[i] = len(g['materials']) - 1; return mats[i]
     for name, end in names.items():
@@ -107,14 +118,15 @@ with open(f'{out}/props.glb', 'wb') as f:
 def save(im, name, q): im.save(f'{out}/{name}.webp', 'WEBP', quality=q)
 # Walls of the towers: color and the lit windows.
 for f in ('007', '009', '012', '013', '015', '016', '017', '021A'):
-    c = Image.open(glob.glob(f'{src}/fac/F{f}/*_Color.jpg')[0]).convert('RGB'); e = glob.glob(f'{src}/fac/F{f}/*_Emission.jpg')
+    d = f'{src}/fac/G{f}' if os.path.isdir(f'{src}/fac/G{f}') else f'{src}/fac/F{f}'  # G holds the 2K versions
+    c = Image.open(glob.glob(f'{d}/*_Color.jpg')[0]).convert('RGB'); e = glob.glob(f'{d}/*_Emission.jpg')
     save(c, f'f{f.lower()}-color', 80)
     if e: save(Image.open(e[0]).convert('RGB'), f'f{f.lower()}-light', 80)
 # Close surfaces: color, bumps, and how rough each spot is, in gray so compression leaves no blocks.
-for t, s in (('metal_plate_02', 1024), ('metal_plate', 512), ('asphalt_04', 1024), ('rusty_metal_grid', 512), ('painted_metal_shutter', 512), ('blue_metal_plate', 1024), ('container_side', 512)):
+for t, s in (('metal_plate_02', 1024), ('metal_plate', 512), ('asphalt_04', 1024), ('rusty_metal_grid', 1024), ('painted_metal_shutter', 1024), ('blue_metal_plate', 1024), ('container_side', 512), ('long_white_tiles', 1024), ('rectangular_facade_tiles', 1024), ('ribbed_concrete_wall', 1024), ('denim_fabric_04', 1024), ('leather_white', 512)):
     for k, n, q in (('Diffuse', 'color', 82), ('nor_gl', 'normal', 84), ('Rough', 'rough', 85)):
         im = Image.open(f'{src}/tex/{t}-{k}.jpg').convert('RGB'); im.thumbnail((s, s), Image.LANCZOS)
         # Smooth plates: compression would leave visible square steps in the bumps, so keep them exact.
-        if n == 'normal' and t != 'asphalt_04': im = im.resize((512, 512), Image.LANCZOS).filter(ImageFilter.GaussianBlur(1 if 'blue' in t else 0)); im.save(f'{out}/{t}-{n}.webp', 'WEBP', lossless=True); continue
+        if n == 'normal' and t in ('blue_metal_plate', 'metal_plate_02', 'container_side'): im = im.resize((512, 512), Image.LANCZOS).filter(ImageFilter.GaussianBlur(1 if 'blue' in t else 0)); im.save(f'{out}/{t}-{n}.webp', 'WEBP', lossless=True); continue
         save(im, f'{t}-{n}', q)
 os.system(f'du -ch {out}/* | sort -h | tail -12')

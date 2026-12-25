@@ -13,6 +13,9 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Fighter } from '../sim/fighter.ts';
 import { type Joints, type PoseN, type Pt, armLen, computeJoints, legLen } from '../sim/rig.ts';
+import denimN from '../assets/neon/denim_fabric_04-normal.webp?url';
+import denimC from '../assets/neon/denim_fabric_04-color.webp?url';
+import hideN from '../assets/neon/leather_white-normal.webp?url';
 import { rooftop } from './mode.ts';
 import glbUrl from '../assets/rooftop/blaze.glb?url';
 import browsUrl from '../assets/rooftop/brows.webp?url';
@@ -80,6 +83,56 @@ export function loadHuman(): Promise<void> {
   return waiting;
 }
 
+/** How a passer-by stands or sits: turns in degrees for each bone, [x, y, z]. */
+export type Stance = Partial<Record<string, [number, number, number]>>;
+/**
+ * A person in the background: the same body, frozen in a stance, in other clothes. The shape is worked
+ * out once, so a bystander costs no more than a barrel. Feet at y = 0, facing +z, in game units.
+ */
+export function bystander(stance: Stance, o: 'A' | 'B', cloth: number, skin: number, hairColor: number): THREE.Group {
+  const out = new THREE.Group();
+  if (!kit) return out;
+  const model = cloneSkinned(kit.scene) as THREE.Group;
+  model.traverse((b) => {
+    const r = stance[b.name];
+    if (r) b.rotation.set(r[0] * DEG, r[1] * DEG, r[2] * DEG);
+  });
+  model.updateMatrixWorld(true);
+  const mats = materials(o, true);
+  mats.suit.color.setHex(cloth);
+  mats.skin.color.setHex(skin);
+  mats.hairA.color.setHex(hairColor);
+  const p = new THREE.Vector3();
+  const n = new THREE.Vector3();
+  model.traverse((x) => {
+    const m = x as THREE.SkinnedMesh;
+    if (!m.isSkinnedMesh || m.name === (o === 'A' ? 'hairB' : 'hairA')) return;
+    m.skeleton.update();
+    const g = m.geometry.clone();
+    const pa = g.attributes.position;
+    const na = g.attributes.normal;
+    for (let i = 0; i < pa.count; i++) {
+      p.fromBufferAttribute(pa, i);
+      n.fromBufferAttribute(na, i).multiplyScalar(0.01).add(p);
+      m.applyBoneTransform(i, p);
+      m.applyBoneTransform(i, n);
+      n.sub(p).normalize();
+      pa.setXYZ(i, p.x, p.y, p.z);
+      na.setXYZ(i, n.x, n.y, n.z);
+    }
+    g.deleteAttribute('skinIndex');
+    g.deleteAttribute('skinWeight');
+    // Bare hands: the fighting gloves are tinted like skin.
+    if (m.name === 'gloves') mats.gloves.color.setHex(0x3a3634);
+    const s = new THREE.Mesh(g, mats[m.name] ?? mats.skin);
+    s.receiveShadow = true;
+    s.castShadow = m.name !== 'brows';
+    out.add(s);
+  });
+  out.scale.setScalar(SIZE);
+  return out;
+}
+
 /** The resting body's shapes, for the city's hologram. Empty if the body did not load. */
 export function bodyParts(): THREE.BufferGeometry[] {
   const out: THREE.BufferGeometry[] = [];
@@ -90,27 +143,65 @@ export function bodyParts(): THREE.BufferGeometry[] {
 /** Which outfit a palette wears. Even palettes: red jacket, dark jeans. Odd: white jacket, blue sleeves. */
 export const outfitOf = (f: Fighter): 'A' | 'B' => (Math.max(0, f.char.palettes.indexOf(f.palette)) % 2 ? 'B' : 'A');
 
-function materials(o: 'A' | 'B'): Record<string, THREE.MeshStandardMaterial> {
+const fabrics = new Map<string, THREE.Texture>();
+/** A small repeating picture of cloth, loaded the first time it is needed. */
+function fabric(url: string): THREE.Texture {
+  let t = fabrics.get(url);
+  if (!t) {
+    t = new THREE.TextureLoader().load(url);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 8;
+    fabrics.set(url, t);
+  }
+  return t;
+}
+
+function materials(o: 'A' | 'B', plain = false): Record<string, THREE.MeshStandardMaterial> {
   const t = (kit as Kit).tex;
-  const M = (p: THREE.MeshStandardMaterialParameters) => {
+  const M = (p: THREE.MeshStandardMaterialParameters, kind: 'plain' | 'cloth' | 'skin' | 'hide' = 'plain') => {
     const m = new THREE.MeshStandardMaterial({ envMapIntensity: 1, ...p });
     // A thin edge of evening sky around the body, so he stands out against a dark tower.
     m.onBeforeCompile = (sh) => {
+      const city = rooftop.city === 'neon';
       sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
-        float edge = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.2);
-        outgoingLight += edge * ${rooftop.city === 'neon' ? 'mix(vec3(0.10, 0.62, 0.80), vec3(0.90, 0.22, 0.42), smoothstep(-0.35, 0.35, normal.x))' : 'mix(vec3(0.95, 0.46, 0.20), vec3(0.30, 0.44, 0.80), smoothstep(-0.5, 0.35, normal.x))'} * (0.55 + 0.45 * max(normal.y, 0.0));
+        float edge = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), ${city ? '4.5' : '3.2'});
+        outgoingLight += edge * ${city ? 'mix(vec3(0.04, 0.22, 0.29), vec3(0.32, 0.08, 0.15), smoothstep(-0.35, 0.35, normal.x))' : 'mix(vec3(0.95, 0.46, 0.20), vec3(0.30, 0.44, 0.80), smoothstep(-0.5, 0.35, normal.x))'} * (0.55 + 0.45 * max(normal.y, 0.0));
         #include <opaque_fragment>`);
+      if (!city || kind === 'plain') return;
+      Object.assign(sh.uniforms, { uWeaveN: { value: fabric(denimN) }, uWeaveC: { value: fabric(denimC) }, uHideN: { value: fabric(hideN) } });
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+        uniform sampler2D uWeaveN, uWeaveC, uHideN; float gCav = 1.0;
+        float hs(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+        float ns(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hs(i), hs(i + vec2(1, 0)), f.x), mix(hs(i + vec2(0, 1)), hs(i + vec2(1, 1)), f.x), f.y); }`);
+      if (kind === 'cloth') sh.fragmentShader = sh.fragmentShader
+        // Jeans take the weave of scanned denim, the jacket the grain of scanned leather. Folds hold dirt and shadow.
+        .replace('#include <map_fragment>', `#include <map_fragment>
+          float jean = step(0.556, vMapUv.y) * step(vMapUv.x, 0.603);
+          ${plain ? 'if (jean < 0.5) diffuseColor.rgb = diffuse * 0.42; // a plain jacket, without the fighters\' emblem' : ''}
+          { float weave = dot(texture2D(uWeaveC, vMapUv * 13.0).rgb, vec3(0.333)) / 0.12; float fine = ns(vMapUv * 60.0) * 0.6 + ns(vMapUv * 170.0) * 0.4;
+            gCav = texture2D(aoMap, vAoMapUv).r; diffuseColor.rgb *= mix(1.0, clamp(weave, 0.45, 1.7), jean * 0.75) * (0.78 + 0.44 * fine) * mix(0.36, 1.04, smoothstep(0.25, 1.0, gCav)) * mix(1.0, 0.82, jean); }`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+          { vec3 d = mix(texture2D(uHideN, vNormalMapUv * 17.0).xyz, texture2D(uWeaveN, vNormalMapUv * 13.0).xyz, jean) * 2.0 - 1.0; normal = normalize(normal + tbn * vec3(d.xy * mix(0.75, 1.1, jean), 0.0)); }`)
+        // Rain has soaked in: shoulders and the tops of folds shine.
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor * mix(1.18, 1.05, jean) - 0.15 * smoothstep(0.45, 0.75, ns(vMapUv * 26.0)) * (1.0 - jean), 0.36, 1.0);');
+      if (kind === 'skin') sh.fragmentShader = sh.fragmentShader
+        .replace('#include <map_fragment>', '#include <map_fragment>\nfloat pore = ns(vMapUv * 900.0); float blotch = ns(vMapUv * 38.0); diffuseColor.rgb *= vec3(0.96, 0.90, 0.88) + vec3(0.10, 0.14, 0.15) * blotch; diffuseColor.rgb *= 0.90 + 0.18 * pore; diffuseColor.rgb = pow(diffuseColor.rgb, vec3(1.04));')
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.34, 0.58, pore * 0.6 + blotch * 0.4);')
+        // Light passes a little way through skin, so its shadows turn red instead of gray.
+        .replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * vec3(0.07, 0.022, 0.014) * (1.0 - abs(dot(normal, normalize(vViewPosition))) * 0.5);\n#include <opaque_fragment>');
     };
+    m.customProgramCacheKey = () => kind + plain;
     return m;
   };
   const hair = M({ map: t['hair' + o], roughness: 0.5, alphaTest: 0.3, alphaToCoverage: true, side: THREE.DoubleSide });
-  const suit = M({ map: t['suit' + o], normalMap: t.suitN, roughnessMap: t.suitOrm, aoMap: t.suitOrm, roughness: 1, side: THREE.DoubleSide });
-  suit.normalScale.set(1.5, 1.5);
+  const suit = M({ map: t['suit' + o], normalMap: t.suitN, roughnessMap: t.suitOrm, aoMap: t.suitOrm, roughness: 1, side: THREE.DoubleSide }, 'cloth');
+  suit.normalScale.setScalar(rooftop.city === 'neon' ? 1.9 : 1.5);
+  suit.aoMapIntensity = rooftop.city === 'neon' ? 1.5 : 1;
   return {
     suit,
     gloves: M({ map: t['glove' + o], roughness: 0.42, side: THREE.DoubleSide }),
     shoes: M({ map: t['shoe' + o], roughness: 0.6 }),
-    skin: M({ map: t.skin, color: o === 'A' ? 0xd9b39c : 0xe6bfa4, roughness: 0.52 }),
+    skin: M({ map: t.skin, color: o === 'A' ? 0xd9b39c : 0xe6bfa4, roughness: 0.52 }, 'skin'),
     eyes: M({ map: t.eye, roughness: 0.15 }),
     brows: M({ map: t.brows, roughness: 0.8, transparent: true, depthWrite: false }),
     hairA: hair,

@@ -39,7 +39,7 @@ export class Neon {
     scene.add(this.sky, this.canyon.root, this.deck.root, this.wet.mesh);
 
     // The main light: a bank of white work lamps high on the left, in front of the fight. It casts the shadows.
-    const key = new THREE.DirectionalLight('#ffe9d2', 2.7);
+    const key = new THREE.DirectionalLight('#ffecd8', 3.3);
     key.position.set(-120, 190, 150);
     key.castShadow = true;
     key.shadow.mapSize.set(preset.shadow, preset.shadow);
@@ -48,12 +48,13 @@ export class Neon {
     key.shadow.radius = 2.6;
     Object.assign(key.shadow.camera, { left: -112, right: 112, top: 110, bottom: -80, near: 10, far: 520 });
     // Sign light from behind, a color on each side: it cuts the fighters out from the background.
-    const teal = new THREE.DirectionalLight('#38d6ff', 3.4);
+    const teal = new THREE.DirectionalLight('#5cd4f5', 1.7);
     teal.position.set(-150, 70, -95);
-    const rose = new THREE.DirectionalLight('#ff4a78', 3.8);
+    const rose = new THREE.DirectionalLight('#ff7d8e', 1.6);
     rose.position.set(150, 80, -85);
     const fill = new THREE.DirectionalLight('#8fb0d8', 0.55);
     fill.position.set(70, 30, 200);
+    scene.add(new THREE.HemisphereLight('#5d86a0', '#5a3a40', 0.75));
     scene.add(key, key.target, teal, teal.target, rose, rose.target, fill, fill.target);
   }
 
@@ -90,11 +91,11 @@ export class Neon {
     gl.info.reset();
     if (!this.mirrored && first) this.surroundings();
     const s = gl.getDrawingBufferSize(new THREE.Vector2());
-    this.post.resize(s.x, s.y);
-    this.deck.floor.reflect(gl, this.scene, cam, s.x, s.y, 0.5, t / 60, [this.deck.below, this.wet.mesh]);
+    this.post.resize(s.x, s.y, gl.getPixelRatio() > 1.5);
+    this.deck.floor.reflect(gl, this.scene, cam, s.x, s.y, 0.4, t / 60, [this.deck.below, this.deck.fine, this.wet.mesh]);
     gl.setRenderTarget(this.post.main);
     gl.clear();
     gl.render(this.scene, cam);
-    this.post.finish(gl, cam.near, cam.far, focus, t);
+    this.post.finish(gl, cam, focus, t);
   }
 }
