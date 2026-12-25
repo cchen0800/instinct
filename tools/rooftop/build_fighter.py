@@ -14,6 +14,7 @@ from PIL import Image, ImageDraw, ImageFilter
 from scipy import ndimage
 
 SRC, OUT = sys.argv[1], sys.argv[2]
+custom = '--flare' in sys.argv
 rng = np.random.default_rng(7)
 
 # ---------------------------------------------------------------- reading
@@ -98,6 +99,12 @@ MORPHS = {
 # The eyeballs also turn: up and down, and to the sides. These two shapes only touch the eyes.
 LOOK = {'lookUp': (0, 1), 'lookSide': (1, 0)}
 
+# Keep the same joints. Shape the face before fitting eyelids, teeth and eyes.
+if custom:
+    V += (extra('head-oval', .68) + extra('chin-width-decr', .85)
+          + both('cheek-bones-incr', .42) + extra('mouth-lowerlip-volume-incr', .65)
+          + extra('nose-hump-decr', .85) + both('eye-eyefold-up', .7))
+
 skel = json.load(open(f'{SRC}/default.mhskel'))
 JV = {k: v for k, v in skel['joints'].items()}
 head = {b: V[JV[d['head']]].mean(0) for b, d in skel['bones'].items()}
@@ -170,8 +177,11 @@ def gloves():
     zone = np.repeat(acc[f].mean(1).reshape(-1, 2).mean(1) > .5, 2)
     uv = np.concatenate([uv0 * [.44, 1] + [.03, 0], uv0 * [.44, 1] + [.53, 0]])
     return dict(v=v, vt=uv, f=f, ft=f + zone[:, None] * m, w=W[used]), np.where(hw + aw * .62 > .62)[0]
-parts['gloves'], under = gloves()
-keep &= ~np.isin(F, under).all(1)
+if not custom:
+    parts['gloves'], under = gloves()
+    keep &= ~np.isin(F, under).all(1)
+else:
+    keep = G == 'body'
 parts['skin'] = dict(v=V.copy(), vt=VT, f=F[keep], ft=FT[keep], w=W)
 
 # ---------------------------------------------------------------- closed fists, bigger hands
@@ -233,8 +243,9 @@ def smooth(p):
     ut, ft = np.unique(p['ft'], return_inverse=True); ft = ft.reshape(-1, 3); ue, uinv, _, _ = edges(ft); vt = p['vt'][ut]
     return dict(v=S @ p['v'][used], w=S @ p['w'][used], m={q: S @ x[used] for q, x in p['m'].items()}, f=split(f, inv, n), vt=np.concatenate([vt, (vt[ue[:, 0]] + vt[ue[:, 1]]) / 2]), ft=split(ft, uinv, len(ut)))
 # Passers-by stand far back: they wear the plain versions, a quarter of the shapes.
-low = {f'far_{n}': dict(parts[n], m={'faceB': parts[n]['m']['faceB']} if parts[n]['m'] else {}) for n in ('suit', 'skin')}
-for n in ('suit', 'skin'): parts[n] = smooth(parts[n])
+if not custom:
+    low = {f'far_{n}': dict(parts[n], m={'faceB': parts[n]['m']['faceB']} if parts[n]['m'] else {}) for n in ('suit', 'skin')}
+    for n in ('suit', 'skin'): parts[n] = smooth(parts[n])
 
 # The head gets most of its own picture. Its corner of the old picture (right side) is spread over
 # two thirds of the new one; the neck and chest under the collar take a small corner.
@@ -242,9 +253,12 @@ def spread(uv):
     h = uv[:, 0] > .6352; y = 1 - uv[:, 1]
     return np.where(h[:, None], np.stack([(uv[:, 0] - .6352) / .3648 * .66, 1 - (y - .20) / .70], 1), np.stack([.68 + uv[:, 0] * .42, 1 - y * .42], 1))
 q = parts['skin']
-isle = (q['vt'][q['ft']][:, :, 0] > .6352).sum(1)
-keepf = (isle == 3) | (isle == 0); q['f'], q['ft'] = q['f'][keepf], q['ft'][keepf]
-q['vt'] = spread(q['vt'])
+def spread_head(part):
+    isle = (part['vt'][part['ft']][:, :, 0] > .6352).sum(1)
+    keepf = (isle == 3) | (isle == 0)
+    part['f'], part['ft'] = part['f'][keepf], part['ft'][keepf]
+    part['vt'] = spread(part['vt'])
+
 # Scalp: where short hair grows, copied from the skin so it moves with the face.
 hb = posed(head['head'][None], np.eye(len(names))[[names.index('head')]])[0]
 def scalp(v):
@@ -256,9 +270,13 @@ def scalp(v):
     burn = .55 * ramp(-z - .70 - .10 * np.clip(.1 - y, 0, 1), .06) * ramp(.86 + z, .06) * ramp(y + .27, .22)
     return np.maximum(np.maximum(front, side), burn)
 EYE = parts['eyes']['v'].mean(0); EYE = np.array([0, EYE[1], parts['eyes']['v'][:, 2].max()])
-parts.update(low); lq = parts['far_skin']; li = (lq['vt'][lq['ft']][:, :, 0] > .6352).sum(1); lk = (li == 3) | (li == 0); lq['f'], lq['ft'] = lq['f'][lk], lq['ft'][lk]; lq['vt'] = spread(lq['vt'])
-g = scalp(q['v']); sel = (g[q['f']] > .01).any(1)
-parts['scalp'] = dict(v=q['v'], w=q['w'], m={k: v for k, v in q['m'].items()}, f=q['f'][sel], ft=q['ft'][sel], vt=q['vt'])
+if not custom:
+    parts.update(low)
+    spread_head(parts['far_skin'])
+    spread_head(q)
+    g = scalp(q['v'])
+    sel = (g[q['f']] > .01).any(1)
+    parts['scalp'] = dict(v=q['v'], w=q['w'], m=q['m'].copy(), f=q['f'][sel], ft=q['ft'][sel], vt=q['vt'])
 
 # ---------------------------------------------------------------- 22 bones
 def moved(b, pt): return (mat(b) @ np.append(pt, 1))[:3]
@@ -318,6 +336,10 @@ for n, p in parts.items():
 bpos[:, 1] -= ground
 for k in 'xyz': pass
 
+if custom:
+    from flare import dress
+    parts = dress(parts, BONES, bpos, names, SRC, OUT)
+
 chunks, views, accs, meshes, nodes = [], [], [], [], []
 def acc(a, ct, typ, tgt=None, mm=False, norm=False):
     if norm: a = np.concatenate([a, np.zeros((len(a), 1), a.dtype)], 1)  # rows of four bytes
@@ -351,9 +373,11 @@ blob = b''.join(chunks)
 g = {'extensionsUsed': ['KHR_mesh_quantization'], 'extensionsRequired': ['KHR_mesh_quantization'], 'asset': {'version': '2.0', 'generator': 'instinct build_fighter.py'}, 'scene': 0, 'scenes': [{'nodes': roots}], 'nodes': nodes, 'meshes': meshes,
      'skins': [{'joints': list(range(len(BONES))), 'inverseBindMatrices': ib, 'skeleton': 0}], 'accessors': accs, 'bufferViews': views, 'buffers': [{'byteLength': len(blob)}]}
 js = json.dumps(g, separators=(',', ':')).encode(); js += b' ' * (-len(js) % 4)
-with open(f'{OUT}/blaze.glb', 'wb') as fh:
+model = 'flare' if custom else 'blaze'
+with open(f'{OUT}/{model}.glb', 'wb') as fh:
     fh.write(struct.pack('<4sII', b'glTF', 2, 28 + len(js) + len(blob)) + struct.pack('<I4s', len(js), b'JSON') + js + struct.pack('<I4s', len(blob), b'BIN\0') + blob)
 for n in ('pelvis', 'chest', 'neck', 'head', 'armR', 'foreR', 'handR', 'thighR', 'shinR', 'footR'): print(n, bpos[bi[n]].round(2))
+if custom: sys.exit(0)
 print('height', parts['skin']['v'][:, 1].max().round(2), parts['hairA']['v'][:, 1].max().round(2))
 
 # ---------------------------------------------------------------- outfits

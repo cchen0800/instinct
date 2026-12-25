@@ -11,7 +11,7 @@
     "strip": "node tools/strip.ts",
     "app": "bash tools/make-app.sh",
     "cpu": "node tools/cpu-test.ts",
-    "rooftop": "npm run build && vite preview --port 4219 --strictPort --open \"/?rooftop\""
+    "rooftop": "npm run build && vite preview --port 4222 --strictPort --open \"/?rooftop\""
   },
   "devDependencies": {
     "@fontsource-variable/geist": "^5.3.1",

@@ -1,4 +1,4 @@
-// Blaze as a real person: one skinned 3D body in street clothes, posed every frame from the game's
+// Human fighters in their own clothes, posed every frame from the game's
 // own 2D skeleton. Nothing here changes the fight.
 //
 // The game's skeleton is short: its legs are about a third of its height, a person's are half. So
@@ -18,6 +18,8 @@ import denimC from '../assets/neon/denim_fabric_04-color.webp?url';
 import hideN from '../assets/neon/leather_white-normal.webp?url';
 import { rooftop } from './mode.ts';
 import { Motion } from './motion.ts';
+import flareUrl from '../assets/rooftop/flare.glb?url';
+import { flareMaterials } from './flare.ts';
 import glbUrl from '../assets/rooftop/blaze.glb?url';
 import browsUrl from '../assets/rooftop/brows.webp?url';
 import eyeUrl from '../assets/rooftop/eye.webp?url';
@@ -58,10 +60,16 @@ const LAYER_ORDER = [...Array.from({ length: 10 }, (_, i) => (i + 1) / 10), ...A
 // ---------------------------------------------------------------- loading
 
 interface Kit { scene: THREE.Group; tex: Record<string, THREE.Texture> }
-let kit: Kit | null = null;
-/** 'failed' keeps the game playable: the original body is drawn instead. */
-export let humanState: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
-let waiting: Promise<void> | null = null;
+interface Model {
+  url: string;
+  textures: [string, string, boolean][];
+  kit?: Kit;
+  waiting?: Promise<void>;
+}
+export function humanState(id: string) {
+  const model = models.get(id);
+  return model?.kit ? 'ready' : model?.waiting ? 'loading' : 'fallback';
+}
 
 const TEX: [string, string, boolean][] = [
   ['suitA', suitAUrl, true], ['suitB', suitBUrl, true], ['suitN', suitNUrl, false], ['suitOrm', suitOrmUrl, false],
@@ -70,18 +78,26 @@ const TEX: [string, string, boolean][] = [
   ['lashes', lashUrl, true], ['teeth', teethUrl, true], ['eyeA', eyeUrl, true], ['eyeB', eyeBUrl, true], ['brows', browsUrl, true],
 ];
 
-export function loadHuman(): Promise<void> {
-  if (waiting) return waiting;
-  humanState = 'loading';
+const models = new Map<string, Model>([
+  ['blaze', { url: glbUrl, textures: TEX }],
+  ['wraith', { url: flareUrl, textures: [['grain', hideN, false], ['weave', denimN, false]] }],
+]);
+
+export function loadHuman(id = 'blaze'): Promise<void> {
+  const model = models.get(id);
+  if (!model) return Promise.resolve();
+  if (model.waiting) return model.waiting;
+  const { textures } = model;
   const tl = new THREE.TextureLoader();
   // ?breakmodel tests the fallback: the model "fails" and the original body must appear.
   const broken = new URLSearchParams(location.search).has('breakmodel');
-  const glb = broken ? Promise.reject(new Error('breakmodel')) : new GLTFLoader().loadAsync(glbUrl);
-  waiting = Promise.all([glb, ...TEX.map(([, u]) => tl.loadAsync(u))])
+  const glb = broken ? Promise.reject(new Error('breakmodel')) : new GLTFLoader().loadAsync(model.url);
+  model.waiting = Promise.all([glb, ...textures.map(([, u]) => tl.loadAsync(u))])
     .then(([g, ...ts]) => {
       const tex: Record<string, THREE.Texture> = {};
-      TEX.forEach(([k, , srgb], i) => {
+      textures.forEach(([k, , srgb], i) => {
         const t = ts[i] as THREE.Texture;
+        if (k === 'weave' || k === 'grain') t.wrapS = t.wrapT = THREE.RepeatWrapping;
         t.flipY = false;
         t.anisotropy = 8;
         if (srgb) t.colorSpace = THREE.SRGBColorSpace;
@@ -97,14 +113,13 @@ export function loadHuman(): Promise<void> {
         ig.setAttribute('aLayer', new THREE.InstancedBufferAttribute(Float32Array.from(LAYER_ORDER), 1));
         m.geometry = ig;
       });
-      kit = { scene, tex };
-      humanState = 'ready';
+      model.kit = { scene, tex };
     })
     .catch((e) => {
-      humanState = 'failed';
+      models.delete(id);
       console.warn('Rooftop fighter did not load. The original body is used instead.', e);
     });
-  return waiting;
+  return model.waiting;
 }
 
 /** How a passer-by stands or sits: turns in degrees for each bone, [x, y, z]. */
@@ -115,6 +130,7 @@ export type Stance = Partial<Record<string, [number, number, number]>>;
  */
 export function bystander(stance: Stance, o: 'A' | 'B', cloth: number, skin: number, hairColor: number, face = 0): THREE.Group {
   const out = new THREE.Group();
+  const kit = models.get('blaze')?.kit;
   if (!kit) return out;
   const model = cloneSkinned(kit.scene) as THREE.Group;
   model.traverse((b) => {
@@ -164,7 +180,7 @@ export function bystander(stance: Stance, o: 'A' | 'B', cloth: number, skin: num
 /** The resting body's shapes, for the city's hologram. Empty if the body did not load. */
 export function bodyParts(): THREE.BufferGeometry[] {
   const out: THREE.BufferGeometry[] = [];
-  kit?.scene.traverse((o) => { if ((o as THREE.Mesh).isMesh && /^(skin|suit|hairA|gloves)$/.test(o.name)) out.push((o as THREE.Mesh).geometry); });
+  models.get('blaze')?.kit?.scene.traverse((o) => { if ((o as THREE.Mesh).isMesh && /^(skin|suit|hairA|gloves)$/.test(o.name)) out.push((o as THREE.Mesh).geometry); });
   return out;
 }
 
@@ -185,7 +201,7 @@ function fabric(url: string): THREE.Texture {
 }
 
 function materials(o: 'A' | 'B', plain = false): Record<string, THREE.MeshStandardMaterial> {
-  const t = (kit as Kit).tex;
+  const t = models.get('blaze')!.kit!.tex;
   const M = (p: THREE.MeshStandardMaterialParameters, kind: 'plain' | 'cloth' | 'skin' | 'hide' = 'plain') => {
     const m = new THREE.MeshStandardMaterial({ envMapIntensity: 1, ...p });
     // A thin edge of evening sky around the body, so he stands out against a dark tower.
@@ -319,7 +335,7 @@ interface Rest {
   /** From the wrist to the middle of the fist. */
   fist: number;
 }
-let rest: Rest | null = null;
+
 
 function readRest(model: THREE.Object3D): Rest {
   model.updateMatrixWorld(true);
@@ -338,6 +354,7 @@ export class HumanBody {
   /** Tilts and flips the whole body around the game's own pivot. */
   private spin = new THREE.Group();
   private model: THREE.Group;
+  private rest: Rest;
   private bone: Record<string, THREE.Bone> = {};
   private mats: Record<string, THREE.MeshStandardMaterial>;
   f: Fighter;
@@ -370,14 +387,15 @@ export class HumanBody {
   readonly tips = { handN: new V(), handF: new V(), footN: new V(), footF: new V(), head: new V() };
 
   constructor(f: Fighter) {
+    const kit = models.get(f.char.id)?.kit;
     if (!kit) throw new Error('model not loaded');
     this.f = f;
     this.outfit = outfitOf(f);
     this.lastFacing = f.facing;
     this.motion = new Motion(f);
     this.model = cloneSkinned(kit.scene) as THREE.Group;
-    rest ??= readRest(kit.scene);
-    this.mats = materials(this.outfit);
+    this.rest = readRest(kit.scene);
+    this.mats = f.char.id === 'wraith' ? flareMaterials(kit.tex) : materials(this.outfit);
     const other = this.outfit === 'A' ? 'hairB' : 'hairA';
     this.model.traverse((o) => {
       if ((o as THREE.Bone).isBone) this.bone[o.name] = o as THREE.Bone;
@@ -387,10 +405,10 @@ export class HumanBody {
       m.castShadow = m.name !== 'brows' && m.name !== 'eyes';
       m.receiveShadow = true;
       m.frustumCulled = false;
-      m.visible = m.name !== other && !m.name.startsWith('far_') && !(this.outfit === 'A' && m.name === 'hairA');
+      m.visible = !m.name.startsWith('hidden') && m.name !== other && !m.name.startsWith('far_') && !(this.outfit === 'A' && m.name === 'hairA');
       if (/^(scalp|lashes|teeth)$/.test(m.name)) m.castShadow = false;
       if (m.name === 'scalp') this.scalp = m;
-      if (m.visible && m.morphTargetInfluences) this.faces.push(m);
+      if (m.morphTargetInfluences && (m.visible || m.name.startsWith('hidden'))) this.faces.push(m);
     });
     this.model.scale.setScalar(SIZE);
     this.spin.add(this.model);
@@ -551,7 +569,12 @@ export class HumanBody {
     // Tired or not, the chest moves less in the middle of a strike.
     const breath = mo.breath * (f.state === 'attack' || f.state === 'hitstun' ? 0.35 : 1);
     this.express(t, foe, foeOut);
-    const R = rest as Rest;
+    if (this.mats.flame) {
+      const fire = this.mats.flame.userData;
+      fire.clock.value = t / 60;
+      fire.effort.value = Math.max(this.mood.effort, this.mood.shout, this.mood.pain);
+    }
+    const R = this.rest;
     const r0 = R.pos;
     const rig = f.char.rig;
     // The pose with no flip and no squash: those are put back on the whole body at the end.

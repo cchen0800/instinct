@@ -13,6 +13,32 @@ Where every outside file in `src/assets/rooftop/` comes from. All are CC0 (publi
 
 The outfits are original: colors, sleeve bands, the flame on the back, wear and dust are painted by `tools/rooftop/build_fighter.py`. Two shoe models from the pack (`shoes05`, `shoes06`) show real brand marks, so they are not used. A community glove model was also rejected: its pack lists CC0, but the file itself says AGPL3.
 
+## The three portraits
+
+On 2026-12-25 the owner clarified that each picture describes a separate fighter. The first attempt mixed a human face, flower and loose clothing. That obscured the first portrait's defining feature, the uninterrupted transition from a blank black face to fire. The flower is out. The owner added a trench coat to the first design.
+
+| Part | Source | Author | License |
+|---|---|---|---|
+| Flare on Wraith, body, joints, face and eye controls, boots | MakeHuman base and system pack above, including shoes02 | MakeHuman team | CC0 1.0 |
+| Flare's head, fire, ear shapes, coat, belt, hardware, glove finish and collar | tools/rooftop/flare.py, tools/rooftop/tailor.py and src/rooftop/flare.ts | This project | Original, private project rights retained |
+| Cloth and leather surface detail | Poly Haven denim_fabric_04 and leather_white, listed below | colormass, Rico Cilliers and Rob Tuytel | CC0 1.0 |
+| Three private design references | Supplied locally by the owner | Creators unknown | No redistribution rights assumed. Used for visual comparison only. |
+
+### Compare a revision
+
+Keep the source pictures under `references/`. Git ignores this folder and the development server denies access to it. The model builder never reads the pictures. The comparison page opens from disk and links to the selected picture.
+
+1. Run `npm run dev` on port 5222. Run `node tools/rooftop/compare.ts wraith references/photo.jpg pass-1` with the actual local filename.
+2. Open `out/wraith/pass-1/index.html`. Compare the outline and proportions before the colors. Then check the light and dark areas, garment texture and small details.
+3. Compare the two poses 40 frames apart. Check the front, back and attack for gaps. Change one part and repeat with a fresh pass name. Keep both pages for comparison.
+4. Run `npm run rooftop` to build the game and start the preview on port 4222. Open `http://localhost:4222/?rooftop&char=wraith&foe=blaze` for the match.
+
+### Flare
+
+The first picture has an unbroken black face, blue and cyan at the brow, a broad white center and a warm red edge below a dark blue crest. The fire leans back. A glossy collar catches narrow reflections. The first cut cropped the crest and exposed the shoulder under the collar. The latest cut follows the scalp into the fire, hides the covered body and divides the coat at the front and back. Each side follows the nearest thigh. The cloth can still cross a leg in deep bends.
+
+Append `--flare` to the fighter build command below. The builder reports 57,140 triangles, including 8,580 for the hidden face and eyes. The game draws 48,560. The model keeps Blaze's 22 bone names, resting positions and 11 face controls. Effort, pain and shouting raise the flame. The eyes and mouth stay hidden.
+
 ## Roof
 
 | Part | Source | Author | License |

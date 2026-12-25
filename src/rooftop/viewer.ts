@@ -1,9 +1,10 @@
-// Dev page: freezes the rooftop Blaze in chosen poses, with the game's own skeleton and hit circles
+// Dev page: freezes the rooftop fighter in chosen poses, with the game's own skeleton and hit circles
 // drawn on top, so a fist or foot that misses its hit area shows at once.
 //   rooftop-viewer.html?move=fsmash&every=3          a row of frames of one move
 //   rooftop-viewer.html?move=anim:run&frames=0,6,12  chosen frames of a looping movement
 //   &over=1 overlay   &pal=1 second outfit   &face=-1 facing left   &yaw=40 orbit   &zoom=3&y=12 close-up
 import * as THREE from 'three';
+import { WRAITH } from '../characters/wraith.ts';
 import { BLAZE } from '../characters/blaze.ts';
 import { defaultAnims } from '../sim/anims.ts';
 import { Fighter } from '../sim/fighter.ts';
@@ -13,9 +14,10 @@ import { HumanBody, loadHuman } from './human.ts';
 import { sunset } from './light.ts';
 
 const q = new URLSearchParams(location.search);
+const fighter = q.get('char') === 'wraith' ? WRAITH : BLAZE;
 const what = q.get('move') ?? 'anim:idle';
-const mv = what.startsWith('anim:') ? null : BLAZE.moves[what];
-const anim = mv ? mv.anim : (BLAZE.anims[what.slice(5) as AnimId] ?? defaultAnims(BLAZE)[what.slice(5) as AnimId]);
+const mv = what.startsWith('anim:') ? null : fighter.moves[what];
+const anim = mv ? mv.anim : (fighter.anims[what.slice(5) as AnimId] ?? defaultAnims(fighter)[what.slice(5) as AnimId]);
 const every = Number(q.get('every') ?? 4);
 const len = mv ? mv.len : Math.max(1, ...anim.keys.map((k) => k.f));
 let frames = q.get('frames')?.split(',').map(Number) ?? [];
@@ -28,7 +30,7 @@ gl.setSize(innerWidth, innerHeight);
 gl.setPixelRatio(devicePixelRatio);
 document.body.appendChild(gl.domElement);
 const scene = new THREE.Scene();
-scene.background = new THREE.Color('#59606e');
+scene.background = new THREE.Color(q.has('studio') ? '#d4d4dc' : '#59606e');
 const rig = sunset(gl, scene, 4096);
 const W = gap * frames.length;
 Object.assign(rig.sun.shadow.camera, { left: -W / 2 - 20, right: W / 2 + 20, top: 50, bottom: -40 });
@@ -45,12 +47,12 @@ const line = (pts: [number, number][], color: number) => {
   scene.add(l);
 };
 
-void loadHuman().then(() => {
+void loadHuman(fighter.id).then(() => {
   const worst: Record<string, number> = {};
   frames.forEach((fr, i) => {
-    const f = new Fighter(0, BLAZE, { palette: Number(q.get('pal') ?? 0), team: 0, stocks: 1, cpuLevel: 0, name: 'x' });
+    const f = new Fighter(0, fighter, { palette: Number(q.get('pal') ?? 0), team: 0, stocks: 1, cpuLevel: 0, name: 'x' });
     f.spawn(i * gap, 0, face);
-    const p = sampleAnim(compileAnim(BLAZE.rig, anim, basePose(BLAZE.rig)), fr);
+    const p = sampleAnim(compileAnim(fighter.rig, anim, basePose(fighter.rig)), fr);
     f.pose = f.display = p;
     f.state = mv ? 'attack' : what === 'anim:ledgeHang' ? 'ledgeHang' : what === 'anim:run' ? 'run' : 'idle';
     f.move = mv;
@@ -59,7 +61,7 @@ void loadHuman().then(() => {
     const b = new HumanBody(f);
     b.update(p, null, fr);
     scene.add(b.root);
-    const j: Joints = computeJoints(BLAZE.rig, p);
+    const j: Joints = computeJoints(fighter.rig, p);
     f.joints = j;
     const P = (k: keyof Joints): [number, number] => { const v = j[k] as { x: number; y: number }; return [f.x + v.x * face, f.y + v.y]; };
     if (mv) {
@@ -90,7 +92,7 @@ void loadHuman().then(() => {
   const half = zoom ? 10 / zoom : Math.max(W / 2 / cam.aspect, 12);
   const dist = half / Math.tan(8 * (Math.PI / 180));
   const yaw = (Number(q.get('yaw') ?? 0) * Math.PI) / 180;
-  const cx = zoom ? Number(q.get('at') ?? 0) * gap : W / 2 - gap / 2;
+  const cx = q.has('x') ? Number(q.get('x')) : zoom ? Number(q.get('at') ?? 0) * gap : W / 2 - gap / 2;
   const cy = Number(q.get('y') ?? 8);
   cam.position.set(cx + Math.sin(yaw) * dist, cy + dist * 0.06, Math.cos(yaw) * dist);
   cam.lookAt(cx, cy, 0);

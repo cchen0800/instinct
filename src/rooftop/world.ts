@@ -38,8 +38,8 @@ class Actor {
 
   update(m: Match, t: number): void {
     const f = this.f;
-    // Blaze wears the new body once it has loaded. Anyone else, or a failed load, keeps the original.
-    if (f.char.id === 'blaze' && humanState === 'ready') {
+    const state = humanState(f.char.id);
+    if (state === 'ready') {
       if (!this.human) {
         this.human = new HumanBody(f);
         this.root.add(this.human.root);
@@ -47,7 +47,7 @@ class Actor {
         if (this.old) this.root.remove(this.old.root);
         this.old = null;
       }
-    } else if (!this.old && !this.human && (f.char.id !== 'blaze' || humanState === 'failed')) {
+    } else if (!this.old && !this.human && state === 'fallback') {
       this.old = new FighterView(f);
       this.old.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true; });
       this.root.add(this.old.root);
@@ -106,6 +106,7 @@ export class RooftopWorld {
 
   constructor(under: HTMLCanvasElement) {
     void loadHuman();
+    void loadHuman('wraith');
     this.canvas = document.createElement('canvas');
     this.canvas.id = 'rooftop3d';
     this.canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;display:none;';
@@ -137,7 +138,7 @@ export class RooftopWorld {
   }
 
   get ready(): boolean {
-    return (humanState === 'ready' || humanState === 'failed') && (this.neon ? this.neon.ready : roofLoaded);
+    return humanState('blaze') !== 'loading' && humanState('wraith') !== 'loading' && (this.neon ? this.neon.ready : roofLoaded);
   }
 
   /** Facts for the speed test. */
