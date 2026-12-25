@@ -52,6 +52,9 @@ class Actor {
       this.old.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true; });
       this.root.add(this.old.root);
     }
+    // The nearest other fighter still in the match: the one to keep an eye on.
+    let foe: Fighter | null = null;
+    for (const o of m.fighters) if (o !== f && o.state !== 'dead' && (!foe || Math.abs(o.x - f.x) < Math.abs(foe.x - f.x))) foe = o;
     const blink = f.isIntangible() && (f.invincible > 0 || f.state === 'respawn') && t % 8 < 4;
     const seen = f.state !== 'dead' && !blink;
     if (this.old) this.old.update(t);
@@ -60,7 +63,7 @@ class Actor {
       let tint: THREE.Color | null = null;
       if (f.hitlag > 0 && f.pending && f.hitlag % 4 < 2) tint = WHITE;
       if (f.state === 'attack' && f.charging && t % 6 < 3) tint = CHARGE;
-      if (seen) this.human.update(f.display, tint, t);
+      if (seen) this.human.update(f.display, tint, t, foe);
     }
     // The soft dark patch where feet meet concrete. It shrinks and fades as he rises.
     let ground = -Infinity;
