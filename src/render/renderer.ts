@@ -12,6 +12,7 @@ import { World3D } from '../render3d/world.ts';
 import { drawFighterAny } from '../render3d/snapshot.ts';
 import { isAscii } from '../render3d/flat.ts';
 import { field } from './ui.ts';
+import { drawFlareShot } from '../rooftop/flare-shot.ts';
 import { rooftop, showsRooftop } from '../rooftop/mode.ts';
 import type { RooftopWorld } from '../rooftop/world.ts';
 
@@ -260,7 +261,11 @@ export class Renderer {
     for (const f of m.fighters) if (f.state === 'respawn') drawRespawnPlatform(ctx, f.x, f.y, fighterColor(m, f), t);
     if (!this.roofFor(m)) this.drawTrails(m);
     for (const f of m.fighters) if (f.isShielding()) drawShield(ctx, f, t);
-    for (const p of m.projectiles) this.drawProjectile(p, t);
+    for (const p of m.projectiles) {
+      if (this.roofFor(m) && p.owner.char.id === 'wraith' && (p.def.look === 'shell' || p.def.look === 'bomb')) {
+        drawFlareShot(ctx, p, t);
+      } else this.drawProjectile(p, t);
+    }
     this.fx.draw(ctx);
   }
 

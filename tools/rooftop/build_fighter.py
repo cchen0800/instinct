@@ -14,7 +14,8 @@ from PIL import Image, ImageDraw, ImageFilter
 from scipy import ndimage
 
 SRC, OUT = sys.argv[1], sys.argv[2]
-custom = '--flare' in sys.argv
+model = next((name for name in ('flare','cirrus','veil') if '--'+name in sys.argv), 'blaze')
+custom = model != 'blaze'
 rng = np.random.default_rng(7)
 
 # ---------------------------------------------------------------- reading
@@ -336,9 +337,12 @@ for n, p in parts.items():
 bpos[:, 1] -= ground
 for k in 'xyz': pass
 
-if custom:
+if model == 'flare':
     from flare import dress
     parts = dress(parts, BONES, bpos, names, SRC, OUT)
+elif custom:
+    from portraits import dress
+    parts = dress(parts, BONES, bpos, names, SRC, OUT, model)
 
 chunks, views, accs, meshes, nodes = [], [], [], [], []
 def acc(a, ct, typ, tgt=None, mm=False, norm=False):
@@ -373,7 +377,6 @@ blob = b''.join(chunks)
 g = {'extensionsUsed': ['KHR_mesh_quantization'], 'extensionsRequired': ['KHR_mesh_quantization'], 'asset': {'version': '2.0', 'generator': 'instinct build_fighter.py'}, 'scene': 0, 'scenes': [{'nodes': roots}], 'nodes': nodes, 'meshes': meshes,
      'skins': [{'joints': list(range(len(BONES))), 'inverseBindMatrices': ib, 'skeleton': 0}], 'accessors': accs, 'bufferViews': views, 'buffers': [{'byteLength': len(blob)}]}
 js = json.dumps(g, separators=(',', ':')).encode(); js += b' ' * (-len(js) % 4)
-model = 'flare' if custom else 'blaze'
 with open(f'{OUT}/{model}.glb', 'wb') as fh:
     fh.write(struct.pack('<4sII', b'glTF', 2, 28 + len(js) + len(blob)) + struct.pack('<I4s', len(js), b'JSON') + js + struct.pack('<I4s', len(blob), b'BIN\0') + blob)
 for n in ('pelvis', 'chest', 'neck', 'head', 'armR', 'foreR', 'handR', 'thighR', 'shinR', 'footR'): print(n, bpos[bi[n]].round(2))

@@ -4,17 +4,18 @@
 //   rooftop-viewer.html?move=anim:run&frames=0,6,12  chosen frames of a looping movement
 //   &over=1 overlay   &pal=1 second outfit   &face=-1 facing left   &yaw=40 orbit   &zoom=3&y=12 close-up
 import * as THREE from 'three';
-import { WRAITH } from '../characters/wraith.ts';
+import { charById } from '../characters/index.ts';
 import { BLAZE } from '../characters/blaze.ts';
 import { defaultAnims } from '../sim/anims.ts';
 import { Fighter } from '../sim/fighter.ts';
 import { type Joints, basePose, compileAnim, computeJoints, sampleAnim } from '../sim/rig.ts';
 import type { AnimId } from '../sim/types.ts';
-import { HumanBody, loadHuman } from './human.ts';
+import { HumanBody, loadHuman, modelIds } from './human.ts';
 import { sunset } from './light.ts';
 
 const q = new URLSearchParams(location.search);
-const fighter = q.get('char') === 'wraith' ? WRAITH : BLAZE;
+const id = q.get('char') ?? 'blaze';
+const fighter = modelIds.includes(id) ? charById(id) : BLAZE;
 const what = q.get('move') ?? 'anim:idle';
 const mv = what.startsWith('anim:') ? null : fighter.moves[what];
 const anim = mv ? mv.anim : (fighter.anims[what.slice(5) as AnimId] ?? defaultAnims(fighter)[what.slice(5) as AnimId]);
@@ -30,7 +31,7 @@ gl.setSize(innerWidth, innerHeight);
 gl.setPixelRatio(devicePixelRatio);
 document.body.appendChild(gl.domElement);
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(q.has('studio') ? '#d4d4dc' : '#59606e');
+scene.background = new THREE.Color(q.has('sky') ? '#a6c9e0' : q.has('studio') ? '#d4d4dc' : '#59606e');
 const rig = sunset(gl, scene, 4096);
 const W = gap * frames.length;
 Object.assign(rig.sun.shadow.camera, { left: -W / 2 - 20, right: W / 2 + 20, top: 50, bottom: -40 });
@@ -38,7 +39,7 @@ rig.aim(W / 2 - gap / 2, 0);
 const floor = new THREE.Mesh(new THREE.BoxGeometry(W + 60, 1, 50), new THREE.MeshStandardMaterial({ color: 0x8b8680, roughness: 0.9 }));
 floor.position.set(W / 2 - gap / 2, -0.5, 0);
 floor.receiveShadow = true;
-scene.add(floor);
+if (!q.has('sky')) scene.add(floor);
 
 const line = (pts: [number, number][], color: number) => {
   const g = new THREE.BufferGeometry().setFromPoints(pts.map(([x, y]) => new THREE.Vector3(x, y, 0)));
@@ -94,7 +95,7 @@ void loadHuman(fighter.id).then(() => {
   const yaw = (Number(q.get('yaw') ?? 0) * Math.PI) / 180;
   const cx = q.has('x') ? Number(q.get('x')) : zoom ? Number(q.get('at') ?? 0) * gap : W / 2 - gap / 2;
   const cy = Number(q.get('y') ?? 8);
-  cam.position.set(cx + Math.sin(yaw) * dist, cy + dist * 0.06, Math.cos(yaw) * dist);
+  cam.position.set(cx + Math.sin(yaw) * dist, cy + dist * Number(q.get('rise') ?? .06), Math.cos(yaw) * dist);
   cam.lookAt(cx, cy, 0);
   gl.render(scene, cam);
   document.title = 'ready ' + JSON.stringify(worst);

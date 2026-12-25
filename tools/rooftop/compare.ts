@@ -11,7 +11,7 @@ if (!/^[a-z]+$/.test(id ?? '') || !/^[a-z0-9-]+$/.test(pass ?? '') ||
 }
 const dir = `out/${id}/${pass}`;
 mkdirSync(dir, { recursive: true });
-const portrait = id === 'wraith' ? 'zoom=3.6&y=15.50&x=-.78&face=-1' : 'zoom=1.1';
+const portrait = id === 'wraith' ? 'zoom=3.6&y=15.50&x=-.78&face=-1' : id === 'talos' ? 'zoom=.97&y=8.98&yaw=33&rise=-.14&sky' : 'zoom=1.09&face=-1&yaw=-26';
 const views = {
   reference: portrait + '&frames=0',
   motion: portrait + '&frames=40',

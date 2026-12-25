@@ -8,7 +8,7 @@ import type { Match } from '../sim/match.ts';
 import { type Joints, computeJoints } from '../sim/rig.ts';
 import type { SimEvent } from '../sim/types.ts';
 import { type City, buildCity, buildSky } from './city.ts';
-import { HumanBody, humanState, loadHuman } from './human.ts';
+import { HumanBody, humanState, loadHuman, modelIds } from './human.ts';
 import { type Rig, sunset } from './light.ts';
 import { PRESETS, type Preset, rooftop } from './mode.ts';
 import { Fantasy } from './fantasy/fantasy.ts';
@@ -105,8 +105,7 @@ export class RooftopWorld {
   private blobTex: THREE.Texture;
 
   constructor(under: HTMLCanvasElement) {
-    void loadHuman();
-    void loadHuman('wraith');
+    for (const id of modelIds) void loadHuman(id);
     this.canvas = document.createElement('canvas');
     this.canvas.id = 'rooftop3d';
     this.canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;display:none;';
@@ -138,7 +137,7 @@ export class RooftopWorld {
   }
 
   get ready(): boolean {
-    return humanState('blaze') !== 'loading' && humanState('wraith') !== 'loading' && (this.neon ? this.neon.ready : roofLoaded);
+    return modelIds.every(id => humanState(id) !== 'loading') && (this.neon ? this.neon.ready : roofLoaded);
   }
 
   /** Facts for the speed test. */

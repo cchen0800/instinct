@@ -18,6 +18,10 @@ import denimC from '../assets/neon/denim_fabric_04-color.webp?url';
 import hideN from '../assets/neon/leather_white-normal.webp?url';
 import { rooftop } from './mode.ts';
 import { Motion } from './motion.ts';
+import { cirrusMaterials, veilMaterials, veilEdges } from './portraits.ts';
+import cirrusUrl from '../assets/rooftop/cirrus.glb?url';
+import veilUrl from '../assets/rooftop/veil.glb?url';
+import cirrusSkin from '../assets/rooftop/cirrus-skin.webp?url';
 import flareUrl from '../assets/rooftop/flare.glb?url';
 import { addFire, flareMaterials } from './flare.ts';
 import glbUrl from '../assets/rooftop/blaze.glb?url';
@@ -62,6 +66,7 @@ const LAYER_ORDER = [...Array.from({ length: 10 }, (_, i) => (i + 1) / 10), ...A
 interface Kit { scene: THREE.Group; tex: Record<string, THREE.Texture> }
 interface Model {
   url: string;
+  materials: (t: Kit['tex'], o: 'A' | 'B') => Record<string, THREE.MeshStandardMaterial>;
   textures: [string, string, boolean][];
   kit?: Kit;
   waiting?: Promise<void>;
@@ -79,9 +84,13 @@ const TEX: [string, string, boolean][] = [
 ];
 
 const models = new Map<string, Model>([
-  ['blaze', { url: glbUrl, textures: TEX }],
-  ['wraith', { url: flareUrl, textures: [['grain', hideN, false], ['weave', denimN, false]] }],
+  ['blaze', { url: glbUrl, textures: TEX, materials: (_,o) => materials(o) }],
+  ['wraith', { url: flareUrl, materials: flareMaterials, textures: [['grain', hideN, false], ['weave', denimN, false]] }],
+  ['talos', { url: cirrusUrl, materials: cirrusMaterials, textures: [['skin',cirrusSkin,true],['grain',hideN,false],['weave',denimN,false]] }],
+  ['granite', { url: veilUrl, materials: veilMaterials, textures: [['weave',denimN,false]] }],
 ]);
+
+export const modelIds = [...models.keys()];
 
 export function loadHuman(id = 'blaze'): Promise<void> {
   const model = models.get(id);
@@ -387,8 +396,9 @@ export class HumanBody {
   readonly tips = { handN: new V(), handF: new V(), footN: new V(), footF: new V(), head: new V() };
 
   constructor(f: Fighter) {
-    const kit = models.get(f.char.id)?.kit;
-    if (!kit) throw new Error('model not loaded');
+    const model = models.get(f.char.id);
+    const kit = model?.kit;
+    if (!model || !kit) throw new Error('model not loaded');
     this.f = f;
     this.outfit = outfitOf(f);
     this.lastFacing = f.facing;
@@ -408,7 +418,7 @@ export class HumanBody {
       pelvis.position.y += floor - ankle.getWorldPosition(new V()).y;
     }
     this.rest = readRest(this.model);
-    this.mats = f.char.id === 'wraith' ? flareMaterials(kit.tex) : materials(this.outfit);
+    this.mats = model.materials(kit.tex, this.outfit);
     const other = this.outfit === 'A' ? 'hairB' : 'hairA';
     this.model.traverse((o) => {
       if ((o as THREE.Bone).isBone) this.bone[o.name] = o as THREE.Bone;
@@ -423,6 +433,7 @@ export class HumanBody {
       if (m.name === 'scalp') this.scalp = m;
       if (m.morphTargetInfluences && (m.visible || m.name.startsWith('hidden'))) this.faces.push(m);
     });
+    if (this.mats.mask) veilEdges(this.model);
     if (this.mats.flame) addFire(this.bone, this.mats.flame);
     this.model.scale.setScalar(SIZE);
     this.spin.add(this.model);
@@ -583,6 +594,10 @@ export class HumanBody {
     // Tired or not, the chest moves less in the middle of a strike.
     const breath = mo.breath * (f.state === 'attack' || f.state === 'hitstun' ? 0.35 : 1);
     this.express(t, foe, foeOut);
+    if (this.mats.cloud) {
+      this.mats.cloud.userData.clock.value = this.mats.mist.userData.clock.value = t / 60;
+    }
+    if (this.mats.mask) this.mats.linen.userData.clock.value = t / 60;
     if (this.mats.flame) {
       const fire = this.mats.flame.userData;
       fire.clock.value = t / 60;
@@ -604,6 +619,7 @@ export class HumanBody {
     const planted = f.grounded && !down;
     const g = smooth(this.onFeet);
     const flatOut = smooth(this.lying);
+    const float = this.mats.cloud ? calm * (1 - mo.ready) * g : 0;
 
     // Halfway through a turn the body is square to the camera with both sides alike. The picture is
     // mirrored at that moment, and because both sides match, the change cannot be seen.
@@ -669,8 +685,9 @@ export class HumanBody {
       const raw = clamp(hang * off, -88, 150);
       let pitch = mix(mo.to('pitch' + s, raw * (1 - calm)), raw, kickPin);
       // The two feet settle one after the other, and a foot that has to travel along the floor is picked up.
+      pitch -= 39 * float * (1 - kickPin);
       const fw = calm > 0 && s === 'L' ? 0.7 : 1;
-      const stance = this.mats.flame ? (s === 'R' ? -0.64 : 0.86) : (s === 'R' ? 1.3 : -1.4);
+      const stance = f.char.id !== 'blaze' ? (s === 'R' ? -0.64 : 0.86) : (s === 'R' ? 1.3 : -1.4);
       let fx = mix(mo.to('fx' + s, mix(pt.x * wide, stance, calm), fw), pt.x * wide, kickPin);
       let fy = mix(mo.to('fy' + s, planted ? Math.max(0, pt.y) : pt.y), pt.y, kickPin);
       // Roll the rear boot onto its toe in a kneeling pose, keeping the sole above the floor.
@@ -789,7 +806,19 @@ export class HumanBody {
       // Hands close toward the middle line in guard and at full reach; hanging arms stay wide.
       const z = base.z * (0.45 + 0.5 * clamp(-rise * 2, 0, 1)) * (1 - 0.35 * reach * a.pin) + SGN[s] * (0.35 + out * (1 - a.pin));
       const relaxed = this.mats.flame ? calm * (1 - mo.ready) * (1 - a.pin) : 0;
-      targets[s] = new V(x - relaxed * (near ? .53 : .08), y - relaxed * .42, z + SGN[s] * relaxed * .59);
+      const hand = new V(x - relaxed * (near ? .53 : .08), y - relaxed * .42, z + SGN[s] * relaxed * .59);
+      const idle = calm * (1 - mo.ready) * (1 - a.pin);
+      if (this.mats.cloud) {
+        hand.z += SGN[s] * idle * .94;
+        hand.x -= idle * (near ? 1.22 : .3);
+        hand.y -= idle * .28;
+      }
+      if (this.mats.mask) {
+        hand.x += idle * (near ? -.66 : 2.94);
+        hand.y += idle * (near ? 0 : 2.15);
+        hand.z += SGN[s] * idle * .7;
+      }
+      targets[s] = hand;
     }
     if (even > 0 && pinN + pinF === 0) {
       for (const q of ['x', 'y'] as const) [targets.R[q], targets.L[q]] = pair(targets.R[q], targets.L[q]);
@@ -915,7 +944,7 @@ export class HumanBody {
     if (Math.abs(cos - this.lastWide) > 0.01) this.half = cos < this.lastWide ? 1 : -1;
     this.lastWide = cos;
     this.spin.rotation.y = this.half * Math.acos(cos);
-    this.model.position.set(-px, -py, 0);
+    this.model.position.set(-px, -py + float * (1.53 + .15 * mo.drift(150, 8)), 0);
     this.spin.position.y = mix(py, Math.max(py - 0.55, 1.25), flatOut);
     this.root.position.set(f.x, f.y, 0);
     // The game flips a fighter in one step. Here they turn around: from the old side, past the camera, to the new one.

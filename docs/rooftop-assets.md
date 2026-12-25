@@ -43,6 +43,27 @@ On 2026-12-25 the owner marked the front view as too broad and awkward. The feet
 
 The second front view on 2026-12-25 still looked too broad at the shoulders. Wraith now draws with the shoulders closer to the neck, narrower sleeves, longer legs and a longer torso. The first taller cut left pointed sleeve tops. The revised seams tuck into the coat. The comparison in `out/wraith/stance.html` scales the earlier picture by 0.985 / 1.1 to match the new camera. The exported rest pose stays the same. The taller silhouette extends above the original hit area. On 2026-12-25 the owner asked for slightly wider shoulders on the taller version. The shoulder joints and upper coat moved outward together. Height and waist stayed the same. Compare the two front views in `out/wraith/shoulders.html` or see all poses in `out/wraith/tall-3/index.html`.
 
+### Flare's ranged attacks
+
+On 2026-12-25 the owner approved the wider shoulders and specified a projectile fighter. Wraith already throws grenades, guides a missile, fires a mortar and plants a charge. The new art changes how those four attacks look on the rooftop. Missiles and mortar shells trail fire. Grenades and planted charges have a blue glow and a blinking fuse. The first live missile check ended when Blaze hit Wraith during startup. With the fighters spaced apart, the preview showed all four projectiles. The screenshots are in `out/sspecial.jpg`, `out/nspecial.jpg`, `out/usmash.jpg` and `out/dspecial.jpg`.
+
+### Cirrus and Veil
+
+I chose Talos for the floating cloud because he can sustain flight. I chose Granite for the violet silhouette because his heavy stance suits the wide trousers. Both keep their existing moves. Add either `--cirrus` or `--veil` to the fighter build command below.
+
+| Part | Source | Author | License |
+|---|---|---|---|
+| Fire trails, glowing projectiles and fuse | src/rooftop/flare-shot.ts | This project | Original, private project rights retained |
+| Bodies, joints, hidden face and eye shapes, bare hands and feet, Cirrus skin and Veil boots | MakeHuman base and system pack above, young_lightskinned_male_diffuse.png, low-poly eyes and shoes02 | MakeHuman team | CC0 1.0 |
+| Cloud shapes, pink wisps, knotted sash, both outfits, mask, shifting violet edge and color gradients | tools/rooftop/portraits.py, tools/rooftop/tailor.py and src/rooftop/portraits.ts | This project | Original, private project rights retained |
+| Cloth weave and leather grain | Poly Haven denim_fabric_04 and leather_white in the city assets below | colormass, Rico Cilliers and Rob Tuytel | CC0 1.0 |
+
+Cirrus wears a loose cream shirt and cropped charcoal trousers. The first pass hid a hand and left flat ends on the legs. The arms now fall clear of the sash. Pink wisps connect the knees and feet. At rest he floats, so the visible feet can sit above the game's ground contact. The low camera hid the feet behind the viewer floor. The comparison now uses a plain blue background for that angle. Check `out/talos/cloud-4/index.html`.
+
+Veil has a smooth black head, broad white sleeves and wide black trousers. The first pass turned the cuffs purple. The next filled both legs with bright violet. The final version shades the cuffs separately and draws the glow around the trouser edges. Check `out/granite/violet-3/index.html`.
+
+All three models keep the 22 original joints and 11 named expression and gaze controls. The faces stay hidden. The builder's triangle totals agree with the exported index counts divided by three. Cirrus has 55,330 triangles including 8,718 hidden ones. Veil has 29,604 including 8,718 hidden ones. Five extra copies of the 2,392 trouser triangles add 11,960, bringing Veil to 32,846 visible triangles. These counts exclude shadow passes. The checks cover selected poses and matches. They do not cover every animation frame.
+
 ## Roof
 
 | Part | Source | Author | License |
