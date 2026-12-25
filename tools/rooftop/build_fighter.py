@@ -251,10 +251,11 @@ def scalp(v):
     """0 on the face, 1 well inside the hairline. Works on resting positions."""
     x, y, z = np.abs(v[:, 0]), v[:, 1] - EYE[1], v[:, 2] - EYE[2]
     ramp = lambda t, w: np.clip(t / w, 0, 1)
-    front = ramp(y - .60 - .10 * np.clip((x - .2) / .35, 0, 1) ** 1.5 + .012 * np.sin(x * 17 + 1) + .008 * np.sin(v[:, 0] * 41), .07)      # forehead, set back a little at the temples
+    front = ramp(y - .60 - .10 * np.clip((x - .2) / .35, 0, 1) ** 1.5 + .022 * np.sin(x * 17 + 1) + .016 * np.sin(v[:, 0] * 41 + 2) + .012 * np.sin(v[:, 0] * 93), .20)      # forehead, set back a little at the temples
     side = ramp(-z - .64 + .10 * np.clip((y - .2) / .5, 0, 1) + np.clip(.6 - y, 0, 1) * .10, .08) * ramp(y - np.interp(-z, [.6, .8, 1.25, 1.45, 2.1], [.12, .10, .12, -.55, -.80]), .14)
     burn = .55 * ramp(-z - .70 - .10 * np.clip(.1 - y, 0, 1), .06) * ramp(.86 + z, .06) * ramp(y + .27, .22)
-    return np.maximum(np.maximum(front, side), burn)
+    temple = ramp(.70 * y - .72 * z - .74 + .012 * np.sin(v[:, 1] * 37), .16) * ramp(y - .30, .15)      # rounds off the corner between forehead and side
+    return np.maximum(np.maximum(np.maximum(front, side), burn), temple)
 EYE = parts['eyes']['v'].mean(0); EYE = np.array([0, EYE[1], parts['eyes']['v'][:, 2].max()])
 parts.update(low); lq = parts['far_skin']; li = (lq['vt'][lq['ft']][:, :, 0] > .6352).sum(1); lk = (li == 3) | (li == 0); lq['f'], lq['ft'] = lq['f'][lk], lq['ft'][lk]; lq['vt'] = spread(lq['vt'])
 g = scalp(q['v']); sel = (g[q['f']] > .01).any(1)
@@ -478,22 +479,48 @@ dots = np.clip((blur(r1.random((N, N)).astype('f4'), .9) - .545) * 16, 0, 1)
 flush = np.exp(-((ax - .46) / .22) ** 2 - ((rel[..., 1] + .48) / .2) ** 2) + 1.2 * np.exp(-(ax / .14) ** 2 - ((rel[..., 1] + .5) / .13) ** 2)
 under = np.exp(-((ax - .30) / .15) ** 2 - ((rel[..., 1] + .19) / .07) ** 2)
 length = grow * (.42 + .58 * np.clip((rel[..., 1] - .30) / .45, 0, 1))
+def hollows(p, dirs=96, S=320):
+    """How open each point of the head is to the sky around it, 0 to 1: seen from many sides, is it in front or hidden?"""
+    v, f = p['v'], p['f']; n = np.zeros_like(v); fn = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+    for k in range(3): np.add.at(n, f[:, k], fn)
+    n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+    top = v[:, 1] > EYE[1] - 3.2; ff = f[top[f].all(1)]; B = np.array([[a, b, 1 - a - b] for a in np.linspace(0, 1, 9) for b in np.linspace(0, 1, 9) if a + b <= 1.0001])
+    pts = np.einsum('kc,fcx->fkx', B, v[ff]).reshape(-1, 3); c = v[top].mean(0); got = np.zeros(len(v)); tot = np.full(len(v), 1e-6)
+    for i in range(dirs):
+        y = 1 - 2 * (i + .5) / dirs; a = i * 2.399963; d = np.array([np.cos(a) * np.sqrt(1 - y * y), y, np.sin(a) * np.sqrt(1 - y * y)])
+        u = np.cross(d, [0, 1, 0] if abs(d[1]) < .9 else [1, 0, 0]); u /= np.linalg.norm(u); w = np.cross(d, u)
+        px = lambda q: np.clip(((q - c) @ np.stack([u, w], 1) / 5 + .5) * S, 0, S - 1).astype(int)
+        z = np.full((S, S), -1e9); q = px(pts); np.maximum.at(z, (q[:, 0], q[:, 1]), pts @ d); z = ndimage.grey_closing(z, 3)
+        q = px(v); cosn = np.clip(n @ d, 0, 1); got += cosn * (v @ d > z[q[:, 0], q[:, 1]] - .05); tot += cosn
+    return got / tot
+def paint(p, val):
+    """Spread one value per corner over the picture."""
+    im = Image.new('F', (N, N)); dr = ImageDraw.Draw(im); uv = p['vt'] * [N, -N] + [0, N]
+    for t, ft in zip(p['f'], p['ft']):
+        a, b, c = uv[ft]; dr.polygon([tuple(a), tuple(b), tuple(c)], fill=float(val[t].mean()))
+    return np.asarray(im)
+open_ = hollows(parts['skin']); print('open to the sky', np.percentile(open_, [2, 20, 50, 90]).round(2))
+hollow = blur(bleed(np.repeat(paint(parts['skin'], open_)[..., None], 3, -1), hit)[..., 0], 5); hollow = np.clip((hollow - .30) / .55, 0, 1)
+corner = np.clip((ax - .17) / .08, 0, 1) * np.clip((.70 - ax) / .1, 0, 1) * np.clip((rel[..., 1] + 1.35) / .1, 0, 1) * np.clip((-.62 - rel[..., 1]) / .1, 0, 1) * (rel[..., 2] > -.75)
+hollow = np.maximum(hollow, corner * .85)      # the corners of the mouth stretch open in a shout: no dark paint there
 def face(base, tone, keep, stubble, hue, root):
     chest = (np.arange(N) > N * .67)[None, :, None] & (np.arange(N) < N * .24)[:, None, None]    # neck and chest under the collar: plain, matched to the face
     c = base * (1 - keep) + old * keep
     near = np.s_[int(N * .42):int(N * .52), int(N * .60):int(N * .64)]; c = np.where(chest, blur(base, 40) * (1 + (pores * .013 + fine * .02)[..., None]) * c[near].mean((0, 1)) / base[int(N * .02):int(N * .08), int(N * .80):int(N * .88)].mean((0, 1)), c)
     c = c * np.array(tone) * (1 + lines[..., None] * 1.2) * (1 + (pores * .013 + fine * .012 + big * .10)[..., None])
     c = c * (1 + flush[..., None] * np.array([.03, -.10, -.09])) * (1 - under[..., None] * np.array([.12, .15, .08])) * (1 - lips[..., None] * np.array([.10, .16, .12]))
+    c = c * (1 - (1 - hollow[..., None]) * np.array([.50, .66, .70]))     # blood-warm shade in the hollows
     b = (beard * stubble)[..., None]; c = c * (1 - b * .34) + np.array(hue) * b * .10; c = c * (1 - b * dots[..., None] * .34)
     h = (grow * (.45 + .45 * np.clip((length - .42) / .3, 0, 1)))[..., None]; return c * (1 - h) + np.array(root) * h
 save(bleed(face(young * .6 + mid * .4, (.86, .80, .74), .30, 1.0, (.20, .18, .18), (.055, .042, .036)), hit), 'skin-a', 90)
 save(bleed(face(y2, (1.02, .97, .92), .22, .55, (.45, .34, .24), (.52, .39, .25)), hit), 'skin-b', 90)
 # Bumps from the same photo detail, plus how shiny (red), where hair grows (green), lips (blue).
-hgt = lines * 5.5 + pores * .10 + fine * .05 - lips * np.clip(np.sin(rel[..., 0] * 110 + fine), 0, 1) * .15 + dots * beard * .25
+soft = blur(lines, 1.3)      # without the camera grain of the photo
+hgt = soft * 5.0 + pores * .022 + fine * .03 - lips * np.clip(np.sin(rel[..., 0] * 110 + fine), 0, 1) * .15 + dots * beard * .10
 gx, gy = np.gradient(hgt, axis=1), np.gradient(hgt, axis=0); nn = np.stack([-gx * 1.5, gy * 1.5, np.ones_like(gx)], -1); nn /= np.linalg.norm(nn, axis=-1, keepdims=True)
 save(nn * .5 + .5, 'skin-normal', 90)
 oily = np.exp(-(ax / .28) ** 2) * np.clip((rel[..., 1] + .55) / .15, 0, 1) + .5 * flush
-shine = np.clip(.52 - .16 * oily + .05 * pores + .10 * (1 - np.clip(hgt * 1.2 + .7, 0, 1)) + .15 * beard - .22 * lips, .16, .9)
+shine = np.clip(.50 - .13 * oily + .035 * pores + .10 * (1 - np.clip(hgt * 1.2 + .7, 0, 1)) + .15 * beard - .22 * lips, .16, .9)
 save(bleed(np.stack([shine, length, lips], -1), hit), 'skin-mask', 92)
 Image.open(f'{SRC}/teeth/teeth.png').convert('RGB').resize((256, 256), Image.LANCZOS).save(f'{OUT}/teeth.webp', quality=88)
 im = np.asarray(Image.open(f'{SRC}/lashes/eyelashes01.png').convert('RGBA').resize((512, 512), Image.LANCZOS)); im = im.copy(); im[..., :3] = 12

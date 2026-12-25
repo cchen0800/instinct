@@ -121,6 +121,25 @@ def do_props():
                            'indices': acc(idx.astype('<u4' if big else '<u2'), 5125 if big else 5123, 'SCALAR', 34963), 'material': mat(p['material'])})
             g['meshes'].append({'primitives': ps}); g['nodes'].append({'name': name, 'mesh': len(g['meshes']) - 1}); g['scenes'][0]['nodes'].append(len(g['nodes']) - 1)
             print(name, np.round(hi - lo, 2).tolist(), tris, 'triangles')
+    # The tree: its trunk and main branches, and the places where its twigs end. The game puts blossom there.
+    d = f'{src}/mod/jacaranda_tree'; j = json.load(open(f'{d}/jacaranda_tree.gltf')); buf = open(f"{d}/{j['buffers'][0]['uri']}", 'rb').read()
+    def rd(i):
+        a = j['accessors'][i]; v = j['bufferViews'][a['bufferView']]; n = NC[a['type']]; dt = np.dtype(DT[a['componentType']])
+        return np.frombuffer(buf, dt, a['count'] * n, v.get('byteOffset', 0) + a.get('byteOffset', 0)).reshape(-1, n)
+    pr = {j['materials'][q['material']]['name'].split('_')[-1]: q for q in j['meshes'][0]['primitives']}
+    ps = []
+    for part, want in (('trunk', 3500), ('branches', 9000)):
+        q = pr[part]; KEEP['tree'] = want; pos, idx, used = thin('tree', rd(q['attributes']['POSITION']).astype('<f4'), rd(q['indices']).ravel())
+        n8 = np.zeros((len(pos), 4), 'i1'); n8[:, :3] = np.round(rd(q['attributes']['NORMAL'])[used] * 127)
+        im = Image.open(f'{d}/textures/jacaranda_tree_{part}_diff_2k.jpg').convert('RGB').resize((512, 512), Image.LANCZOS); b = io.BytesIO(); im.save(b, 'WEBP', quality=84)
+        g['images'].append({'bufferView': view(b.getvalue()), 'mimeType': 'image/webp'}); g['textures'].append({'sampler': 0, 'extensions': {'EXT_texture_webp': {'source': len(g['images']) - 1}}})
+        g['materials'].append({'name': 'tree', 'pbrMetallicRoughness': {'metallicFactor': 0, 'roughnessFactor': 0.95, 'baseColorTexture': {'index': len(g['textures']) - 1}}})
+        big = idx.max() > 65535; print('tree', part, len(idx) // 3, 'triangles')
+        ps.append({'attributes': {'POSITION': acc(pos.astype('<f4'), 5126, 'VEC3', 34962), 'NORMAL': acc(n8, 5120, 'VEC3', 34962, True, 4), 'TEXCOORD_0': acc(rd(q['attributes']['TEXCOORD_0'])[used].astype('<f4'), 5126, 'VEC2', 34962)}, 'indices': acc(idx.astype('<u4' if big else '<u2'), 5125 if big else 5123, 'SCALAR', 34963), 'material': len(g['materials']) - 1})
+    leaf = rd(pr['leaves']['attributes']['POSITION']); cell = np.round(leaf / 0.95).astype(int); _, first = np.unique(cell, axis=0, return_index=True)
+    rng = np.random.default_rng(4); spots = leaf[rng.permutation(first)[:900]].astype('<f4'); print('blossom places', len(first), 'kept', len(spots))
+    for nm, prims in (('tree_wood', ps), ('tree_spots', [{'attributes': {'POSITION': acc(spots, 5126, 'VEC3', 34962)}, 'indices': acc(np.arange(len(spots) // 3 * 3).astype('<u2'), 5123, 'SCALAR', 34963)}])):
+        g['meshes'].append({'primitives': prims}); g['nodes'].append({'name': nm, 'mesh': len(g['meshes']) - 1}); g['scenes'][0]['nodes'].append(len(g['nodes']) - 1)
     while len(blob) % 4: blob.append(0)
     g['buffers'] = [{'byteLength': len(blob)}]
     js = json.dumps(g, separators=(',', ':')).encode(); js += b' ' * (-len(js) % 4)

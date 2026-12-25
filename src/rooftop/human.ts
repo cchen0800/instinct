@@ -186,7 +186,7 @@ function fabric(url: string): THREE.Texture {
 
 function materials(o: 'A' | 'B', plain = false): Record<string, THREE.MeshStandardMaterial> {
   const t = (kit as Kit).tex;
-  const M = (p: THREE.MeshStandardMaterialParameters, kind: 'plain' | 'cloth' | 'skin' | 'hide' = 'plain') => {
+  const M = (p: THREE.MeshStandardMaterialParameters, kind: 'plain' | 'cloth' | 'skin' | 'eye' = 'plain') => {
     const m = new THREE.MeshStandardMaterial({ envMapIntensity: 1, ...p });
     // A thin edge of evening sky around the body, so he stands out against a dark tower.
     m.onBeforeCompile = (sh) => {
@@ -194,8 +194,17 @@ function materials(o: 'A' | 'B', plain = false): Record<string, THREE.MeshStanda
       sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
         float edge = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), ${city ? '4.5' : '3.2'});
         outgoingLight += edge * ${rooftop.city === 'fantasy' ? 'mix(vec3(0.16, 0.15, 0.11), vec3(0.07, 0.10, 0.14), smoothstep(-0.35, 0.35, normal.x))' : city ? 'mix(vec3(0.04, 0.22, 0.29), vec3(0.32, 0.08, 0.15), smoothstep(-0.35, 0.35, normal.x))' : 'mix(vec3(0.95, 0.46, 0.20), vec3(0.30, 0.44, 0.80), smoothstep(-0.5, 0.35, normal.x))'} * (0.55 + 0.45 * max(normal.y, 0.0));
+        ${rooftop.city === 'fantasy' ? '// Fill light for the fighters alone, so a face in the shade can still be read.\n        outgoingLight += diffuseColor.rgb * vec3(0.27, 0.25, 0.23) * (0.55 + 0.45 * clamp(dot(normal, normalize(vec3(-0.35, 0.35, 0.87))), 0.0, 1.0));' : ''}
         #include <opaque_fragment>`);
-      if (!city || kind === 'plain') return;
+      if (kind === 'eye') {
+        // The lids shade the ball: darkest at the rim and under the upper lid. The white is never pure white.
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vEye;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvEye = objectNormal;');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vEye;')
+          .replace('#include <map_fragment>', `#include <map_fragment>
+            { vec3 e = normalize(vEye); float rim = smoothstep(0.98, 0.55, e.z); float lid = smoothstep(0.05, 0.42, e.y);
+              diffuseColor.rgb *= mix(vec3(1.0), vec3(0.40, 0.27, 0.24), max(rim * 0.8, lid * 0.75)); }`);
+      }
+      if (!city || kind === 'plain' || kind === 'eye') return;
       Object.assign(sh.uniforms, { uWeaveN: { value: fabric(denimN) }, uWeaveC: { value: fabric(denimC) }, uHideN: { value: fabric(hideN) } });
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
         uniform sampler2D uWeaveN, uWeaveC, uHideN; float gCav = 1.0;
@@ -215,13 +224,14 @@ function materials(o: 'A' | 'B', plain = false): Record<string, THREE.MeshStanda
       if (kind === 'skin') {
         sh.uniforms.uMask = { value: t.skinM };
         sh.fragmentShader = sh.fragmentShader
-          .replace('#include <common>', '#include <common>\nuniform sampler2D uMask; vec3 gMask;')
+          .replace('#include <common>', '#include <common>\nuniform sampler2D uMask; vec3 gMask; vec3 gSmooth;')
+          .replace('#include <normal_fragment_maps>', 'gSmooth = normal;\n#include <normal_fragment_maps>')
           .replace('#include <map_fragment>', '#include <map_fragment>\ngMask = texture2D(uMask, vMapUv).rgb;')
           .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(gMask.r, 0.2, 0.9);')
           // Light enters skin and comes out nearby: shade begins softly, and its edge is red.
           .replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );', `
-            { float nl = dot(geometryNormal, directLight.direction); vec3 w = vec3(0.42, 0.17, 0.10); vec3 soft = clamp((vec3(nl) + w) / (1.0 + w), 0.0, 1.0); soft = soft * soft * (1.0 + 0.5 * w) ;
-              reflectedLight.directDiffuse += mix(vec3(clamp(nl, 0.0, 1.0)), soft, 0.85) * directLight.color * BRDF_Lambert(material.diffuseColor); }`))
+            { vec3 L0 = directLight.direction; float na = dot(gSmooth, L0), nb = dot(geometryNormal, L0); vec3 nl = vec3(mix(nb, na, 0.92), mix(nb, na, 0.62), mix(nb, na, 0.45)); vec3 w = vec3(0.48, 0.19, 0.11); vec3 soft = clamp((nl + w) / (1.0 + w), 0.0, 1.0); soft = soft * soft * (1.0 + 0.5 * w) ;
+              reflectedLight.directDiffuse += mix(clamp(nl, 0.0, 1.0), soft, 0.9) * directLight.color * BRDF_Lambert(material.diffuseColor); }`))
           // Thin parts (ears, nostrils) glow a little when lit from behind.
           .replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * vec3(0.050, 0.014, 0.008);\n#include <opaque_fragment>');
       }
@@ -233,9 +243,9 @@ function materials(o: 'A' | 'B', plain = false): Record<string, THREE.MeshStanda
   const scalp = new THREE.MeshStandardMaterial({ map: t['skin' + o], roughness: 0.72, alphaToCoverage: true, side: THREE.DoubleSide });
   scalp.onBeforeCompile = (sh) => {
     sh.uniforms.uMask = { value: t.skinM };
-    sh.uniforms.uLen = { value: o === 'A' ? 0.24 : 0.10 };
-    sh.uniforms.uRoot = { value: new THREE.Color(o === 'A' ? 0x0a0706 : 0x7a5c34) };
-    sh.uniforms.uTip = { value: new THREE.Color(o === 'A' ? 0x4a3426 : 0xc9a468) };
+    sh.uniforms.uLen = { value: o === 'A' ? 0.26 : 0.46 };
+    sh.uniforms.uRoot = { value: new THREE.Color(o === 'A' ? 0x0a0706 : 0x6e4f2a) };
+    sh.uniforms.uTip = { value: new THREE.Color(o === 'A' ? 0x4a3426 : 0xe8c78c) };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aLayer; uniform sampler2D uMask; uniform float uLen; varying float vLay, vLen;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vLay = aLayer; vLen = texture2D(uMask, uv).g; float hl = uLen * vLen;
@@ -245,12 +255,12 @@ function materials(o: 'A' | 'B', plain = false): Record<string, THREE.MeshStanda
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
         uniform vec3 uRoot, uTip; varying float vLay, vLen; float hh(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }`)
       .replace('#include <map_fragment>', `
-        ${o === 'B' ? 'if (vLen < 0.6) discard; // his own hair covers the sides' : ''}
         { vec2 q = vMapUv * vec2(330.0, 470.0); vec2 id = floor(q); float r = hh(id), r2 = hh(id + 31.7); vec2 c = vec2(hh(id + 5.1), hh(id + 9.4)) * 0.5 + 0.25; float w = max(fwidth(q.x), fwidth(q.y));
           float lock = hh(floor(q / 13.0 + 0.8 * vec2(sin(q.y * 0.11), sin(q.x * 0.09)))); float tuft = 0.5 + 0.5 * mix(hh(floor(q / 6.0)), lock, 0.6); float tall = (0.55 + 0.45 * r) * tuft * smoothstep(0.02, 0.25, vLen - 0.15 * r2); float rad = 0.46 * (1.0 - 0.65 * vLay / max(tall, 0.01));
           float hard = step(vLay, tall) * (1.0 - smoothstep(rad - w * 0.5, rad + w * 0.5, length(fract(q) - c)));
           float far = 1.0 - smoothstep(0.55 * tuft, 0.95 * tuft, vLay); far *= smoothstep(0.12, 0.5, vLen) * 0.8 + 0.2; float a = mix(hard, far, smoothstep(0.55, 1.4, w)); if (a < 0.04) discard;
-          float clump = hh(floor(q / 9.0)); diffuseColor = vec4(mix(uRoot, uTip, vLay * vLay * (0.55 + 0.6 * r2)) * (0.45 + 0.6 * clump + 0.55 * lock) * mix(0.35, 1.15, vLay), a); }`);
+          float clump = hh(floor(q / 9.0)); diffuseColor = vec4(mix(uRoot, uTip, vLay * vLay * (0.55 + 0.6 * r2)) * (0.45 + 0.6 * clump + 0.55 * lock) * mix(0.35, 1.15, vLay), a); }`)
+      .replace('#include <opaque_fragment>', `${rooftop.city === 'fantasy' ? `outgoingLight += diffuseColor.rgb * vec3(${o === 'A' ? '0.30, 0.28, 0.26' : '0.62, 0.56, 0.48'});` : ''}\n#include <opaque_fragment>`);
   };
   scalp.customProgramCacheKey = () => 'scalp' + o;
   const hair = M({ map: t['hair' + o], roughness: 0.5, alphaTest: 0.3, alphaToCoverage: true, side: THREE.DoubleSide });
@@ -261,9 +271,9 @@ function materials(o: 'A' | 'B', plain = false): Record<string, THREE.MeshStanda
     suit,
     gloves: M({ map: t['glove' + o], roughness: 0.42, side: THREE.DoubleSide }),
     shoes: M({ map: t['shoe' + o], roughness: 0.6 }),
-    skin: M({ map: t['skin' + o], normalMap: t.skinN, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.52 }, 'skin'),
+    skin: M({ map: t['skin' + o], normalMap: t.skinN, normalScale: new THREE.Vector2(0.65, 0.65), roughness: 0.52 }, 'skin'),
     // Wet eyes: almost a mirror, a little dark, so the signs show in them as small bright points.
-    eyes: M({ map: t['eye' + o], color: rooftop.city === 'fantasy' ? 0xf4ebe4 : 0xb8b0ac, roughness: rooftop.city === 'fantasy' ? 0.12 : 0.04, envMapIntensity: rooftop.city === 'fantasy' ? 0.8 : 1.6 }),
+    eyes: Object.assign(M({ map: t['eye' + o], color: rooftop.city === 'fantasy' ? 0xf4ebe4 : 0xb8b0ac, roughness: rooftop.city === 'fantasy' ? 0.12 : 0.04, envMapIntensity: rooftop.city === 'fantasy' ? 0.8 : 1.6 }, 'eye'), {}),
     lashes: M({ map: t.lashes, roughness: 0.7, alphaTest: 0.25, alphaToCoverage: true, side: THREE.DoubleSide }),
     teeth: M({ map: t.teeth, color: 0xd8c8b0, roughness: 0.55, envMapIntensity: 0.45 }),
     scalp,
@@ -378,7 +388,6 @@ export class HumanBody {
     this.model = cloneSkinned(kit.scene) as THREE.Group;
     rest ??= readRest(kit.scene);
     this.mats = materials(this.outfit);
-    const other = this.outfit === 'A' ? 'hairB' : 'hairA';
     this.model.traverse((o) => {
       if ((o as THREE.Bone).isBone) this.bone[o.name] = o as THREE.Bone;
       const m = o as THREE.SkinnedMesh;
@@ -387,7 +396,7 @@ export class HumanBody {
       m.castShadow = m.name !== 'brows' && m.name !== 'eyes';
       m.receiveShadow = true;
       m.frustumCulled = false;
-      m.visible = m.name !== other && !m.name.startsWith('far_') && !(this.outfit === 'A' && m.name === 'hairA');
+      m.visible = !m.name.startsWith('far_') && !m.name.startsWith('hair');
       if (/^(scalp|lashes|teeth)$/.test(m.name)) m.castShadow = false;
       if (m.name === 'scalp') this.scalp = m;
       if (m.visible && m.morphTargetInfluences) this.faces.push(m);

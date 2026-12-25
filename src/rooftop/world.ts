@@ -239,6 +239,7 @@ export class RooftopWorld {
   }
 
   private seenAt = -1;
+  private wasCam = new THREE.Vector3();
   private spots = Array.from({ length: 8 }, () => ({ x: 0, y: 0, wx: 0, wy: 0, on: false }));
   /** Tells the finish how far each fist and foot moved across the picture since the last step. */
   private smear(t: number, vh: number): void {
@@ -246,6 +247,13 @@ export class RooftopWorld {
     if (!post || t === this.seenAt) return;
     const near = t - this.seenAt <= 3 && t > this.seenAt;
     this.seenAt = t;
+    // Half a frame's worth of open shutter, a little more in slow pans. A cut to a new view does not streak.
+    const c = this.cam.position;
+    const dx = near ? (c.x - this.wasCam.x) / (vh * this.cam.aspect) : 0, dy = near ? (c.y - this.wasCam.y) / vh : 0;
+    this.wasCam.copy(c);
+    const far = Math.hypot(dx, dy);
+    if (far > 0.12 || !near) post.pan.set(0, 0);
+    else post.pan.set(dx, dy).multiplyScalar(0.9);
     post.wide = 1.25 / vh;
     const p = new THREE.Vector3();
     for (let i = 0; i < 8; i++) {
@@ -283,7 +291,7 @@ export class RooftopWorld {
     const cx = cam.x - cam.sx / cam.zoom;
     const cy = cam.y + cam.sy / cam.zoom;
     const dist = vh / 2 / Math.tan((FOV * Math.PI) / 360);
-    const rise = rooftop.city === 'fantasy' ? vh * 0.09 : Math.min(5, vh * 0.1) + vh * 0.075;
+    const rise = rooftop.city === 'fantasy' ? vh * 0.045 : Math.min(5, vh * 0.1) + vh * 0.075;
     const c = this.cam;
     c.position.set(cx, cy + rise, dist);
     c.near = Math.max(1, dist * 0.35);

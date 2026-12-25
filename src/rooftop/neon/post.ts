@@ -13,8 +13,8 @@ float dist(vec2 uv) { float z = texture2D(tDepth, uv).x * 2.0 - 1.0; return 2.0 
 float coc(vec2 uv) { float d = dist(uv); float a = d - uLens.z - min(26.0, uLens.z * 0.22); return clamp(a / (a + uLens.z * 1.5), 0.0, 1.0) * step(0.0, a); }`;
 const LEVELS = 6;
 /** How a place is graded. The numbers below are the neon city's. */
-export interface Look { exposure: number; bloom: number; vignette: number; color: number; blur: number }
-const NIGHT: Look = { exposure: 1.5, bloom: 0.075, vignette: 0.55, color: 0.94, blur: 1 };
+export interface Look { exposure: number; bloom: number; vignette: number; color: number; blur: number; /** how much fine edges are lifted */ edge: number }
+const NIGHT: Look = { exposure: 1.5, bloom: 0.075, vignette: 0.55, color: 0.94, blur: 1, edge: 0.3 };
 
 export class Post {
   readonly main: THREE.WebGLRenderTarget;
@@ -45,6 +45,8 @@ export class Post {
   private white = (() => { const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); t.needsUpdate = true; return t; })();
   /** Paths of fast fists and feet on the picture (0 to 1): from x, y to z, w. All zero when nothing is fast. */
   readonly moves = Array.from({ length: 8 }, () => new THREE.Vector4());
+  /** How far the picture moved since the last step, as a share of its size. */
+  readonly pan = new THREE.Vector2();
   /** How wide the smear is, as a share of the picture's height. */
   set wide(v: number) {
     this.last.uniforms.uWide.value = v;
@@ -86,7 +88,7 @@ export class Post {
       s += (texture2D(b, v + vec2(px.x, 0.0)).rgb + texture2D(b, v - vec2(px.x, 0.0)).rgb + texture2D(b, v + vec2(0.0, px.y)).rgb + texture2D(b, v - vec2(0.0, px.y)).rgb) * 2.0;
       s += texture2D(b, v + px).rgb + texture2D(b, v - px).rgb + texture2D(b, v + vec2(px.x, -px.y)).rgb + texture2D(b, v + vec2(-px.x, px.y)).rgb;
       gl_FragColor = vec4(texture2D(t, v).rgb + s / 16.0 * 0.92, 1.0); }`, { t: { value: null }, b: { value: null }, px: { value: new THREE.Vector2() } });
-    this.last = mat(/* glsl */ `uniform sampler2D t, b; uniform float uT, uAspect; uniform vec2 uPx; uniform vec4 uMove[8]; uniform float uWide;
+    this.last = mat(/* glsl */ `${COC} uniform vec2 uPan; uniform sampler2D t, b; uniform float uT, uAspect; uniform vec2 uPx; uniform vec4 uMove[8]; uniform float uWide;
       vec3 aces(vec3 c) { c = mat3(0.59719,0.07600,0.02840, 0.35458,0.90834,0.13383, 0.04823,0.01566,0.83777) * c; vec3 a = c * (c + 0.0245786) - 0.000090537, d = c * (0.983729 * c + 0.4329510) + 0.238081; return clamp(mat3(1.60475,-0.10208,-0.00327, -0.53108,1.10813,-0.07276, -0.07367,-0.00605,1.07602) * (a / d), 0.0, 1.0); }
       float h(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
       void main(){
@@ -95,7 +97,12 @@ export class Post {
         // Bring back the fine edges that smoothing takes away, held back near bright lamps.
         vec3 s0 = texture2D(t, v + vec2(uPx.x, 0.0)).rgb, s1 = texture2D(t, v - vec2(uPx.x, 0.0)).rgb, s2 = texture2D(t, v + vec2(0.0, uPx.y)).rgb, s3 = texture2D(t, v - vec2(0.0, uPx.y)).rgb;
         vec3 hi = max(c, max(max(s0, s1), max(s2, s3))), lo = min(c, min(min(s0, s1), min(s2, s3)));
-        c = clamp(c + (c * 4.0 - s0 - s1 - s2 - s3) * 0.30, lo * 0.80, hi * 1.10);
+        c = clamp(c + (c * 4.0 - s0 - s1 - s2 - s3) * ${look.edge.toFixed(2)}, lo * 0.80, hi * 1.10);
+        // When the camera follows the fight, what is behind it streaks, more the further back it lies.
+        if (dot(uPan, uPan) > 1e-7) { float z = dist(v); vec2 d = uPan * smoothstep(5.0, 45.0, z - uLens.z);
+          if (dot(d, d) > 1e-7) { vec3 s = vec3(0.0); float j = fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584)))) - 0.5, n = 0.0;
+            for (int i = 0; i < 9; i++) { vec2 q = v + d * ((float(i) + 0.5 + j) / 9.0 - 0.5); float w = step(uLens.z + 4.0, dist(q)); s += min(texture2D(t, q).rgb, vec3(8.0)) * w; n += w; }
+            if (n > 0.0) c = s / n; } }
         // Fast fists and feet smear along their path, as they do on film. Each uMove is a path from last step to now.
         for (int i = 0; i < 8; i++) { vec4 m = uMove[i]; vec2 d = m.zw - m.xy; if (dot(d, d) < 1e-7) continue;
           vec2 k = vec2(uAspect, 1.0), a = (v - m.xy) * k, e = d * k; float far = length(a - e * clamp(dot(a, e) / dot(e, e), 0.0, 1.0));
@@ -112,7 +119,7 @@ export class Post {
         c = pow(max(c, 0.0), vec3(1.0 / 2.2));
         c += (h(gl_FragCoord.xy * 0.37 + fract(uT) * 71.0) - 0.5) * 0.013 * (1.0 - l * 0.7);
         gl_FragColor = vec4(c, 1.0);
-      }`, { t: { value: this.sharp.texture }, b: { value: this.up[0].texture }, uT: { value: 0 }, uAspect: { value: 1.78 }, uPx: { value: new THREE.Vector2() }, uMove: { value: this.moves }, uWide: { value: 0.1 } });
+      }`, { tDepth, uLens: this.lens, uPan: { value: this.pan }, t: { value: this.sharp.texture }, b: { value: this.up[0].texture }, uT: { value: 0 }, uAspect: { value: 1.78 }, uPx: { value: new THREE.Vector2() }, uMove: { value: this.moves }, uWide: { value: 0.1 } });
   }
 
   /** `fine`: the screen's pixels are too small to see, so half the edge smoothing is enough. */

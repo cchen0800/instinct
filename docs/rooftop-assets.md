@@ -95,6 +95,7 @@ The hologram uses the fighter's MakeHuman body. The labels on the shop goods are
 | `periwinkle_plant` | `polyhaven.com/a/periwinkle_plant` | Amal Kumar | CC0 1.0 |
 | `shrub_03` | `polyhaven.com/a/shrub_03` | Rico Cilliers | CC0 1.0 |
 | `gothic_statue` | `polyhaven.com/a/gothic_statue` | Benny Weimer | CC0 1.0 |
+| Blossom trees: trunk and branches | Jacaranda Tree (`jacaranda_tree`), Poly Haven, `polyhaven.com/a/jacaranda_tree` | Rob Tuytel, Rico Cilliers | CC0 1.0 |
 | `leafy_grass` | `polyhaven.com/a/leafy_grass` | Charlotte Baglioni | CC0 1.0 |
 | `mossy_cobblestone` | `polyhaven.com/a/mossy_cobblestone` | Sơn Nguyễn | CC0 1.0 |
 | `mossy_rock` | `polyhaven.com/a/mossy_rock` | Rob Tuytel | CC0 1.0 |

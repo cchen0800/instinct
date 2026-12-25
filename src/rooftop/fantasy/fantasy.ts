@@ -17,6 +17,7 @@ import type { Preset } from '../mode.ts';
 import { Post } from '../neon/post.ts';
 import { Kit } from '../roof.ts';
 import { FRONT, LAND_END, NEAR_BACK, grass, groundMaterial, heightAt, land, shared } from './ground.ts';
+import { bankAt, blossom, dapple, flowerBanks } from './flowers.ts';
 
 /** Game units in one meter: Blaze is 15.4 units tall. */
 const M = 8.6;
@@ -33,7 +34,7 @@ export class Fantasy {
     this.post.lite = on;
     for (const g of this.fields) (g.geometry as THREE.InstancedBufferGeometry).instanceCount = Math.round(g.userData.all * (on ? 0.5 : 1));
   }
-  readonly post = new Post(4, { exposure: 1.62, bloom: 0.035, vignette: 0.3, color: 1.08, blur: 0.5 });
+  readonly post = new Post(4, { exposure: 1.62, bloom: 0.035, vignette: 0.3, color: 1.09, blur: 0.5, edge: 0.14 });
   private far = new THREE.Group();
   private slabs: THREE.Group[] = [];
   private air: THREE.Points;
@@ -82,7 +83,7 @@ export class Fantasy {
       t.mapping = THREE.EquirectangularReflectionMapping;
       const pm = new THREE.PMREMGenerator(gl);
       scene.environment = pm.fromEquirectangular(t).texture;
-      scene.environmentIntensity = 4.4; // the picture is stored at a quarter of its brightness
+      scene.environmentIntensity = 3.9; // the picture is stored at a quarter of its brightness
       pm.dispose();
     });
     around.colorSpace = THREE.SRGBColorSpace;
@@ -90,8 +91,8 @@ export class Fantasy {
     scene.add(this.far);
 
     // The sun. In the photo it stands ahead on the left; here it comes a little further round, so faces are lit.
-    const sun = new THREE.DirectionalLight('#fff0d6', 5.2);
-    sun.position.set(-215, 205, 95);
+    const sun = new THREE.DirectionalLight('#ffe9c4', 7.4);
+    sun.position.set(-225, 150, 118);
     sun.castShadow = true;
     sun.shadow.mapSize.set(preset.shadow, preset.shadow);
     sun.shadow.bias = -0.0005;
@@ -175,6 +176,7 @@ export class Fantasy {
     const near = (r: () => number): [number, number, number, number] | null => {
       const x = x1 + 0.5 + r() * (W - 1), z = NEAR_BACK + r() * (FRONT - NEAR_BACK);
       const road = Math.abs(z + 1);
+      if (bankAt(x, z) > 0.8) return null;
       if (road < 9 && r() > 0.07 + road * 0.045) return null;
       const deep = Math.min(1, Math.max(0, (road - 6) / 16));
       return [x, z, 0.55 + deep * (z > 0 ? 1.3 : 2.4), 0.07 + deep * 0.05];
@@ -185,6 +187,8 @@ export class Fantasy {
     })];
     for (const g of this.fields) g.userData.all = (g.geometry as THREE.InstancedBufferGeometry).instanceCount;
     scene.add(...this.fields);
+
+    scene.add(...flowerBanks(rnd, dense), dapple(sun.position, rnd));
 
     // Dust and seeds in the sunlight.
     {
@@ -308,6 +312,21 @@ export class Fantasy {
         im.frustumCulled = false;
         this.scene.add(im);
       });
+    }
+    // Blossom trees: scanned wood, and flowers made here.
+    const wood = props.children.find((c) => c.name === 'tree_wood'), spots = props.children.find((c) => c.name === 'tree_spots') as THREE.Mesh | undefined;
+    if (wood && spots) {
+      const at = ([[-101, -78, 0.5, 0.62], [92, -66, 2.4, 0.6], [30, -196, 4, 0.62]] as const).map(([x, z, r, s]) => new THREE.Matrix4().compose(new THREE.Vector3(x, heightAt(x, z) - 1, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), r), new THREE.Vector3(M * s, M * s, M * s)));
+      wood.traverse((c) => {
+        const m = c as THREE.Mesh;
+        if (!m.isMesh) return;
+        const im = new THREE.InstancedMesh(m.geometry, land(m.material as THREE.MeshStandardMaterial, undefined, 'prop', false), at.length);
+        at.forEach((q, i) => im.setMatrixAt(i, q));
+        im.castShadow = im.receiveShadow = true;
+        im.frustumCulled = false;
+        this.scene.add(im);
+      });
+      this.scene.add(blossom(spots.geometry.attributes.position, at, rnd));
     }
     const under = props.children.find((c) => c.name === 'stone_4');
     for (const g of this.slabs) under?.traverse((c) => {
