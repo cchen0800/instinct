@@ -400,7 +400,7 @@ export class HumanBody {
       const floor = ankle.getWorldPosition(new V()).y;
       this.model.traverse(o => {
         if (!(o as THREE.Bone).isBone) return;
-        if (/^arm[RL]$/.test(o.name)) o.position.x *= .72;
+        if (/^arm[RL]$/.test(o.name)) o.position.x *= .78;
         if (/^(shin|foot)[RL]$/.test(o.name)) o.position.y *= 1.16;
         if (/^(spine1|spine2|chest)$/.test(o.name)) o.position.y *= 1.29;
       });

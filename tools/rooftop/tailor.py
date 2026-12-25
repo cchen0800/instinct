@@ -44,7 +44,7 @@ def trench(bones, positions, names):
         return blend('spine2','chest',(y-11)/.85)
     def bodice(y,a,extra=0):
         ys = [9.65,10.6,11.6,13.3,14,14.38,14.72,14.9]
-        r = np.interp(y,ys,[1.48,1.19,1.24,1.49,1.62,1.52,1.06,.61])
+        r = np.interp(y,ys,[1.48,1.19,1.24,1.54,1.72,1.61,1.09,.61])
         d = np.interp(y,ys,[1.05,.90,.89,.99,.94,.89,.76,.66])
         fold = .045*sin(7*a+.9*y)+.026*cos(13*a-1.4*y)
         return np.array([(r+fold+extra)*sin(a),y,.095+(d+fold+extra)*cos(a)])
