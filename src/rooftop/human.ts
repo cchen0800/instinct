@@ -1,0 +1,462 @@
+// Blaze as a real person: one skinned 3D body in street clothes, posed every frame from the game's
+// own 2D skeleton. Nothing here changes the fight.
+//
+// The game's skeleton is short: its legs are about a third of its height, a person's are half. So
+// this body does not copy joint for joint. It keeps the game's feet, and the fists and feet that are
+// hitting, exactly where the game has them, and works out hips, spine, shoulders, elbows and knees
+// for a person of normal build. Depth is added here too: hips and shoulders turn into each strike.
+//
+// Body frame: x forward (the way the fighter faces), y up, z toward the camera. The model's right
+// side is the near side. Lengths are game units unless a name ends in "0" (the model at rest).
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import type { Fighter } from '../sim/fighter.ts';
+import { type Joints, type PoseN, type Pt, armLen, computeJoints, legLen } from '../sim/rig.ts';
+import glbUrl from '../assets/rooftop/blaze.glb?url';
+import browsUrl from '../assets/rooftop/brows.webp?url';
+import eyeUrl from '../assets/rooftop/eye.webp?url';
+import gloveAUrl from '../assets/rooftop/gloves-ember.webp?url';
+import gloveBUrl from '../assets/rooftop/gloves-tide.webp?url';
+import hairAUrl from '../assets/rooftop/hair-ember.webp?url';
+import hairBUrl from '../assets/rooftop/hair-tide.webp?url';
+import shoeAUrl from '../assets/rooftop/shoes-ember.webp?url';
+import shoeBUrl from '../assets/rooftop/shoes-tide.webp?url';
+import skinUrl from '../assets/rooftop/skin.webp?url';
+import suitAUrl from '../assets/rooftop/suit-ember.webp?url';
+import suitNUrl from '../assets/rooftop/suit-normal.webp?url';
+import suitOrmUrl from '../assets/rooftop/suit-orm.webp?url';
+import suitBUrl from '../assets/rooftop/suit-tide.webp?url';
+
+const V = THREE.Vector3;
+type V3 = THREE.Vector3;
+const DEG = Math.PI / 180;
+const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
+const smooth = (x: number) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); };
+
+/** Game units for one model unit (the model is in tenths of a meter). Sets how tall he stands. */
+const SIZE = 0.845;
+
+// ---------------------------------------------------------------- loading
+
+interface Kit { scene: THREE.Group; tex: Record<string, THREE.Texture> }
+let kit: Kit | null = null;
+/** 'failed' keeps the game playable: the original body is drawn instead. */
+export let humanState: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
+let waiting: Promise<void> | null = null;
+
+const TEX: [string, string, boolean][] = [
+  ['suitA', suitAUrl, true], ['suitB', suitBUrl, true], ['suitN', suitNUrl, false], ['suitOrm', suitOrmUrl, false],
+  ['gloveA', gloveAUrl, true], ['gloveB', gloveBUrl, true], ['shoeA', shoeAUrl, true], ['shoeB', shoeBUrl, true],
+  ['hairA', hairAUrl, true], ['hairB', hairBUrl, true], ['skin', skinUrl, true], ['eye', eyeUrl, true], ['brows', browsUrl, true],
+];
+
+export function loadHuman(): Promise<void> {
+  if (waiting) return waiting;
+  humanState = 'loading';
+  const tl = new THREE.TextureLoader();
+  // ?breakmodel tests the fallback: the model "fails" and the original body must appear.
+  const broken = new URLSearchParams(location.search).has('breakmodel');
+  const glb = broken ? Promise.reject(new Error('breakmodel')) : new GLTFLoader().loadAsync(glbUrl);
+  waiting = Promise.all([glb, ...TEX.map(([, u]) => tl.loadAsync(u))])
+    .then(([g, ...ts]) => {
+      const tex: Record<string, THREE.Texture> = {};
+      TEX.forEach(([k, , srgb], i) => {
+        const t = ts[i] as THREE.Texture;
+        t.flipY = false;
+        t.anisotropy = 8;
+        if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+        tex[k] = t;
+      });
+      kit = { scene: (g as { scene: THREE.Group }).scene, tex };
+      humanState = 'ready';
+    })
+    .catch((e) => {
+      humanState = 'failed';
+      console.warn('Rooftop fighter did not load. The original body is used instead.', e);
+    });
+  return waiting;
+}
+
+/** Which outfit a palette wears. Even palettes: red jacket, dark jeans. Odd: white jacket, blue sleeves. */
+export const outfitOf = (f: Fighter): 'A' | 'B' => (Math.max(0, f.char.palettes.indexOf(f.palette)) % 2 ? 'B' : 'A');
+
+function materials(o: 'A' | 'B'): Record<string, THREE.MeshStandardMaterial> {
+  const t = (kit as Kit).tex;
+  const M = (p: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ envMapIntensity: 1, ...p });
+  const hair = M({ map: t['hair' + o], roughness: 0.5, alphaTest: 0.42, side: THREE.DoubleSide });
+  const suit = M({ map: t['suit' + o], normalMap: t.suitN, roughnessMap: t.suitOrm, aoMap: t.suitOrm, roughness: 1, side: THREE.DoubleSide });
+  suit.normalScale.set(1.5, 1.5);
+  return {
+    suit,
+    gloves: M({ map: t['glove' + o], roughness: 0.42, side: THREE.DoubleSide }),
+    shoes: M({ map: t['shoe' + o], roughness: 0.6 }),
+    skin: M({ map: t.skin, color: o === 'A' ? 0xd9b39c : 0xe6bfa4, roughness: 0.52 }),
+    eyes: M({ map: t.eye, roughness: 0.15 }),
+    brows: M({ map: t.brows, roughness: 0.8, transparent: true, depthWrite: false }),
+    hairA: hair,
+    hairB: hair,
+  };
+}
+
+// ---------------------------------------------------------------- pose solving
+
+const SIDES = ['R', 'L'] as const;
+type Side = (typeof SIDES)[number];
+/** Near = the model's right. */
+const SGN: Record<Side, number> = { R: 1, L: -1 };
+
+const basis = (dir: V3, n: V3, out = new THREE.Matrix4()): THREE.Matrix4 => {
+  const x = dir.clone().normalize();
+  const z = new V().copy(n).addScaledVector(x, -n.dot(x)).normalize();
+  const y = new V().crossVectors(z, x);
+  return out.makeBasis(x, y, z);
+};
+const mA = new THREE.Matrix4();
+const mB = new THREE.Matrix4();
+/** The turn that takes a resting bone (direction d0, bend axis n0) to direction d1, bend axis n1. */
+function turn(d0: V3, n0: V3, d1: V3, n1: V3): THREE.Quaternion {
+  basis(d0, n0, mA);
+  basis(d1, n1, mB);
+  return new THREE.Quaternion().setFromRotationMatrix(mB.multiply(mA.transpose()));
+}
+const qAxis = (x: number, y: number, z: number, deg: number) => new THREE.Quaternion().setFromAxisAngle(new V(x, y, z), deg * DEG);
+/** Rest pose faces +z; the body frame faces +x. */
+const FACE = qAxis(0, 1, 0, 90);
+
+/** Two-bone reach. Gives the middle joint, and the bend axis for turning the bones. */
+function reachIK(a: V3, target: V3, l1: number, l2: number, pole: V3): { mid: V3; end: V3; n: V3 } {
+  const ax = new V().subVectors(target, a);
+  let d = ax.length();
+  if (d < 1e-4) ax.set(0, -1, 0);
+  ax.normalize();
+  d = clamp(d, Math.abs(l1 - l2) + 0.05, l1 + l2 - 0.02);
+  const e = new V().copy(pole).addScaledVector(ax, -pole.dot(ax));
+  if (e.lengthSq() < 1e-5) e.set(0, 0, 1).addScaledVector(ax, -ax.z);
+  e.normalize();
+  const c = clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1);
+  const mid = new V().copy(a).addScaledVector(ax, l1 * c).addScaledVector(e, l1 * Math.sqrt(1 - c * c));
+  const end = new V().copy(a).addScaledVector(ax, d);
+  return { mid, end, n: new V().crossVectors(e, ax).normalize() };
+}
+
+interface Rest {
+  pos: Record<string, V3>;
+  /** From the wrist to the middle of the fist. */
+  fist: number;
+}
+let rest: Rest | null = null;
+
+function readRest(model: THREE.Object3D): Rest {
+  model.updateMatrixWorld(true);
+  const pos: Record<string, V3> = {};
+  model.traverse((o) => {
+    if ((o as THREE.Bone).isBone) pos[o.name] = new V().setFromMatrixPosition(o.matrixWorld);
+  });
+  return { pos, fist: 0.85 };
+}
+
+const flat: PoseN = {} as PoseN;
+const J = {} as Joints;
+
+export class HumanBody {
+  readonly root = new THREE.Group();
+  /** Tilts and flips the whole body around the game's own pivot. */
+  private spin = new THREE.Group();
+  private model: THREE.Group;
+  private bone: Record<string, THREE.Bone> = {};
+  private mats: Record<string, THREE.MeshStandardMaterial>;
+  f: Fighter;
+  readonly outfit: 'A' | 'B';
+  private lastFacing: number;
+  /** Quick turn after a change of direction: 1 = just turned, 0 = done. */
+  private turning = 0;
+  /** Extra knee bend after a landing, as a small spring, and forward or backward sway. */
+  private dip = 0;
+  private dipV = 0;
+  private sway = 0;
+  private swayV = 0;
+  private lastVx = 0;
+  private wasAir = false;
+  private fallV = 0;
+  private lastFrame = -1;
+  /** World places of the fists and feet after the last update, for effects and checks. */
+  readonly tips = { handN: new V(), handF: new V(), footN: new V(), footF: new V(), head: new V() };
+
+  constructor(f: Fighter) {
+    if (!kit) throw new Error('model not loaded');
+    this.f = f;
+    this.outfit = outfitOf(f);
+    this.lastFacing = f.facing;
+    this.model = cloneSkinned(kit.scene) as THREE.Group;
+    rest ??= readRest(kit.scene);
+    this.mats = materials(this.outfit);
+    const other = this.outfit === 'A' ? 'hairB' : 'hairA';
+    this.model.traverse((o) => {
+      if ((o as THREE.Bone).isBone) this.bone[o.name] = o as THREE.Bone;
+      const m = o as THREE.SkinnedMesh;
+      if (!m.isMesh) return;
+      m.material = this.mats[m.name] ?? this.mats.skin;
+      m.castShadow = m.name !== 'brows' && m.name !== 'eyes';
+      m.receiveShadow = true;
+      m.frustumCulled = false;
+      m.visible = m.name !== other;
+    });
+    this.model.scale.setScalar(SIZE);
+    this.spin.add(this.model);
+    this.root.add(this.spin);
+  }
+
+  headPos(out: THREE.Vector3): THREE.Vector3 {
+    return out.copy(this.tips.head);
+  }
+
+  /** Flash one color over the whole body (a hit, or a held smash). */
+  private glow(c: THREE.Color | null, k: number): void {
+    for (const n in this.mats) {
+      const m = this.mats[n];
+      if (c) m.emissive.copy(c);
+      m.emissiveIntensity = c ? k : 0;
+    }
+  }
+
+  /**
+   * How much each striking limb must follow the game's own point: 0 in ordinary movement (natural
+   * arms), 1 while its hitbox is out. It rises over the three frames before and falls after.
+   */
+  private pin(bone: string): number {
+    const f = this.f;
+    if (f.state === 'ledgeHang' || f.state === 'ledgeClimb') return bone.startsWith('hand') ? 1 : 0;
+    if (f.state !== 'attack' || !f.move) return 0;
+    let k = 0;
+    const alt = bone.replace('hand', 'elbow');
+    for (const h of f.move.hit) {
+      if (h.bone !== bone && h.bone !== alt) continue;
+      k = Math.max(k, Math.min(smooth((f.mf - (h.f[0] - 4)) / 3), 1 - smooth((f.mf - h.f[1] - 2) / 7)));
+    }
+    return k;
+  }
+
+  /** The springs run once per game step, however often the screen draws. */
+  private springs(t: number): void {
+    if (t === this.lastFrame) return;
+    this.lastFrame = t;
+    const f = this.f;
+    if (f.facing !== this.lastFacing) {
+      this.turning = f.state === 'attack' ? 0.45 : 1;
+      this.lastFacing = f.facing;
+    }
+    if (f.hitlag > 0) return;
+    this.turning = Math.max(0, this.turning - 1 / 7);
+    if (this.wasAir && f.grounded) this.dipV += clamp(-this.fallV * 0.26, 0.1, 0.62);
+    this.wasAir = !f.grounded;
+    this.fallV = f.vy;
+    this.dipV += -this.dip * 0.10 - this.dipV * 0.34;
+    this.dip = clamp(this.dip + this.dipV, -0.2, 1.7);
+    const ax = clamp((f.vx - this.lastVx) * f.facing, -0.6, 0.6);
+    this.lastVx = f.vx;
+    this.swayV += -ax * 5.5 - this.sway * 0.09 - this.swayV * 0.36;
+    this.sway = clamp(this.sway + this.swayV, -14, 14);
+  }
+
+  update(p: PoseN, tint: THREE.Color | null, t: number): void {
+    const f = this.f;
+    const R = rest as Rest;
+    const r0 = R.pos;
+    this.springs(t);
+    const rig = f.char.rig;
+    // The pose with no flip and no squash: those are put back on the whole body at the end.
+    Object.assign(flat, p);
+    flat.rot = 0;
+    flat.sx = flat.sy = 1;
+    const j = computeJoints(rig, flat, J);
+    const L = legLen(rig);
+    const A = armLen(rig);
+    const S = SIZE;
+    const down = Math.abs(((p.rot % 360) + 360) % 360 - 270) < 40 && f.grounded;
+    const planted = f.grounded && !down;
+
+    // ---- hips
+    const legV = r0.pelvis.y * S;
+    const lowFoot = Math.min(j.footN.y, j.footF.y);
+    const ext = clamp((j.hip.y - lowFoot) / L, 0, 1);
+    const pelvis = new V(j.hip.x, j.hip.y + (legV - L) * ext, 0);
+    if (planted) pelvis.y -= this.dip;
+    const stride = (j.footN.x - j.footF.x) / L;
+    const hipYaw = clamp(-24 + 26 * stride, -52, 22);
+
+    // ---- chest: turns into the reach of whichever hand is ahead
+    const pinN = this.pin('handN');
+    const pinF = this.pin('handF');
+    const lead = (j.handN.x - j.handF.x) / A;
+    let chestYaw = clamp(-32 + 62 * lead, -66, 40);
+    chestYaw = clamp(chestYaw, hipYaw - 48, hipYaw + 48);
+    const lean = flat.t + (planted ? this.sway : this.sway * 0.4);
+
+    const place = (yaw: number, tilt: number) => qAxis(0, 0, 1, -tilt).multiply(qAxis(0, 1, 0, yaw)).multiply(FACE);
+    const qp = place(hipYaw, lean * 0.35);
+    // The hips tip a little toward the lifted leg.
+    qp.premultiply(qAxis(1, 0, 0, clamp((j.footN.y - j.footF.y) * -1.6, -9, 9)));
+    const q1 = place(hipYaw + (chestYaw - hipYaw) * 0.33, lean * 0.6);
+    const q2 = place(hipYaw + (chestYaw - hipYaw) * 0.68, lean * 0.85);
+    // The model's chest bends forward at rest less than a fighter's guard does.
+    const crunch = planted ? 5 : 2;
+    const qc = place(chestYaw, lean + crunch);
+
+    // ---- feet
+    const sole = r0.footR.y * S;
+    const feet: Record<Side, { pt: Pt; knee: Pt; hip: Pt }> = { R: { pt: j.footN, knee: j.kneeN, hip: j.hipN }, L: { pt: j.footF, knee: j.kneeF, hip: j.hipF } };
+    const wide = f.state === 'run' || f.state === 'dash' ? 1.22 : 1;
+    const ankles = {} as Record<Side, V3>;
+    const footQ = {} as Record<Side, THREE.Quaternion>;
+    for (const s of SIDES) {
+      const { pt, knee } = feet[s];
+      const z = SGN[s] * (planted ? 1.25 : 1.0) * S;
+      // Direction of the shin in the game's pose decides how the foot points when it is off the floor.
+      const sh = Math.atan2(pt.x - knee.x, -(pt.y - knee.y)) / DEG;
+      const kick = f.state === 'attack' && this.f.move?.hit.some((h) => h.bone === (s === 'R' ? 'footN' : 'footF')) ? 1 : 0;
+      const off = planted ? smooth((pt.y - 0.25) / 1.6) : down ? 0.5 : 1;
+      // + = toes up. In the air the toes hang; a kicking foot flexes back to hit with the sole.
+      const air = sh + (kick ? 8 : -34);
+      const pitch = clamp(air * off, -88, 150);
+      const out = SGN[s] * -(planted ? (s === 'R' ? 26 : 14) : 8);
+      footQ[s] = qAxis(0, 0, 1, pitch).multiply(qAxis(0, 1, 0, out - (planted && s === 'L' ? 14 : 0))).multiply(FACE);
+      ankles[s] = new V(pt.x * wide, pt.y, z).add(new V(0, sole, 0).applyQuaternion(footQ[s]).setZ(0));
+    }
+    // Move the hips if a leg cannot reach its foot. Both legs get a say.
+    const thigh = r0.thighR.distanceTo(r0.shinR) * S;
+    const shin = r0.shinR.distanceTo(r0.footR) * S;
+    const hipOf = (s: Side) => new V().subVectors(r0['thigh' + s], r0.pelvis).multiplyScalar(S).applyQuaternion(qp).add(pelvis);
+    for (let i = 0; i < 4; i++) {
+      for (const s of SIDES) {
+        const h = hipOf(s);
+        const d = new V().subVectors(ankles[s], h);
+        const over = d.length() - (thigh + shin) * 0.985;
+        if (over > 0) pelvis.addScaledVector(d.normalize(), over * (planted ? 0.7 : 0.55));
+      }
+    }
+
+    // ---- shoulders and hands
+    const up = (o: string, from: string, q: THREE.Quaternion, at: V3) => new V().subVectors(r0[o], r0[from]).multiplyScalar(S).applyQuaternion(q).add(at);
+    const upperL = r0.armR.distanceTo(r0.foreR) * S;
+    const foreL = (r0.foreR.distanceTo(r0.handR) + R.fist) * S;
+    const arms: Record<Side, { hand: Pt; elbow: Pt; sh: Pt; pin: number }> = {
+      R: { hand: j.handN, elbow: j.elbowN, sh: j.shoulderN, pin: pinN },
+      L: { hand: j.handF, elbow: j.elbowF, sh: j.shoulderF, pin: pinF },
+    };
+    let chestAt = new V();
+    const solveSpine = () => {
+      const s1 = up('spine1', 'pelvis', qp, pelvis);
+      const s2 = up('spine2', 'spine1', q1, s1);
+      chestAt = up('chest', 'spine2', q2, s2);
+    };
+    solveSpine();
+    const clavQ = {} as Record<Side, THREE.Quaternion>;
+    const shoulderAt = (s: Side) => up('arm' + s, 'clav' + s, clavQ[s], up('clav' + s, 'chest', qc, chestAt));
+    const targets = {} as Record<Side, V3>;
+    for (const s of SIDES) {
+      const a = arms[s];
+      clavQ[s] = qc.clone();
+      const base = shoulderAt(s);
+      // Raise and push the collarbone with the arm, as a real shoulder does.
+      const rise = clamp((a.hand.y - a.sh.y) / A, -0.4, 1);
+      const push = clamp((a.hand.x - a.sh.x) / A, -0.7, 1);
+      clavQ[s].premultiply(qAxis(1, 0, 0, -SGN[s] * Math.max(0, rise) * 22)).premultiply(qAxis(0, 1, 0, SGN[s] * push * 14));
+      const free = new V(base.x + (a.hand.x - a.sh.x) * 0.96, base.y + (a.hand.y - a.sh.y) * 0.96, 0);
+      const x = free.x + (a.hand.x - free.x) * a.pin;
+      const y = free.y + (a.hand.y - free.y) * a.pin;
+      const reach = clamp(Math.hypot(a.hand.x - a.sh.x, a.hand.y - a.sh.y) / A, 0, 1);
+      // Hands close toward the middle line in guard and at full reach; hanging arms stay wide.
+      const z = base.z * (0.45 + 0.5 * clamp(-rise * 2, 0, 1)) * (1 - 0.35 * reach * a.pin) + SGN[s] * 0.35;
+      targets[s] = new V(x, y, z);
+    }
+    // A strike that is out of reach pulls the body after it.
+    for (let i = 0; i < 3; i++) {
+      for (const s of SIDES) {
+        if (arms[s].pin < 0.05) continue;
+        const d = new V().subVectors(targets[s], shoulderAt(s));
+        const over = d.length() - (upperL + foreL) * 0.99;
+        if (over > 0) {
+          pelvis.addScaledVector(d.normalize(), Math.min(over, 1.4) * 0.8 * arms[s].pin);
+          pelvis.z *= 0.6;
+          solveSpine();
+        }
+      }
+    }
+
+    // ---- write the bones
+    const world: Record<string, THREE.Quaternion> = { pelvis: qp, spine1: q1, spine2: q2, chest: qc };
+    const headTilt = flat.t + flat.h;
+    const faceYaw = clamp(-20 + chestYaw * 0.15, -34, -8);
+    world.head = place(faceYaw, headTilt + 6);
+    world.neck = qc.clone().slerp(world.head, 0.5);
+    this.bone.pelvis.position.copy(pelvis).divideScalar(S);
+    for (const s of SIDES) {
+      const a = arms[s];
+      world['clav' + s] = clavQ[s];
+      const sh = shoulderAt(s);
+      const mid = { x: (a.sh.x + a.hand.x) / 2, y: (a.sh.y + a.hand.y) / 2 };
+      const pole = new V(a.elbow.x - mid.x, a.elbow.y - mid.y, 0).multiplyScalar(0.9).add(new V(-0.25, -0.75, SGN[s] * 0.75));
+      let k = 1;
+      const gap = sh.distanceTo(targets[s]) / (upperL + foreL);
+      if (a.pin > 0.5 && gap > 0.99) k = Math.min(1.07, gap / 0.99);
+      const ik = reachIK(sh, targets[s], upperL * k, foreL * k, pole);
+      const u0 = new V().subVectors(r0['fore' + s], r0['arm' + s]);
+      const f0 = new V().subVectors(r0['hand' + s], r0['fore' + s]);
+      const n0 = new V().crossVectors(u0, f0).normalize();
+      world['arm' + s] = turn(u0, n0, new V().subVectors(ik.mid, sh), ik.n);
+      world['fore' + s] = turn(f0, n0, new V().subVectors(ik.end, ik.mid), ik.n);
+      const fd = new V().subVectors(ik.end, ik.mid).normalize();
+      // Turn the fist over as the arm straightens (palm down at the end of a punch).
+      const straight = smooth((gap - 0.6) / 0.38);
+      const roll = SGN[s] * (straight * 38 - 12);
+      world['twist' + s] = new THREE.Quaternion().setFromAxisAngle(fd, roll * 0.5 * DEG).multiply(world['fore' + s]);
+      world['hand' + s] = new THREE.Quaternion().setFromAxisAngle(fd, roll * DEG).multiply(world['fore' + s]);
+      for (const b of ['fore', 'twist']) {
+        const par = b === 'fore' ? 'arm' : 'fore';
+        this.bone[b + s].position.subVectors(r0[b + s], r0[par + s]).multiplyScalar(k);
+      }
+      this.tips[s === 'R' ? 'handN' : 'handF'].copy(ik.end);
+
+      const h = hipOf(s);
+      const fk = feet[s];
+      const m2 = { x: (fk.hip.x + fk.pt.x) / 2, y: (fk.hip.y + fk.pt.y) / 2 };
+      const kp = new V(fk.knee.x - m2.x, fk.knee.y - m2.y, 0).multiplyScalar(1.2).add(new V(0.55, 0.12, SGN[s] * (planted ? 0.42 : 0.24)));
+      const lk = reachIK(h, ankles[s], thigh, shin, kp);
+      const t0 = new V().subVectors(r0['shin' + s], r0['thigh' + s]);
+      const s0 = new V().subVectors(r0['foot' + s], r0['shin' + s]);
+      const ln = new V(1, 0, 0);
+      world['thigh' + s] = turn(t0, ln, new V().subVectors(lk.mid, h), lk.n);
+      world['shin' + s] = turn(s0, ln, new V().subVectors(lk.end, lk.mid), lk.n);
+      world['foot' + s] = footQ[s];
+      this.tips[s === 'R' ? 'footN' : 'footF'].copy(lk.end).sub(new V(0, sole * 0.5, 0).applyQuaternion(footQ[s]));
+    }
+    const inv = new THREE.Quaternion();
+    for (const n in this.bone) {
+      const b = this.bone[n];
+      const par = b.parent as THREE.Bone;
+      const q = world[n];
+      if (!q) continue;
+      const pq = par?.isBone ? world[par.name] : null;
+      b.quaternion.copy(q);
+      if (pq) b.quaternion.premultiply(inv.copy(pq).invert());
+    }
+
+    // ---- the whole body: flips around the game's pivot, faces left or right, stands in the world
+    const px = p.hx;
+    const py = p.hy + rig.torso * 0.35;
+    this.spin.position.set(px, py, 0);
+    this.spin.rotation.z = -p.rot * DEG;
+    this.model.position.set(-px, -py, 0);
+    if (down) this.spin.position.y = Math.max(py - 0.55, 1.25);
+    this.root.position.set(f.x, f.y, 0);
+    this.root.scale.set(f.facing, 1, 1);
+    // A turn starts facing the camera and swings out to the new side.
+    this.root.rotation.y = -smooth(this.turning) * 62 * DEG * f.facing;
+    this.root.updateMatrixWorld(true);
+    for (const k of ['handN', 'handF', 'footN', 'footF'] as const) this.tips[k].applyMatrix4(mA.copy(this.model.matrixWorld).multiply(mB.makeScale(1 / S, 1 / S, 1 / S)));
+    this.bone.head.getWorldPosition(this.tips.head);
+    this.tips.head.y += 0.9;
+    this.glow(tint, 0.34);
+  }
+}
