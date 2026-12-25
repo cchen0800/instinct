@@ -197,14 +197,14 @@ export class Particles {
     this.pool.length = n;
   }
 
-  /** Hand the pool to the graphics card. */
-  draw(): void {
+  /** Hand the pool to the graphics card. back: how much of a step to go back, for a picture between two steps. */
+  draw(back = 0): void {
     let i = 0;
     for (const p of this.pool) {
       const k = p.life / p.max;
       const sp = Math.hypot(p.vx, p.vy);
       const streak = p.kind === 1;
-      this.pos.setXYZW(i, p.x, p.y, p.z, 1);
+      this.pos.setXYZW(i, p.x - p.vx * back, p.y - p.vy * back, p.z - p.vz * back, 1);
       const a = p.kind === 0 ? p.a * k * Math.min(1, (1 - k) * 8 + 0.3) : p.kind === 2 ? Math.min(1, k * 4) : p.a * k;
       this.col.setXYZW(i, p.r, p.g, p.b, a);
       this.shape.setXYZW(i, streak ? 0.5 + sp * 2.6 : p.size, streak ? p.size : p.size, streak ? Math.atan2(p.vy, p.vx) : p.ang, p.kind);

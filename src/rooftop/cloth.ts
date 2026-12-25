@@ -81,6 +81,10 @@ export class Cloth {
   private side = 0;
   private corner: Float32Array;
   private cornerN: Float32Array;
+  /** The surface one step earlier. */
+  private cornerWas: Float32Array;
+  private cornerNWas: Float32Array;
+  private moved = false;
   private mats: Float32Array;
   private skeleton: THREE.Skeleton;
   /** Rounds of thread tightening per step. */
@@ -125,6 +129,8 @@ export class Cloth {
     this.free = Float64Array.from(this.loose, (a) => F[a / 3]);
     this.fixed = Uint32Array.from(all.filter((a) => F[a / 3] < 0.002));    this.corner = new Float32Array(p.corners * 3);
     this.cornerN = new Float32Array(p.corners * 3);
+    this.cornerWas = new Float32Array(p.corners * 3);
+    this.cornerNWas = new Float32Array(p.corners * 3);
     const g = new THREE.BufferGeometry();
     const old = suit.geometry;
     if (old.attributes.position.count !== p.vertex.length) throw new Error('cloth pattern does not fit the model');
@@ -208,11 +214,29 @@ export class Cloth {
         hold(X, O, N, F, loose);
       }
     }
-    this.draw(root);
+    [this.corner, this.cornerWas] = [this.cornerWas, this.corner];
+    [this.cornerN, this.cornerNWas] = [this.cornerNWas, this.cornerN];
+    this.surface(root);
+    if (steps < 0) {
+      this.cornerWas.set(this.corner);
+      this.cornerNWas.set(this.cornerN);
+    }
+    this.moved = true;
+    this.show(1);
   }
 
-  private draw(root: THREE.Matrix4): void {
-    const { corners, from, index, mix, face, vertex } = this.p;
+  /** Call once per step, after update: if nothing moved in it, the cloth is at rest between steps too. */
+  settle(): void {
+    if (!this.moved) {
+      this.cornerWas.set(this.corner);
+      this.cornerNWas.set(this.cornerN);
+    }
+    this.moved = false;
+  }
+
+  /** The drawn surface, from the points. */
+  private surface(root: THREE.Matrix4): void {
+    const { corners, from, index, mix, face } = this.p;
     const e = new THREE.Matrix4().copy(root).invert().elements;
     const X = this.x, C = this.corner, K = this.cornerN.fill(0);
     for (let i = 0, a = 0; i < corners; i++, a += 3) {
@@ -229,9 +253,15 @@ export class Cloth {
       K[a] += nx; K[a + 1] += ny; K[a + 2] += nz; K[b] += nx; K[b + 1] += ny; K[b + 2] += nz; K[c] += nx; K[c + 1] += ny; K[c + 2] += nz;
     }
     for (let a = 0; a < K.length; a += 3) { const l = 1 / (Math.sqrt(K[a] * K[a] + K[a + 1] * K[a + 1] + K[a + 2] * K[a + 2]) || 1); K[a] *= l; K[a + 1] *= l; K[a + 2] *= l; }
+  }
+
+  /** Hand the surface to the graphics card, at a share k of the way from the step before to the last one. */
+  show(k: number): void {
+    const { vertex } = this.p;
+    const C = this.corner, K = this.cornerN, D = this.cornerWas, J = this.cornerNWas;
     const P = this.mesh.geometry.attributes.position as THREE.BufferAttribute, Q = this.mesh.geometry.attributes.normal as THREE.BufferAttribute;
     const pa = P.array as Float32Array, qa = Q.array as Float32Array;
-    for (let i = 0, a = 0; i < vertex.length; i++, a += 3) { const c = vertex[i] * 3; pa[a] = C[c]; pa[a + 1] = C[c + 1]; pa[a + 2] = C[c + 2]; qa[a] = K[c]; qa[a + 1] = K[c + 1]; qa[a + 2] = K[c + 2]; }
+    for (let i = 0, a = 0; i < vertex.length; i++, a += 3) { const c = vertex[i] * 3; for (let d = 0; d < 3; d++) { pa[a + d] = D[c + d] + (C[c + d] - D[c + d]) * k; qa[a + d] = J[c + d] + (K[c + d] - J[c + d]) * k; } }
     P.needsUpdate = Q.needsUpdate = true;
   }
 }

@@ -1,4 +1,5 @@
 // Draws a match: background, stage, fighters, effects, HUD. Also turns sim events into visual effects.
+import { pace } from '../game/pace.ts';
 import type { Fighter } from '../sim/fighter.ts';
 import type { Match, Projectile } from '../sim/match.ts';
 import type { SimEvent } from '../sim/types.ts';
@@ -16,6 +17,64 @@ import { rooftop, showsRooftop } from '../rooftop/mode.ts';
 import type { RooftopWorld } from '../rooftop/world.ts';
 
 type Ctx = CanvasRenderingContext2D;
+
+interface Spot { x: number; y: number; ox: number; oy: number }
+/** Places of everything that moves, at the last step and the one before it. */
+class Between {
+  private spots = new Map<object, Spot>();
+  private plats: [number, number, number][][] = [];
+  private view: [number[], number[]] | null = null;
+  private portrait = false;
+  private far = 0;
+
+  /** Call once per step. A thing that is new, or has jumped across the stage, is shown where it is. */
+  take(m: Match, cam: Camera): void {
+    const now = new Map<object, Spot>();
+    for (const o of [...m.fighters, ...m.projectiles]) {
+      const was = this.spots.get(o);
+      const near = was && Math.hypot(o.x - was.x, o.y - was.y) < 14;
+      now.set(o, { x: o.x, y: o.y, ox: near ? was.x : o.x, oy: near ? was.y : o.y });
+    }
+    this.spots = now;
+    const p = m.stage.plats.map((q): [number, number, number] => [q.x1, q.x2, q.y]);
+    this.plats = [this.plats[1] ?? p, p];
+    const v = [cam.x, cam.y, Math.log(cam.zoom), cam.sx, cam.sy];
+    const last = this.view?.[1];
+    const cut = !last || cam.portrait !== this.portrait || Math.abs(v[0] - last[0]) + Math.abs(v[1] - last[1]) > 20;
+    this.view = [cut ? v : last, v];
+    this.portrait = cam.portrait;
+  }
+
+  place(m: Match, cam: Camera, k: number): void {
+    this.far = k;
+    const mid = (a: number, b: number) => a + (b - a) * this.far;
+    for (const o of [...m.fighters, ...m.projectiles]) {
+      const s = this.spots.get(o);
+      if (!s) continue;
+      o.x = mid(s.ox, s.x);
+      o.y = mid(s.oy, s.y);
+    }
+    m.stage.plats.forEach((q, i) => {
+      const [a, b] = [this.plats[0][i], this.plats[1][i]];
+      if (a && b) [q.x1, q.x2, q.y] = [mid(a[0], b[0]), mid(a[1], b[1]), mid(a[2], b[2])];
+    });
+    if (this.view) this.look(cam, this.view[0].map((a, i) => mid(a, (this.view as number[][])[1][i])));
+  }
+
+  restore(m: Match, cam: Camera): void {
+    for (const o of [...m.fighters, ...m.projectiles]) {
+      const s = this.spots.get(o);
+      if (s) [o.x, o.y] = [s.x, s.y];
+    }
+    m.stage.plats.forEach((q, i) => { const b = this.plats[1][i]; if (b) [q.x1, q.x2, q.y] = b; });
+    if (this.view) this.look(cam, this.view[1]);
+  }
+
+  private look(cam: Camera, v: number[]): void {
+    [cam.x, cam.y, cam.sx, cam.sy] = [v[0], v[1], v[3], v[4]];
+    cam.zoom = Math.exp(v[2]);
+  }
+}
 
 export class Renderer {
   readonly canvas: HTMLCanvasElement;
@@ -176,7 +235,35 @@ export class Renderer {
     }
   }
 
+  private stepSeen = -1;
+  private shown: Between | null = null;
+  /** Draw one picture. On a screen that is not 60 Hz, the lifelike maps show the moment between the last two steps. */
   frame(m: Match, t: number): void {
+    const roof = this.roofFor(m);
+    if (!roof || !pace.between || this.matchRef !== m) {
+      this.shown = null;
+      if (roof) roof.between = null;
+      this.picture(m, t, false);
+      return;
+    }
+    const s = (this.shown ??= new Between());
+    if (this.stepSeen !== pace.step) {
+      this.stepSeen = pace.step;
+      this.cam.update(m, this.W, this.H);
+      roof.advance(m, t);
+      s.take(m, this.cam);
+    }
+    roof.between = pace.part;
+    // Everything stands at its in-between place only while this picture is drawn. Then the true places are put back.
+    s.place(m, this.cam, pace.part);
+    try {
+      this.picture(m, t, true);
+    } finally {
+      s.restore(m, this.cam);
+    }
+  }
+
+  private picture(m: Match, t: number, held: boolean): void {
     if (this.matchRef !== m) {
       this.matchRef = m;
       this.cam.reset(m, this.W, this.H);
@@ -185,7 +272,7 @@ export class Renderer {
     const { ctx, W, H, dpr } = this;
     const roof = this.roofFor(m);
     this.cam.close = roof && rooftop.city !== 'la' ? (rooftop.city === 'fantasy' ? 1.5 : 1) : 0;
-    this.cam.update(m, W, H);
+    if (!held) this.cam.update(m, W, H);
     const w3 = roof ?? this.world;
     const letters = !roof && !!w3 && isAscii();
     if (w3 && letters) {

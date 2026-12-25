@@ -1,5 +1,6 @@
 // Draws a match on the roof. It has the same job and the same place on the page as the original 3D
 // view (render3d/world.ts) and reads the same match and camera. It never writes to either.
+import { pace } from '../game/pace.ts';
 import * as THREE from 'three';
 import type { Camera } from '../render/camera.ts';
 import { FighterView } from '../render3d/fighter-view.ts';
@@ -19,6 +20,7 @@ import { stageById } from '../sim/stage.ts';
 
 /** Wider than the original's 14 degrees, for depth between the layers of the city. */
 const FOV = rooftop.city === 'fantasy' ? 32 : 22;
+const LIMBS = ['handN', 'handF', 'footN', 'footF'] as const;
 const WHITE = new THREE.Color('#ffffff');
 const CHARGE = new THREE.Color('#ffb060');
 
@@ -67,7 +69,24 @@ class Actor {
       this.human.clothRounds = this.lite ? 2 : 3;
       if (seen) this.human.update(f.display, tint, t, foe, m.fighters.some((o) => o !== f && o.state === 'dead'));
     }
-    // The soft dark patch where feet meet concrete. It shrinks and fades as he rises.
+    this.ground(m);
+  }
+
+  /** Remember this step's pose. */
+  keep(): void {
+    if (this.human?.root.visible) this.human.keep();
+    else this.human?.forget();
+  }
+
+  /** Stand between the last two steps. The fighter's own place is already the in-between one. */
+  show(m: Match, k: number): void {
+    if (this.human?.root.visible) this.human.show(k);
+    this.ground(m);
+  }
+
+  /** The soft dark patch where feet meet concrete. It shrinks and fades as he rises. */
+  private ground(m: Match): void {
+    const f = this.f;
     let ground = -Infinity;
     for (const s of m.stage.def.solids) if (f.x >= s.x1 && f.x <= s.x2 && s.top <= f.y + 1.5) ground = Math.max(ground, s.top);
     for (const p of m.stage.plats) if (f.x >= p.x1 && f.x <= p.x2 && p.y <= f.y + 1.5) ground = Math.max(ground, p.y);
@@ -155,6 +174,8 @@ export class RooftopWorld {
   private lastAt = 0;
   private times: number[] = [];
   private calm = 0;
+  /** The shortest time between pictures seen so far: the screen's own rhythm. */
+  private screen = 16.7;
   /** Set once lower sharpness was not enough. It stays until the page is opened again, so the field does not flicker. */
   private lite = false;
   private wait = 6;
@@ -167,17 +188,20 @@ export class RooftopWorld {
     this.times.push(ms);
     if (this.times.length < 50) return;
     const mean = this.times.reduce((a, b) => a + b, 0) / this.times.length;
+    // A quicker screen is worth some sharpness, but not too much: below 0.7 only 60 a second is asked for.
+    this.screen = Math.min(this.screen, Math.max(6, [...this.times].sort((a, b) => a - b)[10]));
+    const goal = this.sharp > 0.7 ? Math.min(16.7, this.screen) : 16.7;
     this.times.length = 0;
-    if (mean > 17.4 && this.sharp <= 0.56 && !this.lite) {
+    if (mean > goal * 1.045 && this.sharp <= 0.56 && !this.lite) {
       this.lite = true;
       this.neon?.lite(true);
-    } else if (mean > 17.6 && this.sharp > 0.56) {
+    } else if (mean > goal * 1.055 && this.sharp > 0.56) {
       // A step up that failed is not tried again for a while.
       if (this.calm === 0) this.wait = Math.min(72, this.wait * 2);
-      this.sharp = Math.max(0.55, this.sharp * (mean > 22 ? 0.8 : 0.9));
+      this.sharp = Math.max(0.55, this.sharp * (mean > goal * 1.32 ? 0.8 : 0.9));
       this.calm = 0;
       this.resize(...this.size);
-    } else if (mean < 17.1 && this.sharp < 1 && ++this.calm >= this.wait) {
+    } else if (mean < Math.min(16.7, this.screen) * 1.025 && this.sharp < 1 && ++this.calm >= this.wait) {
       this.sharp = Math.min(1, this.sharp * 1.08);
       this.calm = 0;
       this.resize(...this.size);
@@ -240,48 +264,47 @@ export class RooftopWorld {
     return computeJoints(f.char.rig, f.display);
   }
 
+  /** Set by the renderer when pictures fall between game steps: the share of the way to the last step. */
+  between: number | null = null;
+  /** One game step's work, done once however many pictures are drawn of it. */
+  advance(m: Match, t: number): void {
+    if (this.match !== m) this.setMatch(m);
+    for (const a of this.actors) {
+      a.lite = this.lite;
+      a.update(m, t);
+      a.keep();
+    }
+    this.limbs(t);
+  }
+
   private seenAt = -1;
   private wasCam = new THREE.Vector3();
-  private spots = Array.from({ length: 8 }, () => ({ wx: 0, wy: 0, wz: 0, on: false }));
-  /** Tells the finish how far each fist and foot moved across the picture since the last step. */
-  private smear(t: number, vh: number): void {
-    const post = this.neon?.post;
-    if (!post || t === this.seenAt) return;
+  private spots = Array.from({ length: 8 }, () => ({ wx: 0, wy: 0, wz: 0, mx: 0, my: 0, on: false }));
+  /** Once per step: how far each fist and foot moved, apart from the body as a whole. */
+  private limbs(t: number): void {
+    if (!this.neon || t === this.seenAt) return;
     const near = t - this.seenAt <= 3 && t > this.seenAt;
     this.seenAt = t;
-    // Half a frame's worth of open shutter, a little more in slow pans. A cut to a new view does not streak.
-    const c = this.cam.position;
-    const dx = near ? (c.x - this.wasCam.x) / (vh * this.cam.aspect) : 0, dy = near ? (c.y - this.wasCam.y) / vh : 0;
-    this.wasCam.copy(c);
-    const far = Math.hypot(dx, dy);
-    if (far > 0.12 || !near) post.pan.set(0, 0);
-    else post.pan.set(dx, dy).multiplyScalar(0.9);
-    post.wide = 1.25 / vh;
-    const p = new THREE.Vector3();
-    const names = ['handN', 'handF', 'footN', 'footF'] as const;
     // Halfway through a turn the body is mirrored, and its two hands and two feet trade names. Follow the limb itself.
     for (let i = 0; i < 8; i += 2) {
       const tips = this.actors[i >> 2]?.tips();
       const a = this.spots[i], b = this.spots[i + 1];
       if (!tips || !a.on || !b.on) continue;
-      const u = tips[names[i & 3]], v = tips[names[(i & 3) + 1]];
-      const gap = (o: typeof a, w: THREE.Vector3) => Math.hypot(o.wx - w.x + f.x, o.wy - w.y + f.y, o.wz - w.z);
       const f = this.actors[i >> 2].f;
+      const u = tips[LIMBS[i & 3]], v = tips[LIMBS[(i & 3) + 1]];
+      const gap = (o: typeof a, w: THREE.Vector3) => Math.hypot(o.wx - w.x + f.x, o.wy - w.y + f.y, o.wz - w.z);
       if (gap(a, v) + gap(b, u) < gap(a, u) + gap(b, v)) [this.spots[i], this.spots[i + 1]] = [b, a];
     }
     for (let i = 0; i < 8; i++) {
       const a = this.actors[i >> 2];
       const tips = a?.tips();
       const o = this.spots[i];
-      const to = post.moves[i].set(0, 0, 0, 0);
-      const on = !!tips && a.f.state !== 'dead' && a.f.state !== 'respawn';
-      if (!on) {
+      o.mx = o.my = 0;
+      if (!tips || a.f.state === 'dead' || a.f.state === 'respawn') {
         o.on = false;
         continue;
       }
-      const w = tips[names[i & 3]];
-      p.copy(w).project(this.cam);
-      const x = p.x / 2 + 0.5, y = p.y / 2 + 0.5;
+      const w = tips[LIMBS[i & 3]];
       // Only the limb's own movement counts. The whole body rushing along stays sharp, as the camera follows it.
       const rx = w.x - a.f.x, ry = w.y - a.f.y;
       const d = Math.hypot(rx - o.wx, ry - o.wy);
@@ -289,10 +312,36 @@ export class RooftopWorld {
       if (near && o.on && d > 1.1 && d < 14) {
         // At most 3.2 units long, so a very fast blow blurs the fist and not the whole body.
         const k = Math.min(1, (d - 1.1) / 1.2, 3.2 / d);
-        p.set(w.x + (o.wx - rx) * k, w.y + (o.wy - ry) * k, w.z).project(this.cam);
-        to.set(p.x / 2 + 0.5, p.y / 2 + 0.5, x, y);
+        o.mx = (o.wx - rx) * k;
+        o.my = (o.wy - ry) * k;
       }
       Object.assign(o, { wx: rx, wy: ry, wz: w.z, on: true });
+    }
+  }
+
+  /** Every picture: tells the finish where the fast limbs are, and how far the camera has moved. */
+  private smear(vh: number): void {
+    const post = this.neon?.post;
+    if (!post) return;
+    const c = this.cam.position;
+    // Pictures come faster than steps on a quick screen, so each one's camera move is scaled up to a step's.
+    const per = this.between === null ? 1 : pace.perStep;
+    const dx = ((c.x - this.wasCam.x) / (vh * this.cam.aspect)) * per, dy = ((c.y - this.wasCam.y) / vh) * per;
+    this.wasCam.copy(c);
+    // Half a frame's worth of open shutter, a little more in slow pans. A cut to a new view does not streak.
+    if (Math.hypot(dx, dy) > 0.12) post.pan.set(0, 0);
+    else post.pan.set(dx, dy).multiplyScalar(0.9);
+    post.wide = 1.25 / vh;
+    const p = new THREE.Vector3();
+    for (let i = 0; i < 8; i++) {
+      const o = this.spots[i];
+      const to = post.moves[i].set(0, 0, 0, 0);
+      const w = this.actors[i >> 2]?.tips()?.[LIMBS[i & 3]];
+      if (!o.on || !w || (o.mx === 0 && o.my === 0)) continue;
+      p.copy(w).project(this.cam);
+      const x = p.x / 2 + 0.5, y = p.y / 2 + 0.5;
+      p.set(w.x + o.mx, w.y + o.my, w.z).project(this.cam);
+      to.set(p.x / 2 + 0.5, p.y / 2 + 0.5, x, y);
     }
   }
 
@@ -315,6 +364,9 @@ export class RooftopWorld {
     c.projectionMatrix.makePerspective((-vw / 2) * n, (vw / 2) * n, (vh / 2 - rise) * n, (-vh / 2 - rise) * n, c.near, c.far, c.coordinateSystem);
     c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
     c.updateMatrixWorld();
+    const k = this.between;
+    // The world's clock runs between steps too, so grass and rain move evenly.
+    if (k !== null) t += k - 1;
     this.sky?.position.copy(c.position);
     this.rig?.aim(0, 8);
     this.city?.update(t, c.position);
@@ -322,12 +374,14 @@ export class RooftopWorld {
     this.neon?.update(m, t, c);
     for (const a of this.actors) {
       a.lite = this.lite;
-      a.update(m, t);
+      if (k === null) a.update(m, t);
+      else a.show(m, k);
       a.detail(vh < 26);
     }
-    this.smear(t, vh);
+    if (k === null) this.limbs(t);
+    this.smear(vh);
     this.warmUp();
-    this.fx.draw();
+    this.fx.draw(k === null ? 0 : 1 - k);
     if (this.neon) this.neon.render(c, dist, t);
     else this.gl.render(this.scene, c);
   }

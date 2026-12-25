@@ -1,4 +1,5 @@
 // Boot: canvas, renderer, input, the scene app, and the 60 Hz game loop, locked to the screen when it can be.
+import { pace } from './game/pace.ts';
 import { audio } from './audio/index.ts';
 import { ROSTER } from './characters/index.ts';
 import { App } from './game/app.ts';
@@ -109,9 +110,14 @@ function loop(now: number): void {
   // After a long pause (a hidden tab), start level instead of racing to catch up.
   if (Math.abs(debt) > STEP * 6) debt = 0;
   for (let i = 0; i < steps; i++) app.tick();
-  if (steps > 0 || !locked) app.draw();
+  pace.step += steps;
+  pace.between = !(locked && per === 1);
+  pace.part = !pace.between ? 1 : locked ? sub / per : Math.min(1, acc / STEP);
+  pace.perStep = Math.max(1, STEP / frameMs);
+  if (steps > 0 || !locked || (rooftop.on && pace.between)) app.draw();
   requestAnimationFrame(loop);
 }
 // ?step: no clock. A test page moves the game one step at a time with app.tick() and app.draw().
 if (!params.has('step')) requestAnimationFrame(loop);
-(window as unknown as { app: App }).app = app;
+(window as unknown as { app: App; pace: typeof pace }).app = app;
+(window as unknown as { pace: typeof pace }).pace = pace;

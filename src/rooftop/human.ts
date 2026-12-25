@@ -496,6 +496,41 @@ export class HumanBody {
     }
   }
 
+  /** Every joint's place and turn at the last step and the one before it, for pictures drawn between steps. */
+  private poses: { at: Float32Array; side: number; tips: V3[] }[] = [];
+  private parts: THREE.Object3D[] = [];
+  /** Call once per step, after update. */
+  keep(): void {
+    if (!this.parts.length) this.parts = [this.root, this.spin, this.model, ...Object.values(this.bone)];
+    // The older of the two is written over, unless both are still the same one.
+    const at = this.poses.length > 1 && this.poses[0].at !== this.poses[1].at ? this.poses[0].at : new Float32Array(this.parts.length * 7);
+    this.parts.forEach((o, i) => { o.position.toArray(at, i * 7); o.quaternion.toArray(at, i * 7 + 3); });
+    const now = { at, side: this.root.scale.x, tips: Object.values(this.tips).map((v) => v.clone()) };
+    this.poses = [this.poses[1] ?? this.poses[0] ?? now, now];
+    this.cloth?.settle();
+  }
+  /** Out of sight: start afresh when back. */
+  forget(): void {
+    this.poses = [];
+  }
+  /** Stand a share k of the way from the step before to the last one. */
+  show(k: number): void {
+    const [a, b] = this.poses;
+    if (!b) return;
+    // In the one step where the body is mirrored, or a fighter is put somewhere else, there is no in-between.
+    if (a.side !== b.side || Math.hypot(b.at[0] - a.at[0], b.at[1] - a.at[1]) > 14) k = 1;
+    const q = new THREE.Quaternion();
+    this.parts.forEach((o, i) => {
+      const n = i * 7;
+      o.position.set(mix(a.at[n], b.at[n], k), mix(a.at[n + 1], b.at[n + 1], k), mix(a.at[n + 2], b.at[n + 2], k));
+      o.quaternion.fromArray(a.at, n + 3).slerp(q.fromArray(b.at, n + 3), k);
+    });
+    this.root.scale.x = b.side;
+    this.root.updateMatrixWorld(true);
+    Object.values(this.tips).forEach((v, i) => v.lerpVectors(a.tips[i], b.tips[i], k));
+    this.cloth?.show(k);
+  }
+
   headPos(out: THREE.Vector3): THREE.Vector3 {
     return out.copy(this.tips.head);
   }
