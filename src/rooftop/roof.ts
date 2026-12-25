@@ -67,8 +67,15 @@ class Kit {
   }
 }
 
+const manager = new THREE.LoadingManager();
+/** True once every concrete picture has arrived. Before that the roof would look too dark. */
+export let roofLoaded = false;
+manager.onLoad = () => (roofLoaded = true);
+// A missing picture must not hold up the fight.
+manager.onError = () => (roofLoaded = true);
+
 function load(url: string, srgb: boolean, rx = 1, ry = rx): THREE.Texture {
-  const t = new THREE.TextureLoader().load(url);
+  const t = new THREE.TextureLoader(manager).load(url);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(rx, ry);
   t.anisotropy = 8;

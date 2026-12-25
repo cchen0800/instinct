@@ -93,14 +93,42 @@ def fit(folder, objname, cloname):
 parts = {}
 parts['suit'], d1 = fit('suit', 'male_casualsuit05.obj', 'male_casualsuit05.mhclo')
 parts['shoes'], d2 = fit('shoes', 'shoes02.obj', 'shoes02.mhclo')
-parts['gloves'], d3 = fit('gloves', 'mma_gloves.obj', 'learning_mma_fighting_gloves.mhclo')
 parts['hairA'], _ = fit('hairA', 'short01.obj', 'short01.mhclo')
 parts['hairB'], _ = fit('hairB', 'short02.obj', 'short02.mhclo')
 parts['eyes'], _ = fit('eyes', 'low-poly.obj', 'low-poly.mhclo')
 parts['brows'], _ = fit('brows', 'eyebrow001.obj', 'eyebrow001.mhclo')
-gone = d1 | d2 | d3
+gone = d1 | d2
 hide = np.isin(np.arange(len(V)), list(gone))
 keep = (G == 'body') & ~hide[F].any(1)
+# Gloves: original, grown from the body's own hands and wrists. Two zones of one small picture:
+# the left half is the glove, the right half its cuff and knuckle pad.
+def gloves():
+    hand = np.array([bool(re.match(r'(finger|metacarpal|wrist)', b)) for b in names]); arm = np.array([b.startswith('lowerarm02') for b in names])
+    hw, aw = W[:, hand].sum(1), W[:, arm].sum(1)
+    on = (hw + aw * .62) > .5
+    fsel = (G == 'body') & on[F].all(1)
+    used = np.unique(F[fsel]); at = -np.ones(len(V), int); at[used] = np.arange(len(used))
+    n = np.zeros_like(V); fb = F[G == 'body']; fn = np.cross(V[fb[:, 1]] - V[fb[:, 0]], V[fb[:, 2]] - V[fb[:, 0]])
+    for k in range(3): np.add.at(n, fb[:, k], fn)
+    n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+    v = V[used].copy(); acc = np.zeros(len(used)); uv0 = np.zeros((len(used), 2))
+    for s in 'LR':
+        side = v[:, 0] > 0 if s == 'L' else v[:, 0] < 0
+        a, b = head[f'wrist.{s}'], head[f'finger3-1.{s}']; d = (b - a) / np.linalg.norm(b - a); L = np.linalg.norm(b - a)
+        t = (v - a) @ d / L
+        ac = head[f'finger5-1.{s}'] - head[f'finger2-1.{s}']; nn = np.cross(d, ac); nn /= np.linalg.norm(nn); nn = -nn if nn[1] < 0 else nn
+        back = n[used] @ nn
+        cuff = np.clip((.12 - t) / .1, 0, 1); pad = np.clip((back - .25) / .3, 0, 1) * np.clip((t - .62) / .1, 0, 1) * np.clip((1.22 - t) / .1, 0, 1)
+        thick = .055 + .075 * cuff + .11 * pad
+        v[side] += (n[used] * thick[:, None])[side]; acc[side] = np.maximum(cuff, pad)[side]
+        uv0[side] = np.stack([np.clip(t * .3 + .35, 0, 1), np.clip(((v - a) @ (ac / np.linalg.norm(ac))) * .5 + .5, 0, 1)], 1)[side]
+    f = at[F[fsel]]; m = len(used)
+    # Color whole four-sided faces (two triangles each), so the edge of a zone is a clean line.
+    zone = np.repeat(acc[f].mean(1).reshape(-1, 2).mean(1) > .5, 2)
+    uv = np.concatenate([uv0 * [.44, 1] + [.03, 0], uv0 * [.44, 1] + [.53, 0]])
+    return dict(v=v, vt=uv, f=f, ft=f + zone[:, None] * m, w=W[used]), np.where(hw + aw * .62 > .62)[0]
+parts['gloves'], under = gloves()
+keep &= ~np.isin(F, under).all(1)
 parts['skin'] = dict(v=V.copy(), vt=VT, f=F[keep], ft=FT[keep], w=W)
 
 # ---------------------------------------------------------------- closed fists, bigger hands
@@ -313,13 +341,10 @@ orm = np.stack([ao, np.clip(rough, .2, 1), np.zeros((N, N))], -1).astype('f4')
 im = Image.fromarray((np.clip(bleed(orm, hit), 0, 1) * 255).astype('u1')).resize((1024, 1024)); im.save(f'{OUT}/suit-orm.webp', quality=88)
 Image.open(f'{SRC}/suit/male_casualsuit05_normal.png').convert('RGB').resize((N, N), Image.LANCZOS).save(f'{OUT}/suit-normal.webp', quality=90, method=6)
 
-# Gloves: the source has two flat colours. Leather grain, seams and scuffs are added here.
-gl = np.asarray(Image.open(f'{SRC}/gloves/tex2.png').convert('RGBA').resize((1024, 1024))).astype('f4') / 255
-blue = (gl[..., 2] > .6) & (gl[..., 0] < .3); g5 = grain[:1024, :1024]; n1s = n1[::2, ::2]; n2s = n2[::2, ::2]
-edge = np.asarray(Image.fromarray((blue * 255).astype('u1')).filter(ImageFilter.GaussianBlur(4))).astype('f4') / 255; seam = np.exp(-((edge - .5) / .16) ** 2)
+# Glove leather: grain, creases and scuffs, main color on the left half and accent on the right.
+g5 = grain[:512, :512]; n1s = n1[::4, ::4]; n2s = n2[::4, ::4]; right = (np.arange(512) >= 256)[None, :, None]
 for name, a, b in (('ember', '#17151a', '#8f1f16'), ('tide', '#1a3f78', '#cfd6d8')):
-    c = np.where(blue[..., None], hx(a), hx(b)) * (.7 + .3 * g5 + .25 * n2s)[..., None]
-    save(c * (1 - .55 * seam[..., None]) + .10 * np.clip(n1s - .6, 0, 1)[..., None], f'gloves-{name}', 86)
+    save(np.where(right, hx(b), hx(a)) * (.62 + .34 * g5 + .3 * n2s)[..., None] + .10 * np.clip(n1s - .6, 0, 1)[..., None], f'gloves-{name}', 88)
 # Shoes, skin, eyes, brows, hair.
 sh = np.asarray(Image.open(f'{SRC}/shoes/shoes02_diffuse.png').convert('RGB').resize((1024, 1024))).astype('f4') / 255
 sl = (sh @ np.array([.3, .55, .15]))[..., None]

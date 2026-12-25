@@ -11,7 +11,8 @@ import { HumanBody, humanState, loadHuman } from './human.ts';
 import { type Rig, sunset } from './light.ts';
 import { PRESETS, type Preset, rooftop } from './mode.ts';
 import { Particles } from './particles.ts';
-import { type Roof, buildRoof } from './roof.ts';
+import { type Roof, buildRoof, roofLoaded } from './roof.ts';
+import { stageById } from '../sim/stage.ts';
 
 /** Wider than the original's 14 degrees, for depth between the layers of the city. */
 const FOV = 22;
@@ -84,7 +85,7 @@ export class RooftopWorld {
   private rig: Rig;
   private sky = buildSky();
   private city: City;
-  private roof: Roof | null = null;
+  private roof: Roof;
   private match: Match | null = null;
   private actors: Actor[] = [];
   readonly fx = new Particles();
@@ -102,7 +103,8 @@ export class RooftopWorld {
     Object.assign(this.rig.sun.shadow.camera, { left: -112, right: 112, top: 74, bottom: -58 });
     this.city = buildCity(this.preset.density);
     this.fx.amount = this.preset.particles;
-    this.scene.add(this.sky, this.city.root, this.fx.mesh, this.fx.light);
+    this.roof = buildRoof(stageById('skyline'));
+    this.scene.add(this.roof.root, this.sky, this.city.root, this.fx.mesh, this.fx.light);
     const c = document.createElement('canvas');
     c.width = c.height = 64;
     const g = c.getContext('2d') as CanvasRenderingContext2D;
@@ -117,7 +119,7 @@ export class RooftopWorld {
   }
 
   get ready(): boolean {
-    return humanState === 'ready' || humanState === 'failed';
+    return (humanState === 'ready' || humanState === 'failed') && roofLoaded;
   }
 
   /** Facts for the speed test. */
@@ -150,10 +152,6 @@ export class RooftopWorld {
     for (const a of this.actors) this.scene.remove(a.root);
     this.actors = m.fighters.map((f) => new Actor(f, this.blobTex));
     for (const a of this.actors) this.scene.add(a.root);
-    if (!this.roof) {
-      this.roof = buildRoof(m.stage.def);
-      this.scene.add(this.roof.root);
-    }
     this.fx.clear();
     this.warm = false;
   }
@@ -161,7 +159,7 @@ export class RooftopWorld {
   private warm = false;
   /** Build every shader and send every picture to the graphics card before the fight, so the first hit does not stutter. */
   private warmUp(): void {
-    if (this.warm || humanState === 'loading') return;
+    if (this.warm || !this.ready) return;
     this.warm = true;
     this.fx.prime();
     const hidden: THREE.Object3D[] = [];
@@ -198,7 +196,7 @@ export class RooftopWorld {
     this.sky.position.copy(c.position);
     this.rig.aim(0, 8);
     this.city.update(t, c.position);
-    this.roof?.update(m, t, c.position);
+    this.roof.update(m, t, c.position);
     for (const a of this.actors) a.update(m, t);
     this.warmUp();
     this.fx.draw();

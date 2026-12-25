@@ -34,6 +34,9 @@ if (what === 'switch') {
   say('starts on the roof', (await vis()) === 'block,none', await vis());
   const f0 = await p.eval<number>('app.scene.battle.m.frame');
   say('player is on the keyboard, foe is CPU Blaze', await p.eval(`app.scene.battle.devices[0] === 'kb' && app.scene.battle.cpus[1] !== null && app.scene.battle.m.fighters.every(f => f.char.id === 'blaze') && app.scene.battle.m.fighters[0].palette !== app.scene.battle.m.fighters[1].palette`));
+  // The foe stands still from here and the player starts fresh, so only the keys can move him.
+  await p.eval(`(() => { const b = app.scene.battle; b.cpus[1] = null; const [a, c] = b.m.fighters; c.x = 60; })()`);
+  await p.until(`['idle'].includes(app.scene.battle.m.fighters[0].state) && app.scene.battle.m.phase === 'play'`);
   const x0 = await p.eval<number>('app.scene.battle.m.fighters[0].x');
   await p.key('KeyD', 'd', true); await new Promise((r) => setTimeout(r, 350)); await p.key('KeyD', 'd', false);
   const x1 = await p.eval<number>('app.scene.battle.m.fighters[0].x');
