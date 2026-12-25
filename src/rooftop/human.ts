@@ -19,7 +19,7 @@ import hideN from '../assets/neon/leather_white-normal.webp?url';
 import { rooftop } from './mode.ts';
 import { Motion } from './motion.ts';
 import flareUrl from '../assets/rooftop/flare.glb?url';
-import { flareMaterials } from './flare.ts';
+import { addFire, flareMaterials } from './flare.ts';
 import glbUrl from '../assets/rooftop/blaze.glb?url';
 import browsUrl from '../assets/rooftop/brows.webp?url';
 import eyeUrl from '../assets/rooftop/eye.webp?url';
@@ -394,7 +394,20 @@ export class HumanBody {
     this.lastFacing = f.facing;
     this.motion = new Motion(f);
     this.model = cloneSkinned(kit.scene) as THREE.Group;
-    this.rest = readRest(kit.scene);
+    // Change only Flare's drawing proportions, before solving where the feet and fists land.
+    if (f.char.id === 'wraith') {
+      const ankle = this.model.getObjectByName('footR')!;
+      const floor = ankle.getWorldPosition(new V()).y;
+      this.model.traverse(o => {
+        if (!(o as THREE.Bone).isBone) return;
+        if (/^arm[RL]$/.test(o.name)) o.position.x *= .72;
+        if (/^(shin|foot)[RL]$/.test(o.name)) o.position.y *= 1.16;
+        if (/^(spine1|spine2|chest)$/.test(o.name)) o.position.y *= 1.29;
+      });
+      const pelvis = this.model.getObjectByName('pelvis')!;
+      pelvis.position.y += floor - ankle.getWorldPosition(new V()).y;
+    }
+    this.rest = readRest(this.model);
     this.mats = f.char.id === 'wraith' ? flareMaterials(kit.tex) : materials(this.outfit);
     const other = this.outfit === 'A' ? 'hairB' : 'hairA';
     this.model.traverse((o) => {
@@ -410,6 +423,7 @@ export class HumanBody {
       if (m.name === 'scalp') this.scalp = m;
       if (m.morphTargetInfluences && (m.visible || m.name.startsWith('hidden'))) this.faces.push(m);
     });
+    if (this.mats.flame) addFire(this.bone, this.mats.flame);
     this.model.scale.setScalar(SIZE);
     this.spin.add(this.model);
     this.root.add(this.spin);
@@ -605,7 +619,7 @@ export class HumanBody {
     const side = mo.drift(410, 1);
     const pelvis = new V(
       mo.to('px', mix(mix(j.hip.x, 0.35 * run, go), 0.05 + 0.24 * mo.drift(530, 2), calm), loose ? 0.8 : 1, loose),
-      mo.to('py', mix(mix(j.hip.y + (legV - L) * ext, legV * mix(0.955, 0.93, run) + mix(0.12, 0.42, run) * mo.gait.bob, go), legV * mix(0.985, 0.955, mo.ready) - 0.05 * Math.abs(side) + 0.07 * mo.ready * mo.bounce, calm), 1),
+      mo.to('py', mix(mix(j.hip.y + (legV - L) * ext, legV * mix(0.955, 0.93, run) + mix(0.12, 0.42, run) * mo.gait.bob, go), legV * mix(this.mats.flame ? 1.015 : 0.985, 0.955, mo.ready) - 0.05 * Math.abs(side) + 0.07 * mo.ready * mo.bounce, calm), 1),
       mo.to('pz', 0.34 * side * calm) * (1 - even),
     );
     pelvis.y -= this.dip * g;
@@ -656,8 +670,15 @@ export class HumanBody {
       let pitch = mix(mo.to('pitch' + s, raw * (1 - calm)), raw, kickPin);
       // The two feet settle one after the other, and a foot that has to travel along the floor is picked up.
       const fw = calm > 0 && s === 'L' ? 0.7 : 1;
-      let fx = mix(mo.to('fx' + s, mix(pt.x * wide, s === 'R' ? 1.3 : -1.4, calm), fw), pt.x * wide, kickPin);
+      const stance = this.mats.flame ? (s === 'R' ? -0.64 : 0.86) : (s === 'R' ? 1.3 : -1.4);
+      let fx = mix(mo.to('fx' + s, mix(pt.x * wide, stance, calm), fw), pt.x * wide, kickPin);
       let fy = mix(mo.to('fy' + s, planted ? Math.max(0, pt.y) : pt.y), pt.y, kickPin);
+      // Roll the rear boot onto its toe in a kneeling pose, keeping the sole above the floor.
+      if (this.mats.flame && planted && !kick && !down && f.state === 'attack') {
+        const bend = clamp(sh + 28, -62, 0) * (1 - kickPin);
+        pitch += bend;
+        fy -= 1.83 * S * Math.sin(bend * DEG);
+      }
       if (go > 0) {
         const w = mo.gait.foot(s === 'R');
         const k = smooth(go);
@@ -767,7 +788,8 @@ export class HumanBody {
       const reach = clamp(Math.hypot(a.hand.x - a.sh.x, a.hand.y - a.sh.y) / A, 0, 1);
       // Hands close toward the middle line in guard and at full reach; hanging arms stay wide.
       const z = base.z * (0.45 + 0.5 * clamp(-rise * 2, 0, 1)) * (1 - 0.35 * reach * a.pin) + SGN[s] * (0.35 + out * (1 - a.pin));
-      targets[s] = new V(x, y, z);
+      const relaxed = this.mats.flame ? calm * (1 - mo.ready) * (1 - a.pin) : 0;
+      targets[s] = new V(x - relaxed * (near ? .53 : .08), y - relaxed * .42, z + SGN[s] * relaxed * .59);
     }
     if (even > 0 && pinN + pinF === 0) {
       for (const q of ['x', 'y'] as const) [targets.R[q], targets.L[q]] = pair(targets.R[q], targets.L[q]);

@@ -44,8 +44,8 @@ def trench(bones, positions, names):
         return blend('spine2','chest',(y-11)/.85)
     def bodice(y,a,extra=0):
         ys = [9.65,10.6,11.6,13.3,14,14.38,14.72,14.9]
-        r = np.interp(y,ys,[2.16,1.86,1.96,2.4,2.61,2.52,1.56,.66])
-        d = np.interp(y,ys,[1.39,1.22,1.26,1.54,1.35,1.2,.91,.68])
+        r = np.interp(y,ys,[1.48,1.19,1.24,1.49,1.62,1.52,1.06,.61])
+        d = np.interp(y,ys,[1.05,.90,.89,.99,.94,.89,.76,.66])
         fold = .045*sin(7*a+.9*y)+.026*cos(13*a-1.4*y)
         return np.array([(r+fold+extra)*sin(a),y,.095+(d+fold+extra)*cos(a)])
     panel('coat',30,56,lambda t,u:bodice(9.65+t*5.25,u*2*pi),
@@ -55,17 +55,17 @@ def trench(bones, positions, names):
     def buckle(t,u):
         a = 2*pi*t
         k = .043*cos(2*pi*u)
-        return [(.49+k)*np.sign(cos(a))*abs(cos(a))**.34,
-                10.27+(.26+k)*np.sign(sin(a))*abs(sin(a))**.34,1.64+.046*sin(2*pi*u)]
+        return [(.39+k)*np.sign(cos(a))*abs(cos(a))**.34,
+                10.27+(.26+k)*np.sign(sin(a))*abs(sin(a))**.34,1.295+.046*sin(2*pi*u)]
     panel('steel',40,8,buckle,lambda t,u:spine(10.27))
     for side,s in [('L',1),('R',-1)]:
         # Each skirt follows its own thigh at the front. The back stays with the hips.
         def tail(t,u):
-            a = s*(.36*t**.6+.53*t+(pi-.94*t)*u)
-            wave = .16*sin(12*a+1.4*t)+.055*sin(23*a-2*t)
-            r = 2.09+1.29*t+wave*t
-            d = 1.36+1.23*t+wave*t
-            return [r*sin(a),10.19-t*(5.93+.39*sin(4*a)-.64*cos(a)),.07+d*cos(a)-.78*t*t]
+            a = s*(.64*t**.6+.60*t+(pi-1.29*t)*u)
+            wave = .09*sin(12*a+1.4*t)+.055*sin(23*a-2*t)
+            r = 1.48+1.07*t+wave*t
+            d = 1.10+1.06*t+wave*t
+            return [r*sin(a),10.19-t*(6.33+.39*sin(4*a)-.64*cos(a)),.07+d*cos(a)-.78*t*t]
         def swing(t,u):
             return blend('pelvis','thigh'+side,min(1,t*2.3)*(.16+.56*(1-u)**1.8))
         panel('coat',24,56,tail,swing,4)
@@ -78,18 +78,21 @@ def trench(bones, positions, names):
         for y in [10.92,11.84,12.76]:
             pos = bodice(y,.29*s,.125)
             def stud(t,u):
-                r = .123*sin(pi*t)
+                r = .099*sin(pi*t)
                 return pos+[r*sin(2*pi*u),r*cos(2*pi*u),.08*cos(pi*t)]
             panel('steel',7,12,stud,lambda t,u:spine(y))
         a,b,c = [tailor.joints[n+side] for n in ('arm','fore','hand')]
         def sleeve(t,u,extra=0):
             center = a+(b-a)*2*t if t<.5 else b+(c-b)*(2*t-1)
+            # Bury the top of the sleeve in the shoulder seam.
+            center[0] -= s*(.12*max(0,1-2*t)+.39*max(0,1-7*t))
+            center[1] += .13*max(0,1-6*t)
             angle = 2*pi*u
-            r = np.interp(t,[0,.16,.4,.5,.56,.61,.77,.94,1],[.65,.83,.72,.7,.65,.69,.6,.53,.47])
-            r += extra+.04*sin(7*angle+19*t)+.029*cos(4*angle-33*t)
+            r = np.interp(t,[0,.16,.4,.5,.56,.61,.77,.94,1],[.47,.51,.47,.45,.44,.46,.43,.42,.41])
+            r += extra+.022*sin(7*angle+19*t)+.029*cos(4*angle-33*t)
             return center+r*np.array([s*.72*sin(angle),.7*sin(angle),cos(angle)])
         def arm(t,u):
-            if t<.22: return blend('clav'+side,'arm'+side,t*4+.22)
+            if t<.22: return blend('clav'+side,'arm'+side,t*4+.53)
             if t>.66: return blend('fore'+side,'twist'+side,(t-.66)*4)
             return blend('arm'+side,'fore'+side,(t-.38)*4)
         panel('coat',26,30,sleeve,arm,2)

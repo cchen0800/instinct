@@ -11,12 +11,12 @@ if (!/^[a-z]+$/.test(id ?? '') || !/^[a-z0-9-]+$/.test(pass ?? '') ||
 }
 const dir = `out/${id}/${pass}`;
 mkdirSync(dir, { recursive: true });
-const portrait = id === 'wraith' ? 'zoom=3.6&y=13.82&x=-.78&face=-1' : 'zoom=1.1';
+const portrait = id === 'wraith' ? 'zoom=3.6&y=15.50&x=-.78&face=-1' : 'zoom=1.1';
 const views = {
   reference: portrait + '&frames=0',
   motion: portrait + '&frames=40',
-  front: 'frames=0&zoom=1.1&yaw=44',
-  back: 'frames=0&zoom=1.1&yaw=-124',
+  front: 'frames=0&zoom=.985&y=8.94&yaw=44',
+  back: 'frames=0&zoom=.985&y=8.94&yaw=-124',
   strike: 'move=fsmash&frames=18&zoom=.98',
 };
 const page = await chrome({ headless: true, width: 736, height: 920 });

@@ -37,7 +37,11 @@ Keep the source pictures under `references/`. Git ignores this folder and the de
 
 The first picture has an unbroken black face, blue and cyan at the brow, a broad white center and a warm red edge below a dark blue crest. The fire leans back. A glossy collar catches narrow reflections. The first cut cropped the crest and exposed the shoulder under the collar. The latest cut follows the scalp into the fire, hides the covered body and divides the coat at the front and back. Each side follows the nearest thigh. The cloth can still cross a leg in deep bends.
 
-Append `--flare` to the fighter build command below. The builder reports 57,140 triangles, including 8,580 for the hidden face and eyes. The game draws 48,560. The model keeps Blaze's 22 bone names, resting positions and 11 face controls. Effort, pain and shouting raise the flame. The eyes and mouth stay hidden.
+Append `--flare` to the fighter build command below. The builder reports 56,876 triangles, including 8,580 for the hidden face and eyes. The game draws 48,296 body triangles and six more for the three glowing areas. The model keeps Blaze's 22 bone names, resting positions and 11 face controls. Effort, pain and shouting raise the flame. The eyes and mouth stay hidden.
+
+On 2026-12-25 the owner marked the front view as too broad and awkward. The feet lined up and a fist overlapped the hip. The revision narrows the coat, sleeves and legs. Wraith stands straighter with the feet apart and the hands clear of the belt. The glow around the head, light on the fabric and flames around both fists come from this project's original code in `src/rooftop/flare.ts`. The first glow washed out the hands. The revised flames leave a dark center over each fist. They have no hit areas. Compare the front and attack in `coat-2` and `aura-4` under `out/wraith/`.
+
+The second front view on 2026-12-25 still looked too broad at the shoulders. Wraith now draws with the shoulders closer to the neck, narrower sleeves, longer legs and a longer torso. The first taller cut left pointed sleeve tops. The revised seams tuck into the coat. The comparison in `out/wraith/stance.html` scales the earlier picture by 0.985 / 1.1 to match the new camera. The exported rest pose stays the same. The taller silhouette extends above the original hit area. Check the latest close-up, front, back and kneeling pose in `out/wraith/tall-2/index.html`.
 
 ## Roof
 

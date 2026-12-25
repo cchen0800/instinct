@@ -91,10 +91,19 @@ export function flareMaterials(t: Record<string, THREE.Texture>): Record<string,
   const suit = finish(false);
   const ears = finish(false, true);
   function cloth(color: number, roughness: number, texture: THREE.Texture) {
-    return new THREE.MeshStandardMaterial({
+    const m = new THREE.MeshStandardMaterial({
       color, roughness, normalMap: texture, normalScale: new THREE.Vector2(.36,.36),
       side: THREE.DoubleSide,
     });
+    m.onBeforeCompile = sh => {
+      sh.uniforms.uClock = clock;
+      sh.fragmentShader = 'uniform float uClock;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', `
+        float fresnel = pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
+        outgoingLight += fresnel * mix(vec3(.025,.08,.66),vec3(.17,.032,.42),.5+.5*normal.x)
+                       * (.62+.13*sin(uClock*3.));
+        #include <opaque_fragment>`);
+    };
+    return m;
   }
   return {
     earL: ears, earR: ears, skin: suit, suit, collar: suit, throat: suit, flame: finish(true),
@@ -104,4 +113,73 @@ export function flareMaterials(t: Record<string, THREE.Texture>): Record<string,
     lapels: cloth(0x212032, .27, t.grain),
     steel: new THREE.MeshStandardMaterial({ color: 0xb1b7c8, metalness: .79, roughness: .22, side: THREE.DoubleSide }),
   };
+}
+
+// Keep the fire anchored to the knuckles. The tips rise even as a wrist turns over.
+const glowPlane = new THREE.PlaneGeometry(1, 1);
+export function addFire(bones: Record<string, THREE.Bone>, flame: THREE.MeshStandardMaterial) {
+  for (const [part, side] of [['head', 0], ['handR', -1], ['handL', 1]] as const) {
+    const material = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false,
+      uniforms: { clock: flame.userData.clock, effort: flame.userData.effort, side: { value: side } },
+      vertexShader: `
+        uniform float side, effort;
+        varying vec2 p;
+        void main(){
+          p = position.xy * 2.;
+          vec4 center = modelViewMatrix[3];
+          center.xy += p * (side == 0. ? 2.38 : 1.96 + .3*effort);
+          center.z += side == 0. ? .28 : .52;
+          gl_Position = projectionMatrix*center;
+        }`,
+      fragmentShader: `
+        uniform float clock, effort, side;
+        varying vec2 p;
+        float bell(float x) {return exp(-x*x);}
+        void main(){
+          float t = clock * 4. + side*1.83;
+          float radius = length(p);
+          float edge = 1. - smoothstep(.69,.99,radius);
+          vec3 color;
+          float opacity;
+          if(side == 0.) {
+            float r = length(p*vec2(1.,.91))+.036*sin(10.*p.y+t)+.034*sin(12.*p.x-t);
+            float glow = bell(r*2.31)*(.88+.12*sin(t)+.15*effort);
+            opacity = glow;
+            color = mix(vec3(.015,.24,1.),vec3(.35,.05,1.),smoothstep(-.1,.52,p.y));
+          } else {
+            float y = max(p.y,0.);
+            float wave = sin(13.*y-t*1.9)*.048 + sin(6.*y-t)*.085;
+            float d = length(vec2(p.x-wave*y,p.y*.82));
+            color = vec3(.009,.043,.82)*bell(d*2.88);
+            float ring = bell((d-.207-.024*sin(7.*atan(p.y,p.x)-t))*24.);
+            color += vec3(.09,.52,1.12)*ring*.74;
+            for(int i=0;i<3;i++) {
+              float k = float(i)-1.;
+              float h = .85-.17*abs(k)+.11*sin(t+3.*k);
+              float x = p.x-wave*(.4+y)-k*(.24-.085*y)+.048*sin(t+5.*k-12.*y);
+              float u = clamp(y/h,0.,1.);
+              float tongue = bell(x/(.108*(1.-u)+.008))*(1.-smoothstep(.64,1.,u));
+              vec3 tint = mix(vec3(.27,.85,1.3),vec3(.04,.09,1.),u);
+              tint = mix(tint,vec3(1.,.045,.29),smoothstep(.53,.84,u));
+              color += tint*tongue*smoothstep(-.13,.18,p.y)*1.75;
+            }
+            for(int i=0;i<6;i++) {
+              float k = float(i);
+              float u = fract(.29*t+.38*k);
+              vec2 q = p-vec2(.37*sin(36.*k+u*2.),-.13+u*1.03);
+              color += vec3(.23,.65,1.)*bell(length(q*vec2(64.,28.)))*sin(u*3.14159);
+            }
+            opacity = min(.94, max(color.r,max(color.g,color.b))*.78);
+            opacity *= .48+.52*smoothstep(.12,.24,d);
+          }
+          gl_FragColor = vec4(color,edge*opacity);
+          #include <colorspace_fragment>
+        }`,
+    });
+    const halo = new THREE.Mesh(glowPlane, material);
+    halo.frustumCulled = false;
+    halo.position.set(.34*side, side ? -.47 : 1.41, side ? .72 : -.39);
+    bones[part].add(halo);
+  }
 }

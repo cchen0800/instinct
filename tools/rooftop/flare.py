@@ -13,10 +13,24 @@ def dress(parts, bones, positions, names, src, out):
         return dict(body, f=body['f'][mask], ft=body['ft'][mask])
     result = dict(hiddenFace=cut(face), hiddenEyes=parts['eyes'])
     # Keep the underlayer at the neck, hands and legs, inside the cuffs and boots.
-    limb = (y < 10.24) | (abs(body['v'][:,0]) > 4.57) | ((y > 14.58) & (abs(body['v'][:,0]) < .73))
+    limb = (y < 10.24) | (abs(body['v'][:,0]) > 4.84) | ((y > 14.58) & (abs(body['v'][:,0]) < .73))
     suit = cut(~face & limb[body['f']].any(1) & (y[body['f']].max(1) > 1.32))
     suit['m'] = {}
-    result['boots'] = parts['shoes']
+    # Keep the sole rigid through deep ankle bends. Only the boot shaft follows the shin.
+    boots = result['boots'] = parts['shoes']
+    boots['w'] = np.zeros_like(boots['w'])
+    for sign, side in [(1,'L'),(-1,'R')]:
+        mask = boots['v'][:,0]*sign > 0
+        ankle = np.clip((boots['v'][mask,1]-.76)/.62,0,1)
+        boots['w'][mask,names.index('foot.'+side)] = 1-ankle
+        boots['w'][mask,names.index('lowerleg01.'+side)] = ankle
+    # Taper each leg around its own centre. Leave the boot opening and wrists in place.
+    v = suit['v'] = suit['v'].copy()
+    leg = (y < 10.7) & (abs(v[:,0]) < 3.6)
+    centre = np.sign(v[:,0])*np.interp(y,[1,5.34,9.53],[1.98,1.46,1.086])
+    taper = np.interp(y,[1.35,2.5,5.3,8.6,10.24],[1,.77,.81,.68,.72])
+    v[leg,0] = (centre+(v[:,0]-centre)*taper)[leg]
+    v[leg,2] = (.1+(v[:,2]-.1)*taper)[leg]
     result['suit'] = suit
 
     def shell(name, bone, profile, rows=32, cols=56):
