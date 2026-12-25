@@ -526,6 +526,13 @@ export class HumanBody {
     return k;
   }
 
+  /** Steps until this strike's first hit can land (0 once it has). */
+  private untilHit(): number {
+    const f = this.f;
+    if (f.state !== 'attack' || !f.move || f.move.hit.length === 0) return 6;
+    return Math.max(0, f.move.hit.reduce((n, h) => Math.min(n, h.f[0]), 99) - f.mf);
+  }
+
   /** The springs run once per game step, however often the screen draws. */
   private springs(t: number, down: boolean): void {
     const feet = this.f.grounded && !down ? 1 : 0;
@@ -539,11 +546,14 @@ export class HumanBody {
     this.lastFrame = t;
     const f = this.f;
     if (f.facing !== this.lastFacing) {
-      this.turning = f.state === 'attack' ? 0.5 : 1;
+      // Turning back before a turn is done starts from the angle the body has reached.
+      this.turning = 1 - this.turning;
+      // A blow that lands at once cannot wait for the whole turn.
+      if (f.state === 'attack' && this.untilHit() < 4) this.turning = Math.min(this.turning, 0.6);
       this.lastFacing = f.facing;
     }
     if (f.hitlag > 0) return;
-    this.turning = Math.max(0, this.turning - (f.state === 'attack' ? 0.3 : f.state === 'dash' ? 1 / 8 : 1 / 11));
+    this.turning = Math.max(0, this.turning - (f.state === 'attack' ? clamp(this.turning / Math.max(1, this.untilHit() - 1), 0.12, 0.34) : f.state === 'dash' ? 1 / 8 : 1 / 11));
     if (this.wasAir && f.grounded) this.dipV += clamp(-this.fallV * 0.26, 0.1, 0.62);
     this.wasAir = !f.grounded;
     this.fallV = f.vy;
@@ -672,6 +682,11 @@ export class HumanBody {
           mo.put('pitch' + s, pitch);
         }
       }
+      if (kickPin > 0) {
+        mo.put('fx' + s, fx);
+        mo.put('fy' + s, fy);
+        mo.put('pitch' + s, pitch);
+      }
       if (air > 0 || limp > 0) {
         // The legs pedal, one against the other, wider and higher the longer the fall.
         const a = wheel * 0.9 + (s === 'R' ? 0 : Math.PI);
@@ -770,6 +785,11 @@ export class HumanBody {
       // Hands close toward the middle line in guard and at full reach; hanging arms stay wide.
       const z = base.z * (0.45 + 0.5 * clamp(-rise * 2, 0, 1)) * (1 - 0.35 * reach * a.pin) + SGN[s] * (0.35 + out * (1 - a.pin));
       targets[s] = new V(x, y, z);
+      // Once a fist has been at the game's point, it starts back from there, also when a hit cuts the blow short.
+      if (a.pin > 0) {
+        mo.put('hx' + s, x - base.x);
+        mo.put('hy' + s, y - base.y);
+      }
     }
     if (even > 0 && pinN + pinF === 0) {
       for (const q of ['x', 'y'] as const) [targets.R[q], targets.L[q]] = pair(targets.R[q], targets.L[q]);
@@ -885,10 +905,18 @@ export class HumanBody {
     }
 
     // ---- the whole body: flips around the game's pivot, faces left or right, stands in the world
-    const px = p.hx;
-    const py = p.hy + rig.torso * 0.35;
+    const facing = about > 90 ? -f.facing : f.facing;
+    let px = p.hx;
+    let py = p.hy + rig.torso * 0.35;
+    if (f.state === 'attack') {
+      mo.put('pivotX', px);
+      mo.put('pivotY', py);
+    } else {
+      px = mo.to('pivotX', px);
+      py = mo.to('pivotY', py);
+    }
     this.spin.position.set(px, py, 0);
-    this.spin.rotation.z = -(mo.roll(p.rot, f) + drop * 9 * Math.sin(wheel * 0.45 + 0.6)) * DEG;
+    this.spin.rotation.z = -(mo.roll(p.rot, f.state === 'attack') + drop * 9 * Math.sin(wheel * 0.45 + 0.6)) * DEG;
     // The drawings show a spin by squeezing the picture from its full width to its mirror image. Here the body
     // really turns: the width is the cosine of the angle, so the fists stay on the game's hit points.
     const cos = clamp(p.sx, -1, 1);
@@ -899,7 +927,6 @@ export class HumanBody {
     this.spin.position.y = mix(py, Math.max(py - 0.55, 1.25), flatOut);
     this.root.position.set(f.x, f.y, 0);
     // The game flips a fighter in one step. Here they turn around: from the old side, past the camera, to the new one.
-    const facing = about > 90 ? -f.facing : f.facing;
     this.root.scale.set(facing, 1, 1);
     this.root.rotation.y = -(about > 90 ? 180 - about : about) * DEG * facing;
     this.root.updateMatrixWorld(true);

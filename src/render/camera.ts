@@ -29,6 +29,10 @@ export class Camera {
 
   /** 0 = the normal framing, 1 = closer to the fighters (the neon city). It changes only the picture. */
   close = 0;
+  /** Speed of the camera and its zoom, used only when `close` is set. */
+  private vx = 0;
+  private vy = 0;
+  private vz = 0;
   /** True during the close-ups before the bell. */
   portrait = false;
 
@@ -100,9 +104,23 @@ export class Camera {
     }
 
     const k = snap ? 1 : this.focus && this.focus.t > 0 ? 0.25 : 0.085;
-    this.x = lerp(this.x, cx, k);
-    this.y = lerp(this.y, cy, k);
-    this.zoom = Math.exp(lerp(Math.log(this.zoom), Math.log(zoom), snap ? 1 : this.focus && this.focus.t > 0 ? 0.25 : 0.06));
+    if (c && !snap && !(this.focus && this.focus.t > 0)) {
+      // The lifelike maps: the camera has weight, so it sets off and stops gently.
+      const ease = (at: number, v: number, to: number, w: number): [number, number] => {
+        const e = at - to, b = v + w * e, q = Math.exp(-w);
+        return [to + (e + b) * q, (v - w * b) * q];
+      };
+      [this.x, this.vx] = ease(this.x, this.vx, cx, 0.15);
+      [this.y, this.vy] = ease(this.y, this.vy, cy, 0.14);
+      const [z, vz] = ease(Math.log(this.zoom), this.vz, Math.log(zoom), 0.1);
+      this.zoom = Math.exp(z);
+      this.vz = vz;
+    } else {
+      this.vx = this.vy = this.vz = 0;
+      this.x = lerp(this.x, cx, k);
+      this.y = lerp(this.y, cy, k);
+      this.zoom = Math.exp(lerp(Math.log(this.zoom), Math.log(zoom), snap ? 1 : this.focus && this.focus.t > 0 ? 0.25 : 0.06));
+    }
 
     if (this.shakeT > 0) {
       this.shakeT--;

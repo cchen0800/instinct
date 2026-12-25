@@ -43,10 +43,12 @@ class Follow {
 /** How quickly the body follows the game's pose in each state. Hits and dodges stay sharp. */
 function quickness(s: Fighter['state']): number {
   switch (s) {
-    case 'attack': case 'hitstun': case 'tumble': case 'knockdown': case 'shieldStun': return 0.85;
-    case 'spotDodge': case 'roll': case 'airDodge': case 'tech': case 'techRoll': case 'getupRoll': case 'ledgeRoll': case 'ledgeHang': case 'ledgeClimb': return 0.7;
-    case 'dash': case 'run': case 'runBrake': case 'runTurn': case 'jumpSquat': case 'shield': case 'grabHold': case 'grabbed': return 0.5;
-    case 'air': case 'land': case 'landLag': case 'walk': case 'crouch': case 'getup': return 0.38;
+    case 'attack': return 0.62;
+    case 'hitstun': case 'tumble': case 'shieldStun': return 0.6;
+    case 'knockdown': return 0.45;
+    case 'spotDodge': case 'roll': case 'airDodge': case 'tech': case 'techRoll': case 'getupRoll': case 'ledgeRoll': case 'ledgeHang': case 'ledgeClimb': return 0.5;
+    case 'dash': case 'run': case 'runBrake': case 'runTurn': case 'jumpSquat': case 'shield': case 'grabHold': case 'grabbed': return 0.42;
+    case 'air': case 'land': case 'landLag': case 'walk': case 'crouch': case 'getup': return 0.32;
     default: return 0.19;
   }
 }
@@ -240,16 +242,31 @@ export class Motion {
 
   private angle = 0;
   private late = 0;
+  private lateV = 0;
   /**
-   * The body's flip angle. When one motion hands over to another in mid-spin, the difference between
-   * the two angles fades out over a few steps. A strike always uses the game's angle.
+   * The body's flip angle. When the game's angle jumps (one motion hands over to another in mid-spin, or
+   * a hit turns the fighter round), the difference is kept and fades out with weight, slowly at first.
+   * A strike always ends up at the game's angle. The angle is
+   * the body's own (forward or back), so it carries straight through the mirroring in the middle of a turn.
    */
-  roll(rot: number, f: Fighter): number {
+  roll(rot: number, strike: boolean): number {
     if (this.steps === 0 && !this.snap) return rot + this.late;
-    if (this.snap || f.state === 'attack') this.late = 0;
-    else if (this.fresh) this.late = ((((this.angle * f.facing - rot) % 360) + 540) % 360) - 180;
-    this.late *= 0.82 ** this.steps;
-    this.angle = (rot + this.late) * f.facing;
+    const turn = (a: number) => ((((a % 360) + 540) % 360) - 180);
+    if (this.snap) this.late = this.lateV = 0;
+    else {
+      const jump = turn(this.angle - rot - this.late);
+      if (Math.abs(jump) > 26 * this.steps || (this.fresh && Math.abs(jump) > 4)) {
+        this.late = turn(this.late + jump);
+        this.lateV = 0;
+      }
+      const w = strike ? 1.1 : 0.34;
+      for (let i = 0; i < this.steps; i++) {
+        const c = this.lateV + w * this.late, k = Math.exp(-w);
+        this.late = (this.late + c) * k;
+        this.lateV = (this.lateV - w * c) * k;
+      }
+    }
+    this.angle = rot + this.late;
     return rot + this.late;
   }
 
