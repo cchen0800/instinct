@@ -144,7 +144,7 @@ export class RooftopWorld {
   info(): Record<string, unknown> {
     const c = this.gl.getContext();
     const e = c.getExtension('WEBGL_debug_renderer_info');
-    return { renderer: e ? c.getParameter(e.UNMASKED_RENDERER_WEBGL) : 'unknown', buffer: [c.drawingBufferWidth, c.drawingBufferHeight], calls: this.gl.info.render.calls, triangles: this.gl.info.render.triangles, quality: rooftop.quality, sharp: +this.sharp.toFixed(2) };
+    return { renderer: e ? c.getParameter(e.UNMASKED_RENDERER_WEBGL) : 'unknown', buffer: [c.drawingBufferWidth, c.drawingBufferHeight], calls: this.gl.info.render.calls, triangles: this.gl.info.render.triangles, quality: rooftop.quality, sharp: +this.sharp.toFixed(2), lite: this.lite };
   }
 
   /** Share of the preset's sharpness in use. It drops when frames run late and climbs back when there is room. */
@@ -153,6 +153,8 @@ export class RooftopWorld {
   private lastAt = 0;
   private times: number[] = [];
   private calm = 0;
+  /** Set once lower sharpness was not enough. It stays until the page is opened again, so the field does not flicker. */
+  private lite = false;
   private wait = 6;
   private pace(): void {
     if (this.fixed) return;
@@ -164,7 +166,10 @@ export class RooftopWorld {
     if (this.times.length < 50) return;
     const mean = this.times.reduce((a, b) => a + b, 0) / this.times.length;
     this.times.length = 0;
-    if (mean > 17.6 && this.sharp > 0.56) {
+    if (mean > 17.4 && this.sharp <= 0.56 && !this.lite) {
+      this.lite = true;
+      this.neon?.lite(true);
+    } else if (mean > 17.6 && this.sharp > 0.56) {
       // A step up that failed is not tried again for a while.
       if (this.calm === 0) this.wait = Math.min(72, this.wait * 2);
       this.sharp = Math.max(0.55, this.sharp * (mean > 22 ? 0.8 : 0.9));
@@ -233,6 +238,40 @@ export class RooftopWorld {
     return computeJoints(f.char.rig, f.display);
   }
 
+  private seenAt = -1;
+  private spots = Array.from({ length: 8 }, () => ({ x: 0, y: 0, wx: 0, wy: 0, on: false }));
+  /** Tells the finish how far each fist and foot moved across the picture since the last step. */
+  private smear(t: number, vh: number): void {
+    const post = this.neon?.post;
+    if (!post || t === this.seenAt) return;
+    const near = t - this.seenAt <= 3 && t > this.seenAt;
+    this.seenAt = t;
+    post.wide = 1.25 / vh;
+    const p = new THREE.Vector3();
+    for (let i = 0; i < 8; i++) {
+      const a = this.actors[i >> 2];
+      const tips = a?.tips();
+      const o = this.spots[i];
+      const to = post.moves[i].set(0, 0, 0, 0);
+      const on = !!tips && a.f.state !== 'dead' && a.f.state !== 'respawn';
+      if (!on) {
+        o.on = false;
+        continue;
+      }
+      const w = tips[(['handN', 'handF', 'footN', 'footF'] as const)[i & 3]];
+      p.copy(w).project(this.cam);
+      const x = p.x / 2 + 0.5, y = p.y / 2 + 0.5;
+      const d = Math.hypot(w.x - o.wx, w.y - o.wy);
+      // Slow movement stays sharp. A jump right across the stage is a restart, not a movement.
+      if (near && o.on && d > 1.1 && d < 14) {
+        // At most 3.2 units long, so a very fast blow blurs the fist and not the whole body.
+        const k = Math.min(1, (d - 1.1) / 1.2, 3.2 / d);
+        to.set(x + (o.x - x) * k, y + (o.y - y) * k, x, y);
+      }
+      Object.assign(o, { x, y, wx: w.x, wy: w.y, on: true });
+    }
+  }
+
   render(m: Match, cam: Camera, w: number, h: number, t: number): void {
     this.pace();
     if (this.match !== m) this.setMatch(m);
@@ -261,6 +300,7 @@ export class RooftopWorld {
       a.update(m, t);
       a.detail(vh < 26);
     }
+    this.smear(t, vh);
     this.warmUp();
     this.fx.draw();
     if (this.neon) this.neon.render(c, dist, t);

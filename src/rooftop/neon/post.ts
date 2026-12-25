@@ -40,6 +40,15 @@ export class Post {
   private aoBlur: THREE.ShaderMaterial;
 
   private look: Look;
+  /** Leaves out the contact shadow, to save time. */
+  lite = false;
+  private white = (() => { const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); t.needsUpdate = true; return t; })();
+  /** Paths of fast fists and feet on the picture (0 to 1): from x, y to z, w. All zero when nothing is fast. */
+  readonly moves = Array.from({ length: 8 }, () => new THREE.Vector4());
+  /** How wide the smear is, as a share of the picture's height. */
+  set wide(v: number) {
+    this.last.uniforms.uWide.value = v;
+  }
   constructor(samples: number, look: Look = NIGHT) {
     this.look = look;
     this.main = target(true);
@@ -77,7 +86,7 @@ export class Post {
       s += (texture2D(b, v + vec2(px.x, 0.0)).rgb + texture2D(b, v - vec2(px.x, 0.0)).rgb + texture2D(b, v + vec2(0.0, px.y)).rgb + texture2D(b, v - vec2(0.0, px.y)).rgb) * 2.0;
       s += texture2D(b, v + px).rgb + texture2D(b, v - px).rgb + texture2D(b, v + vec2(px.x, -px.y)).rgb + texture2D(b, v + vec2(-px.x, px.y)).rgb;
       gl_FragColor = vec4(texture2D(t, v).rgb + s / 16.0 * 0.92, 1.0); }`, { t: { value: null }, b: { value: null }, px: { value: new THREE.Vector2() } });
-    this.last = mat(/* glsl */ `uniform sampler2D t, b; uniform float uT, uAspect; uniform vec2 uPx;
+    this.last = mat(/* glsl */ `uniform sampler2D t, b; uniform float uT, uAspect; uniform vec2 uPx; uniform vec4 uMove[8]; uniform float uWide;
       vec3 aces(vec3 c) { c = mat3(0.59719,0.07600,0.02840, 0.35458,0.90834,0.13383, 0.04823,0.01566,0.83777) * c; vec3 a = c * (c + 0.0245786) - 0.000090537, d = c * (0.983729 * c + 0.4329510) + 0.238081; return clamp(mat3(1.60475,-0.10208,-0.00327, -0.53108,1.10813,-0.07276, -0.07367,-0.00605,1.07602) * (a / d), 0.0, 1.0); }
       float h(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
       void main(){
@@ -87,6 +96,13 @@ export class Post {
         vec3 s0 = texture2D(t, v + vec2(uPx.x, 0.0)).rgb, s1 = texture2D(t, v - vec2(uPx.x, 0.0)).rgb, s2 = texture2D(t, v + vec2(0.0, uPx.y)).rgb, s3 = texture2D(t, v - vec2(0.0, uPx.y)).rgb;
         vec3 hi = max(c, max(max(s0, s1), max(s2, s3))), lo = min(c, min(min(s0, s1), min(s2, s3)));
         c = clamp(c + (c * 4.0 - s0 - s1 - s2 - s3) * 0.30, lo * 0.80, hi * 1.10);
+        // Fast fists and feet smear along their path, as they do on film. Each uMove is a path from last step to now.
+        for (int i = 0; i < 8; i++) { vec4 m = uMove[i]; vec2 d = m.zw - m.xy; if (dot(d, d) < 1e-7) continue;
+          vec2 k = vec2(uAspect, 1.0), a = (v - m.xy) * k, e = d * k; float far = length(a - e * clamp(dot(a, e) / dot(e, e), 0.0, 1.0));
+          float w = 1.0 - smoothstep(uWide * 0.45, uWide, far); if (w <= 0.0) continue;
+          vec3 s = vec3(0.0); float j = fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584)))) - 0.5;
+          for (int n = 0; n < 10; n++) s += min(texture2D(t, v + d * ((float(n) + 0.5 + j) / 10.0 - 0.5) * 0.5).rgb, vec3(8.0));
+          c = mix(c, s / 10.0, w * 0.85); }
         c += texture2D(b, v).rgb * ${look.bloom.toFixed(4)};
         c *= 1.0 - ${look.vignette.toFixed(3)} * smoothstep(0.30, 0.95, length(q * vec2(uAspect * 0.62, 1.0)));
         c = aces(c * ${look.exposure.toFixed(3)});
@@ -96,7 +112,7 @@ export class Post {
         c = pow(max(c, 0.0), vec3(1.0 / 2.2));
         c += (h(gl_FragCoord.xy * 0.37 + fract(uT) * 71.0) - 0.5) * 0.013 * (1.0 - l * 0.7);
         gl_FragColor = vec4(c, 1.0);
-      }`, { t: { value: this.sharp.texture }, b: { value: this.up[0].texture }, uT: { value: 0 }, uAspect: { value: 1.78 }, uPx: { value: new THREE.Vector2() } });
+      }`, { t: { value: this.sharp.texture }, b: { value: this.up[0].texture }, uT: { value: 0 }, uAspect: { value: 1.78 }, uPx: { value: new THREE.Vector2() }, uMove: { value: this.moves }, uWide: { value: 0.1 } });
   }
 
   /** `fine`: the screen's pixels are too small to see, so half the edge smoothing is enough. */
@@ -127,13 +143,16 @@ export class Post {
     const { width: w, height: h } = this.main;
     this.lens.value.set(cam.near, cam.far, focus, 1);
     const e = cam.projectionMatrix.elements;
-    this.pass(gl, this.linM, this.lin);
-    this.aoM.uniforms.uInv.value.set(1 / e[0], 1 / e[5], e[8], e[9]);
-    this.aoM.uniforms.uP.value.set(focus, e[0] / 2, e[5] / 2, 0);
-    this.aoM.uniforms.uPx.value.set(2 / w, 2 / h);
-    this.pass(gl, this.aoM, this.ao);
-    this.aoBlur.uniforms.uPx.value.set(2 / w, 2 / h);
-    this.pass(gl, this.aoBlur, this.ao2);
+    this.mixDof.uniforms.a.value = this.lite ? this.white : this.ao2.texture;
+    if (!this.lite) {
+      this.pass(gl, this.linM, this.lin);
+      this.aoM.uniforms.uInv.value.set(1 / e[0], 1 / e[5], e[8], e[9]);
+      this.aoM.uniforms.uP.value.set(focus, e[0] / 2, e[5] / 2, 0);
+      this.aoM.uniforms.uPx.value.set(2 / w, 2 / h);
+      this.pass(gl, this.aoM, this.ao);
+      this.aoBlur.uniforms.uPx.value.set(2 / w, 2 / h);
+      this.pass(gl, this.aoBlur, this.ao2);
+    }
     this.pass(gl, this.pre, this.half);
     // Close-ups blur the background more, as a real lens does.
     const wide = this.look.blur * 0.0024 * Math.min(6, Math.max(1, 90 / focus));

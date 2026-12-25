@@ -27,7 +27,13 @@ export class Fantasy {
   ready = false;
   private gl: THREE.WebGLRenderer;
   private scene: THREE.Scene;
-  private post = new Post(4, { exposure: 1.62, bloom: 0.035, vignette: 0.3, color: 1.08, blur: 0.5 });
+  private fields: THREE.Mesh[] = [];
+  /** For a Mac that is busy: half the grass and no soft contact shadow. */
+  lite(on: boolean): void {
+    this.post.lite = on;
+    for (const g of this.fields) (g.geometry as THREE.InstancedBufferGeometry).instanceCount = Math.round(g.userData.all * (on ? 0.5 : 1));
+  }
+  readonly post = new Post(4, { exposure: 1.62, bloom: 0.035, vignette: 0.3, color: 1.08, blur: 0.5 });
   private far = new THREE.Group();
   private slabs: THREE.Group[] = [];
   private air: THREE.Points;
@@ -166,16 +172,19 @@ export class Fantasy {
 
     // Grass: short between the paving, deeper toward the lens and in the meadow.
     const dense = preset.density;
-    scene.add(grass(Math.round(64000 * dense), 3, (r) => {
+    const near = (r: () => number): [number, number, number, number] | null => {
       const x = x1 + 0.5 + r() * (W - 1), z = NEAR_BACK + r() * (FRONT - NEAR_BACK);
       const road = Math.abs(z + 1);
       if (road < 9 && r() > 0.07 + road * 0.045) return null;
       const deep = Math.min(1, Math.max(0, (road - 6) / 16));
       return [x, z, 0.55 + deep * (z > 0 ? 1.3 : 2.4), 0.07 + deep * 0.05];
-    }), grass(Math.round(62000 * dense), 8, (r) => {
+    };
+    this.fields = [grass(Math.round(64000 * dense), 3, true, near), grass(Math.round(64000 * dense), 3, false, near), grass(Math.round(62000 * dense), 8, false, (r) => {
       const z = NEAR_BACK - 0.5 - r() ** 1.5 * 200, far = (NEAR_BACK - z) / 200;
       return [(r() * 2 - 1) * (150 + far * 260), z, 2.6 + far * 2.6, 0.18 + far * 0.42];
-    }));
+    })];
+    for (const g of this.fields) g.userData.all = (g.geometry as THREE.InstancedBufferGeometry).instanceCount;
+    scene.add(...this.fields);
 
     // Dust and seeds in the sunlight.
     {
@@ -288,7 +297,7 @@ export class Fantasy {
       o.traverse((c) => {
         const m = c as THREE.Mesh;
         if (!m.isMesh) return;
-        const mat = land(m.material as THREE.MeshStandardMaterial, undefined, leafy ? 'leaf' : 'prop');
+        const mat = land(m.material as THREE.MeshStandardMaterial, undefined, leafy ? 'leaf' : 'prop', at.some((mm) => mm.elements[14] > -12));
         mat.metalness = 0;
         if (name.startsWith('face')) mat.color.setHex(0xa39a86);
         if (leafy) mat.side = THREE.DoubleSide;

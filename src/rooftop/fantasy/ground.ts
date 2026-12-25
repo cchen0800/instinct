@@ -28,7 +28,8 @@ vec3 mist(vec3 c) { float d = max(distance(vW, uEye) - 240.0, 0.0); c = mix(c, v
 `;
 type Shader = { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string };
 /** Give a standard material the cut, the haze and the cloud shadows. */
-export function land<T extends THREE.Material>(m: T, extra?: (s: Shader) => void, key = ''): T {
+/** cut = false: for things that are all behind the fight. The graphics chip can then skip whatever is hidden. */
+export function land<T extends THREE.Material>(m: T, extra?: (s: Shader) => void, key = '', cut = true): T {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, shared);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <project_vertex>', `#include <project_vertex>
@@ -37,12 +38,12 @@ export function land<T extends THREE.Material>(m: T, extra?: (s: Shader) => void
         wp = instanceMatrix * wp;
       #endif
       vW = (modelMatrix * wp).xyz; }`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${HEAD}`)
-      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nsightCut();')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${cut ? HEAD : HEAD.replace(/discard/g, 'return')}`)
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n${cut ? 'sightCut();' : ''}`)
       .replace('#include <opaque_fragment>', 'outgoingLight = mist(outgoingLight * cloudShade());\n#include <opaque_fragment>');
     extra?.(s as Shader);
   };
-  m.customProgramCacheKey = () => `land${key}`;
+  m.customProgramCacheKey = () => `land${key}${cut}`;
   return m;
 }
 
@@ -76,29 +77,39 @@ export function groundMaterial(cobbleC: THREE.Texture, cobbleN: THREE.Texture, g
   }, 'ground');
 }
 
+/** Several sizes of noise added up, about 0 to 1. */
+const patches = (x: number, y: number) => { let a = 0.5, s = 0; for (let i = 0; i < 5; i++) { s += a * noise(x, y); x = x * 2.03 + 17; y = y * 2.03 + 17; a *= 0.5; } return s; };
+
 /** Real blades: each one is a bent strip that moves with the wind and steps aside for feet. */
-export function grass(count: number, seed: number, spot: (r: () => number) => [x: number, z: number, h: number, w: number] | null): THREE.Mesh {
+export function grass(count: number, seed: number, front: boolean, spot: (r: () => number) => [x: number, z: number, h: number, w: number] | null): THREE.Mesh {
   let s = seed;
   const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) >>> 8) / 16777216;
-  const P: number[] = [], R: number[] = [];
+  const blades: number[][] = [];
   for (let i = 0; i < count; i++) {
     const q = spot(rnd);
     if (!q) continue;
-    P.push(q[0], heightAt(q[0], q[1]) - 0.05, q[1], q[2] * (0.6 + 0.7 * rnd()));
-    R.push(rnd() * 6.2832, 0.25 + rnd() * 0.75, rnd(), q[3]);
+    const b = [q[0], heightAt(q[0], q[1]) - 0.05, q[1], q[2] * (0.6 + 0.7 * rnd()), rnd() * 6.2832, 0.25 + rnd() * 0.75, rnd(), q[3], patches(q[0] * 0.045 + 2, q[1] * 0.045 + 2)];
+    if (q[1] > 0 === front) blades.push(b);
   }
+  // Nearest first: blades hidden behind others are then never colored in.
+  // One half stands before the other in the list, so a slow Mac can draw only the first half and still have an even field.
+  const half = (k: number) => blades.filter((_, i) => i % 2 === k).sort((a, b) => b[2] - a[2]);
+  blades.splice(0, blades.length, ...half(0).concat(half(1)));
+  const P = blades.flatMap((b) => b.slice(0, 4)), R = blades.flatMap((b) => b.slice(4, 8)), B = blades.map((b) => b[8]);
   const g = new THREE.InstancedBufferGeometry();
   const v: number[] = [];
-  for (const [y, w] of [[0, 1], [0.38, 0.85], [0.72, 0.52]]) v.push(-w, y, 0, w, y, 0);
+  // Blades close to the camera bend in three places. The ones behind the fight are a few dots wide: one bend is enough.
+  for (const [y, w] of front ? [[0, 1], [0.38, 0.85], [0.72, 0.52]] : [[0, 1], [0.52, 0.8]]) v.push(-w, y, 0, w, y, 0);
   v.push(0, 1, 0);
   g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(21).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
-  g.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 4, 5, 6]);
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(v.length).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+  g.setIndex(front ? [0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 4, 5, 6] : [0, 1, 2, 1, 3, 2, 2, 3, 4]);
   g.setAttribute('aP', new THREE.InstancedBufferAttribute(new Float32Array(P), 4));
   g.setAttribute('aR', new THREE.InstancedBufferAttribute(new Float32Array(R), 4));
+  g.setAttribute('aB', new THREE.InstancedBufferAttribute(new Float32Array(B), 1));
   g.instanceCount = P.length / 4;
   const m = land(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), (sh) => {
-    sh.vertexShader = sh.vertexShader.replace('varying vec3 vW;', `varying vec3 vW; varying vec3 vG; attribute vec4 aP, aR; uniform float uTime; uniform vec4 uWho[2];`)
+    sh.vertexShader = sh.vertexShader.replace('varying vec3 vW;', `varying vec3 vW; varying vec3 vG; varying vec2 vLand; attribute vec4 aP, aR; attribute float aB; uniform float uTime; uniform vec4 uWho[2];\n${NOISE}`)
       .replace('#include <beginnormal_vertex>', 'vec2 face = vec2(cos(aR.x), sin(aR.x)); vec3 objectNormal = normalize(vec3(-face.y * 0.55, 1.0, face.x * 0.55));')
       .replace('#include <begin_vertex>', `
         float t = position.y, h = aP.w;
@@ -108,16 +119,19 @@ export function grass(count: number, seed: number, spot: (r: () => number) => [x
         for (int i = 0; i < 2; i++) { vec2 d = vec2(aP.x - uWho[i].x, aP.z); float near = (1.0 - smoothstep(1.5, 6.5, length(d))) * (1.0 - smoothstep(0.5, 7.0, abs(uWho[i].y))); bend += normalize(d + 0.001) * near * 1.5; h *= 1.0 - 0.45 * near; }
         vec3 transformed = aP.xyz + vec3(face.x, 0.0, face.y) * position.x * aR.w + vec3(bend.x, 0.0, bend.y) * h * t * t;
         transformed.y += h * t * (1.0 - 0.28 * dot(bend, bend) * t);
-        vG = vec3(t, aR.z, aP.x);`);
-    sh.fragmentShader = sh.fragmentShader.replace('varying vec3 vW;', 'varying vec3 vW; varying vec3 vG;')
-      .replace('#include <map_fragment>', `{ float big = fbm(vW.xz * 0.045 + 2.0);
+        vG = vec3(t, aR.z, aP.x);
+        // Patches of color and cloud shadow are the same over a whole blade, so they are worked out here and not for every dot.
+        vLand = vec2(aB, aP.z > -46.0 ? 1.0 : mix(1.0, 0.45, smoothstep(0.50, 0.66, fbm(aP.xz * 0.0052 + vec2(uTime * 0.010, 0.0))) * smoothstep(-46.0, -110.0, aP.z)));`);
+    sh.fragmentShader = sh.fragmentShader.replace('varying vec3 vW;', 'varying vec3 vW; varying vec3 vG; varying vec2 vLand;')
+      .replace('cloudShade());', 'vLand.y);')
+      .replace('#include <map_fragment>', `{ float big = vLand.x;
           vec3 lo = vec3(0.020, 0.040, 0.008), hi = mix(vec3(0.092, 0.148, 0.026), vec3(0.225, 0.215, 0.066), smoothstep(0.35, 0.75, big * 0.8 + vG.y * 0.35));
           if (vG.y > 0.93) hi = vec3(0.42, 0.34, 0.15);
           diffuseColor.rgb = mix(lo, hi, vG.x * (0.6 + 0.4 * vG.x)) * (0.8 + 0.4 * vG.y); }`)
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);')
       // Sun shining through the tips.
       .replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * vec3(1.0, 1.05, 0.35) * vG.x * 0.35 * reflectedLight.directDiffuse / max(diffuseColor.rgb, vec3(0.02));\n#include <opaque_fragment>');
-  }, 'grass');
+  }, 'grass', front);
   const mesh = new THREE.Mesh(g, m);
   mesh.frustumCulled = false;
   mesh.receiveShadow = true;

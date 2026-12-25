@@ -399,9 +399,9 @@ export class HumanBody {
 
   private scalp: THREE.SkinnedMesh | null = null;
   private faces: number[][] = [];
-  /** Every strand of hair in close-ups, about half of them at fighting distance. */
+  /** Every strand of hair in close-ups, about a third of them at fighting distance. */
   detail(close: boolean): void {
-    if (this.scalp) (this.scalp.geometry as THREE.InstancedBufferGeometry).instanceCount = close ? HAIR_LAYERS : 10;
+    if (this.scalp) (this.scalp.geometry as THREE.InstancedBufferGeometry).instanceCount = close ? HAIR_LAYERS : 7;
   }
   private mood = [0, 0.4, 0, 0, 0];
   private moodAt = -1;
@@ -469,7 +469,7 @@ export class HumanBody {
       this.lastFacing = f.facing;
     }
     if (f.hitlag > 0) return;
-    this.turning = Math.max(0, this.turning - (f.state === 'attack' ? 0.3 : 1 / 11));
+    this.turning = Math.max(0, this.turning - (f.state === 'attack' ? 0.3 : f.state === 'dash' ? 1 / 8 : 1 / 11));
     if (this.wasAir && f.grounded) this.dipV += clamp(-this.fallV * 0.26, 0.1, 0.62);
     this.wasAir = !f.grounded;
     this.fallV = f.vy;
@@ -486,7 +486,13 @@ export class HumanBody {
     const mo = this.motion;
     const stepped = t !== this.lastFrame;
     mo.begin(f, t, foe);
-    const calm = smooth(mo.calm);
+    // How far the legs are driven by the ground covered. Standing at ease only counts once they have stopped.
+    const go = mo.gait.on;
+    const run = mo.gait.run;
+    const swing = mo.gait.swing;
+    const calm = smooth(mo.calm) * (1 - go);
+    // In a strike the body is loose: it goes past the end of the blow and settles back.
+    const loose = mo.strike > 0;
     // Tired or not, the chest moves less in the middle of a strike.
     const breath = mo.breath * (f.state === 'attack' || f.state === 'hitstun' ? 0.35 : 1);
     this.express(t);
@@ -520,13 +526,13 @@ export class HumanBody {
     // Standing at ease: taller, feet under the body, weight drifting from one leg to the other.
     const side = mo.drift(410, 1);
     const pelvis = new V(
-      mo.to('px', mix(j.hip.x, 0.05 + 0.24 * mo.drift(530, 2), calm)),
-      mo.to('py', mix(j.hip.y + (legV - L) * ext, legV * mix(0.985, 0.955, mo.ready) - 0.05 * Math.abs(side) + 0.07 * mo.ready * mo.bounce, calm)),
+      mo.to('px', mix(mix(j.hip.x, 0.35 * run, go), 0.05 + 0.24 * mo.drift(530, 2), calm), loose ? 0.8 : 1, loose),
+      mo.to('py', mix(mix(j.hip.y + (legV - L) * ext, legV * mix(0.955, 0.93, run) + mix(0.12, 0.42, run) * mo.gait.bob, go), legV * mix(0.985, 0.955, mo.ready) - 0.05 * Math.abs(side) + 0.07 * mo.ready * mo.bounce, calm), 1),
       mo.to('pz', 0.34 * side * calm) * (1 - even),
     );
     pelvis.y -= this.dip * g;
     const stride = (j.footN.x - j.footF.x) / L;
-    const hipYaw = mo.to('hipYaw', mix(clamp(-24 + 26 * stride, -52, 22), -14 + 4 * mo.drift(610, 3), calm)) * (1 - even);
+    const hipYaw = mo.to('hipYaw', mix(mix(clamp(-24 + 26 * stride, -52, 22), -8 + 9 * swing, go), -14 + 4 * mo.drift(610, 3), calm), loose ? 0.75 : 1, loose) * (1 - even);
 
     // ---- chest: turns into the reach of whichever hand is ahead
     const pinN = this.pin('handN');
@@ -534,14 +540,14 @@ export class HumanBody {
     const lead = (j.handN.x - j.handF.x) / A;
     let chestYaw = clamp(-32 + 62 * lead, -66, 40);
     // The chest follows the hips a moment later, and the head after that, as in any real movement.
-    chestYaw = mo.to('chestYaw', mix(chestYaw, -27 + 4 * mo.drift(470, 4), calm), 0.85) * (1 - even);
+    chestYaw = mo.to('chestYaw', mix(mix(chestYaw, -10 - mix(8, 17, run) * swing, go), -27 + 4 * mo.drift(470, 4), calm), loose ? 0.65 : 0.85, loose) * (1 - even);
     chestYaw = clamp(chestYaw, hipYaw - 48, hipYaw + 48);
-    const lean = mo.to('lean', mix(flat.t, mix(1, 7, mo.ready) + 1.2 * mo.drift(390, 5), calm), 0.9) + this.sway * mix(0.4, 1, g);
+    const lean = mo.to('lean', mix(mix(flat.t, mix(3, 17, run) * (mo.gait.speed < 0 ? -0.3 : 1), go), mix(1, 7, mo.ready) + 1.2 * mo.drift(390, 5), calm), loose ? 0.7 : 0.9, loose) + this.sway * mix(0.4, 1, g);
 
     const place = (yaw: number, tilt: number) => qAxis(0, 0, 1, -tilt).multiply(qAxis(0, 1, 0, yaw)).multiply(FACE);
     const qp = place(hipYaw, lean * 0.35);
     // The hips tip a little toward the lifted leg.
-    qp.premultiply(qAxis(1, 0, 0, mo.to('hipRoll', mix(clamp((j.footN.y - j.footF.y) * -1.6, -9, 9), 3.2 * side, calm)) * (1 - even)));
+    qp.premultiply(qAxis(1, 0, 0, mo.to('hipRoll', mix(clamp((j.footN.y - j.footF.y) * -1.6, -9, 9) * (1 - go), 3.2 * side, calm)) * (1 - even)));
     const q1 = place(hipYaw + (chestYaw - hipYaw) * 0.33, lean * 0.6);
     const q2 = place(hipYaw + (chestYaw - hipYaw) * 0.68, lean * 0.85 - breath * 0.9);
     // The model's chest bends forward at rest less than a fighter's guard does.
@@ -567,23 +573,35 @@ export class HumanBody {
       const air = sh + (kick ? 8 : -34);
       const kickPin = this.pin(s === 'R' ? 'footN' : 'footF');
       const raw = clamp(air * off, -88, 150);
-      const pitch = mix(mo.to('pitch' + s, raw * (1 - calm)), raw, kickPin);
+      let pitch = mix(mo.to('pitch' + s, raw * (1 - calm)), raw, kickPin);
       // The two feet settle one after the other, and a foot that has to travel along the floor is picked up.
       const fw = calm > 0 && s === 'L' ? 0.7 : 1;
-      const fx = mix(mo.to('fx' + s, mix(pt.x * wide, s === 'R' ? 1.3 : -1.4, calm), fw), pt.x * wide, kickPin);
-      const fy = mix(mo.to('fy' + s, planted ? Math.max(0, pt.y) : pt.y), pt.y, kickPin);
+      let fx = mix(mo.to('fx' + s, mix(pt.x * wide, s === 'R' ? 1.3 : -1.4, calm), fw), pt.x * wide, kickPin);
+      let fy = mix(mo.to('fy' + s, planted ? Math.max(0, pt.y) : pt.y), pt.y, kickPin);
+      if (go > 0) {
+        const w = mo.gait.foot(s === 'R');
+        const k = smooth(go);
+        fx = mix(fx, w.x, k);
+        fy = mix(fy, w.y, k);
+        pitch = mix(pitch, w.pitch, k);
+        if (go === 1) {
+          mo.put('fx' + s, fx);
+          mo.put('fy' + s, fy);
+          mo.put('pitch' + s, pitch);
+        }
+      }
       if (stepped) {
-        const fast = planted && f.state !== 'attack' ? clamp((Math.abs(fx - this.lastFoot[s]) - 0.04) * 3.2, 0, 0.75) : 0;
+        const fast = planted && f.state !== 'attack' && go < 1 ? clamp((Math.abs(fx - this.lastFoot[s]) - 0.04) * 3.2, 0, 0.75) : 0;
         this.lift[s] += (fast - this.lift[s]) * 0.4;
         this.lastFoot[s] = fx;
       }
       step[s] = { x: fx, y: (planted ? Math.max(0, fy) : fy) + this.lift[s], pitch };
     }
     for (const q of ['x', 'y', 'pitch'] as const) [step.R[q], step.L[q]] = pair(step.R[q], step.L[q]);
-    const [outR, outL] = [mix(-mix(8, 26, g), -13, even), mix(mix(8, 0, g), 13, even)];
+    const [outR, outL] = [mix(-mix(8, mix(26, 7, go), g), -13, even), mix(mix(8, 5 * go, g), 13, even)];
     for (const s of SIDES) {
       footQ[s] = qAxis(0, 0, 1, step[s].pitch).multiply(qAxis(0, 1, 0, s === 'R' ? outR : outL)).multiply(FACE);
-      const z = SGN[s] * (mix(1, 1.25, g) + 0.3 * calm) * S;
+      const z = SGN[s] * (mix(1, 1.25, g) + 0.3 * calm) * mix(1, mix(0.7, 0.42, run), go) * S;
       ankles[s] = new V(step[s].x, step[s].y, z).add(new V(0, sole, 0).applyQuaternion(footQ[s]).setZ(0));
     }
     // Move the hips if a leg cannot reach its foot. Both legs get a say.
@@ -620,10 +638,11 @@ export class HumanBody {
     for (const s of SIDES) {
       const a = arms[s];
       clavQ[s] = qc.clone();
+      const near = s === 'R' ? 1 : 0;
       const base = shoulderAt(s);
       // Raise and push the collarbone with the arm, as a real shoulder does.
-      const rise = mo.to('rise' + s, clamp(mix((a.hand.y - a.sh.y) / A, mix(-0.4, -0.2, mo.ready), calm), -0.4, 1));
-      const push = mo.to('push' + s, clamp(mix((a.hand.x - a.sh.x) / A, 0.25 * mo.ready, calm), -0.7, 1));
+      const rise = mo.to('rise' + s, clamp(mix(mix((a.hand.y - a.sh.y) / A, -0.4, go), mix(-0.4, -0.2, mo.ready), calm), -0.4, 1));
+      const push = mo.to('push' + s, clamp(mix(mix((a.hand.x - a.sh.x) / A, (near ? -0.5 : 0.5) * swing, go), 0.25 * mo.ready, calm), -0.7, 1));
       clavQ[s].premultiply(qAxis(1, 0, 0, -SGN[s] * (Math.max(0, rise) * 22 + breath * 3.4))).premultiply(qAxis(0, 1, 0, SGN[s] * push * 14));
       const free = new V(base.x + (a.hand.x - a.sh.x) * 0.96, base.y + (a.hand.y - a.sh.y) * 0.96, 0);
       // The arm that is not striking pulls back to the ribs, elbow behind, as a boxer's does. The
@@ -636,13 +655,16 @@ export class HumanBody {
         free.x += (rx - free.x) * back * high;
         free.y += (ry - free.y) * back * high;
       }
+      // Walking arms swing nearly straight. Running arms are bent: the fist comes up in front and passes the hip behind.
+      const sw = near ? -swing : swing;
+      const wx = mix(0.35 + 1.5 * sw, 0.75 + 2.35 * sw, run);
+      const wy = mix(-4.85 + 0.25 * sw * sw, -2.75 + 1.25 * sw, run);
       // At ease the arms hang a little bent. With the other fighter close they come up to a loose guard.
-      const near = s === 'R' ? 1 : 0;
       const ez = 0.16 * mo.drift(near ? 290 : 350, 6 + near);
       const ex = mix(near ? 0.75 : 0.55, near ? 2.75 : 1.9, mo.ready) + ez;
       const ey = mix(near ? -4.75 : -4.85, near ? -1.25 : 0.05, mo.ready) + ez * 0.5;
-      const hx = base.x + mo.to('hx' + s, mix(free.x - base.x, ex, calm), 0.9);
-      const hy = base.y + mo.to('hy' + s, mix(free.y - base.y, ey, calm), 0.9) + breath * 0.12;
+      const hx = base.x + mo.to('hx' + s, mix(mix(free.x - base.x, wx, go), ex, calm), loose ? 0.7 : 0.9, loose);
+      const hy = base.y + mo.to('hy' + s, mix(mix(free.y - base.y, wy, go), ey, calm), loose ? 0.7 : 0.9, loose) + breath * 0.12;
       const x = hx + (a.hand.x - hx) * a.pin;
       const y = hy + (a.hand.y - hy) * a.pin;
       const reach = clamp(Math.hypot(a.hand.x - a.sh.x, a.hand.y - a.sh.y) / A, 0, 1);
@@ -727,7 +749,7 @@ export class HumanBody {
       const h = hipOf(s);
       const fk = feet[s];
       const m2 = { x: (fk.hip.x + fk.pt.x) / 2, y: (fk.hip.y + fk.pt.y) / 2 };
-      const kp = new V(mo.to('kx' + s, (fk.knee.x - m2.x) * (1 - calm)), mo.to('ky' + s, (fk.knee.y - m2.y) * (1 - calm)), 0).multiplyScalar(1.2).add(new V(0.55, 0.12, SGN[s] * mix(0.24, 0.42, g)));
+      const kp = new V(mo.to('kx' + s, (fk.knee.x - m2.x) * (1 - calm) * (1 - go)), mo.to('ky' + s, (fk.knee.y - m2.y) * (1 - calm) * (1 - go)), 0).multiplyScalar(1.2).add(new V(0.55, 0.12, SGN[s] * mix(0.24, 0.42, g)));
       const lk = reachIK(h, ankles[s], thigh, shin, kp);
       const t0 = new V().subVectors(r0['shin' + s], r0['thigh' + s]);
       const s0 = new V().subVectors(r0['foot' + s], r0['shin' + s]);

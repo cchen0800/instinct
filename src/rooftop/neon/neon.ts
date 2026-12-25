@@ -17,7 +17,10 @@ export class Neon {
   private canyon: Canyon;
   private sky = nightSky();
   private wet: ReturnType<typeof rain>;
-  private post: Post;
+  lite(on: boolean): void {
+    this.post.lite = on;
+  }
+  readonly post: Post;
   private cube = { value: null as THREE.CubeTexture | null };
   private mirrored = false;
   private preset: Preset;
