@@ -11,6 +11,7 @@ One line for each pass: round, what, number before and after, kept or undone.
 | 4 | 3 Movement | With keys a tap is one short step (Granite 50 to 8 units), a stop takes 5 or 6 steps and a turn 4 to 7; Granite keeps 68% of his ground speed, for keys, sticks and the CPU | FEEL 119 | FEEL 145 | kept |
 | 5 | 4 Coming in | Each of the seven fighters acts out an own entrance, one after the other, with sound and light; the camera goes to each and glides back (`src/sim/entrances.ts`); the return platform glides down 34 units | FEEL 145 | FEEL 159 | kept |
 | 6 | 5 ROB | TALOS is now ROB: a new toy-robot body in both looks, R.O.B.'s move names, and the rules he lacked: a down throw that buries, a gyro that keeps its charge, spins on the spot and can be picked up, a beam that bends and bounces, a longer spin, fuel that refills in 1.5 seconds. His entrance: the parts fall from the sky and lock together | 114 tests | 120 tests, FEEL 159 | kept |
+| 7 | 6 Each fighter | Even fights: KESTREL's hits do 84% and HARRIER's 115% of their damage, ROB's and WRAITH's CPUs attack more (`POWER` in `src/sim/tempo.ts`) | CPU wins 26% to 80% | 37% to 60% | kept |
 
 ## Decided for Chris
 - **The old bronze TALOS body is gone from the classic game too.** ROB looks the same in both. The old file is in git history (`src/render3d/robot-body.ts`).
@@ -23,6 +24,7 @@ One line for each pass: round, what, number before and after, kept or undone.
 - **Granite is slower for everyone, the CPU too,** so he feels the same whoever plays him. One line in `src/sim/tempo.ts` (`FEET`).
 - **A direction key still held after a landing or an attack walks for 7 steps, then runs.** Before, it only walked.
 - **In the air, letting go of the direction key slows a fighter down sooner** than in Smash, so he lands where you aim. Sticks are unchanged.
+- **KESTREL hits 16% softer and HARRIER 15% harder** than their Smash models, so CPU fights are even. To undo: `POWER` in `src/sim/tempo.ts`.
 
 ## Did not work
 
@@ -34,4 +36,4 @@ One line for each pass: round, what, number before and after, kept or undone.
 - **Entrances** are data: `src/sim/entrances.ts`. A new fighter can bring its own with `enter` in its character file.
 - **Machine bodies** share `src/render3d/machine.ts` (worn metal, a kit of parts, pictures between steps). `rob-body.ts` is the model to copy for POCKET. `src/rooftop/world.ts` (`Actor`) picks the body for the lifelike maps, `src/render3d/fighter-view.ts` for the classic look.
 - **The cloud-headed body** is ready under the id `cirrus` (`src/rooftop/human.ts`, `attack-fx.ts`, `particles.ts`). It needs a fighter with that id, made from `src/characters/volt.ts`.
-- **Balance now** (CPU 9 against CPU 9): kestrel 80%, vesper 62, blaze 61, granite 55, wraith 34, ROB 32, harrier 26. The goal is 35 to 65 for each.
+- **Balance now** (CPU 9 against CPU 9): kestrel 60%, vesper 60, blaze 55, granite 52, harrier 43, wraith 42, ROB 37. The goal is 35 to 65 for each.
