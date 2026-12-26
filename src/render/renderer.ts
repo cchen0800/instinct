@@ -509,6 +509,7 @@ export class Renderer {
         ctx.stroke();
         break;
       }
+      case 'breath':
       case 'radio': {
         // Radio waves: three arcs, one behind the other, that open as they fly.
         const way = Math.sign(p.vx) || 1, open = Math.min(1, p.age / 9), fade = Math.min(1, p.life / 6);

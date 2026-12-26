@@ -299,6 +299,44 @@ const R: Record<string, Recipe> = {
       v.noise({ kind: 'crackle', a: 0.001, d: 0.06, peak: 0.3, filter: { type: 'highpass', f: 3000 } });
     },
   },
+  // TWENTY's rifle: a hard crack, a short thump behind it, and the case that falls.
+  shoot_bullet: {
+    vol: 1.5, sat: true, wet: 0.16, jit: 0.06,
+    fn: (v) => {
+      v.noise({ kind: 'white', a: 0.0004, d: 0.018, peak: 0.42, filter: { type: 'bandpass', f: 2600, q: 0.7 }, shape: 'hard', drive: 1.4 });
+      v.tone({ type: 'triangle', f: 420, f1: 80, glide: 0.04, a: 0.0006, d: 0.04, peak: 0.34, shape: 'soft', drive: 1 });
+      v.noise({ kind: 'brown', at: 0.006, a: 0.002, d: 0.08, peak: 0.24, filter: { type: 'lowpass', f: 900, env: [[0.12, 200]], q: 0.9 } });
+      bell(v, 4300, [1, 2.4], [0.03, 0.02], 0.05, { at: 0.13 });
+    },
+  },
+  // GLYPH's letters: three dry strokes of a typewriter and a breath of air.
+  shoot_letter: {
+    vol: 1.9, wet: 0.1, jit: 0.08,
+    fn: (v) => {
+      for (let i = 0; i < 3; i++) {
+        v.noise({ kind: 'white', at: i * 0.028, a: 0.0004, d: 0.012, peak: 0.34, filter: { type: 'bandpass', f: 3400 - i * 500, q: 1.6 } });
+        v.tone({ type: 'triangle', at: i * 0.028, f: 520 - i * 70, f1: 210, glide: 0.02, a: 0.0006, d: 0.018, peak: 0.16 });
+      }
+      whoosh(v, 0.1, 1900, 0.14);
+    },
+  },
+  // POCKET's antenna: a warm chirp between two stations, with a little static.
+  shoot_radio: {
+    vol: 1.15, wet: 0.18, jit: 0.03,
+    fn: (v) => {
+      v.tone({ type: 'sine', f: 620, f1: 1240, glide: 0.09, a: 0.004, hold: 0.05, d: 0.12, peak: 0.2, vib: [26, 70] });
+      v.tone({ type: 'triangle', f: 310, f1: 620, glide: 0.09, a: 0.004, hold: 0.04, d: 0.09, peak: 0.14 });
+      v.noise({ kind: 'pink', a: 0.004, d: 0.07, peak: 0.16, filter: { type: 'bandpass', f: 1800, env: [[0.12, 3200]], q: 3 } });
+    },
+  },
+  // CIRRUS blows: air only.
+  shoot_breath: {
+    vol: 2.2, wet: 0.14, jit: 0.07,
+    fn: (v) => {
+      v.noise({ kind: 'pink', a: 0.012, d: 0.1, peak: 0.36, filter: { type: 'bandpass', f: 900, env: [[0.05, 2300], [0.2, 700]], q: 1.3 } });
+      v.noise({ kind: 'white', a: 0.02, d: 0.05, peak: 0.08, filter: { type: 'highpass', f: 5200 } });
+    },
+  },
   shoot_blade: {
     vol: 1.48, wet: 0.2, jit: 0.04,
     fn: (v) => {

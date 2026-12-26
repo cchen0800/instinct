@@ -359,7 +359,7 @@ export class Particles {
       if (oid === 'wraith' && (p.def.look === 'shell' || (p.def.look === 'bomb' && Math.hypot(p.vx, p.vy) > 0.35))) {
         this.add(3, p.x - p.vx * 0.4, p.y - p.vy * 0.4, { z: 2, vx: -p.vx * 0.15 + (this.rnd() - 0.5) * 0.25, vy: (this.rnd() - 0.5) * 0.25, life: 11 + this.rnd() * 8, size: 2.0, grow: -0.09, r: this.rnd() < 0.35 ? 2.8 : 0.35, g: this.rnd() < 0.35 ? 0.3 : 1.7, b: this.rnd() < 0.35 ? 1.5 : 3.2, a: 0.72 });
         if (this.light.intensity < 220) this.flash(p.x, p.y, 220, 0.2, 0.72, 1.0);
-      } else if (oid === 'cirrus' && (p.def.look === 'laser' || p.def.look === 'rock')) {
+      } else if (p.def.look === 'breath') {
         this.add(3, p.x, p.y, { z: 2, vx: -p.vx * 0.08 + (this.rnd() - 0.5) * 0.2, vy: (this.rnd() - 0.5) * 0.2, life: 10, size: 1.5, grow: 0.05, r: 1.0, g: 0.93, b: 0.94, a: 0.4 });
         if (this.light.intensity < 180) this.flash(p.x, p.y, 60, 1.0, 0.86, 0.90);
       } else if (oid === 'granite' && p.def.look === 'fireball') {

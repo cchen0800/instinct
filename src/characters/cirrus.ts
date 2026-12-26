@@ -21,12 +21,13 @@ const rename = (id: string, name: string): string => NAMES[id] ?? WORDS.reduce((
 
 /** Lightning becomes wind. */
 const soft = <T extends { fx?: HitboxDef['fx'] }>(h: T): T => (h.fx === 'elec' ? { ...h, fx: 'wind' } : h);
-const shot = (p: ProjectileDef): ProjectileDef => ({ ...p, id: 'breath', color: '#ffd0e6', hit: soft(p.hit) });
-const SOUND: Record<string, string> = { zap: 'dodge', elec: 'whirl', charge: 'whirl' };
+const shot = (p: ProjectileDef): ProjectileDef => ({ ...p, id: 'breath', look: 'breath', color: '#ffd0e6', hit: soft(p.hit) });
+const SOUND: Record<string, string> = { elec: 'whirl', charge: 'whirl' };
 const own = (id: string, mv: MoveDef): MoveDef => ({
   ...mv, name: rename(id, mv.name), hit: mv.hit.map(soft),
   ...(mv.shoot ? { shoot: mv.shoot.map(([f, p]) => [f, shot(p)] as const) } : {}),
-  ...(mv.sfx ? { sfx: mv.sfx.map(([f, s]) => [f, SOUND[s] ?? s] as const) } : {}),
+  // The shot brings its own sound.
+  ...(mv.sfx ? { sfx: mv.sfx.filter(([, s]) => s !== 'zap').map(([f, s]) => [f, SOUND[s] ?? s] as const) } : {}),
 });
 const moves = Object.fromEntries(Object.entries(VOLT.moves).map(([id, mv]) => [id, own(id, mv)]));
 

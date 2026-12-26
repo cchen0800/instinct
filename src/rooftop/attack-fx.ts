@@ -292,7 +292,7 @@ export function drawCustomShot(ctx: Ctx, p: Projectile, t: number): boolean {
   }
 
   // Cirrus: a puff of breath. A round cloud in front, three smaller ones trailing, thin lines of wind beside it.
-  if (id === 'cirrus' && d.look === 'laser') {
+  if (d.look === 'breath') {
     const way = Math.sign(p.vx) || 1, r = d.r * 1.5, fade = Math.min(1, p.life / 7), open = Math.min(1, 0.6 + p.age / 12);
     ctx.save();
     ctx.translate(p.x, p.y);
