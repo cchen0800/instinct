@@ -31,7 +31,7 @@ export type StateId =
   | 'spotDodge' | 'roll' | 'airDodge'
   | 'hitstun' | 'tumble' | 'knockdown' | 'downWait' | 'getup' | 'getupRoll' | 'tech' | 'techRoll'
   | 'ledgeHang' | 'ledgeClimb' | 'ledgeRoll'
-  | 'grabHold' | 'grabbed' | 'grabRelease'
+  | 'grabHold' | 'grabbed' | 'grabRelease' | 'buried'
   | 'helpless' | 'dead' | 'respawn' | 'taunt' | 'victory';
 
 type Btn = 'attack' | 'special' | 'jump' | 'shield' | 'grab' | 'taunt' | 'smash';
@@ -232,6 +232,12 @@ export class Fighter {
   /** Height the return platform still has to come down. */
   private sinkFrom = 0;
 
+  /** Steps since the match began, and how many of them on the ground. */
+  steps = 0;
+  groundSteps = 0;
+  /** Height of the floor a buried fighter is stuck in. */
+  private floorY = 0;
+
   // respawn
   respawnTimer = 0;
   dizzyLen = 0;
@@ -352,12 +358,13 @@ export class Fighter {
       this.techLockout = TECH_LOCKOUT;
     }
     // Mash out of grabs and dizziness: buttons count more than stick flicks.
-    if (this.state === 'grabbed' || this.state === 'dizzy') {
+    if (this.state === 'grabbed' || this.state === 'dizzy' || this.state === 'buried') {
       let buttons = 0;
       for (const b of BUTTONS) if (this.age[b] === 0) buttons++;
       const sticks = this.flickAgeX === 0 || this.flickAgeY === 0 ? 1 : 0;
       if (buttons + sticks > 0) {
         if (this.state === 'grabbed' && this.grabbedBy) this.grabbedBy.grabTimer -= GRAB_MASH_BUTTON * buttons + GRAB_MASH_STICK * sticks;
+        if (this.state === 'buried') this.stunLen -= 3 * buttons + 2 * sticks;
         if (this.state === 'dizzy') this.dizzyLen -= 5.4 * buttons + 3 * sticks;
       }
     }
@@ -532,6 +539,8 @@ export class Fighter {
 
   update(m: Match, inp: InputFrame): void {
     this.readInput(inp);
+    this.steps++;
+    if (this.grounded) this.groundSteps++;
     if (this.state === 'dead') return;
     if (this.comboTimer > 0 && --this.comboTimer === 0) this.comboCount = 0;
     if (this.hitlag > 0) {
@@ -671,6 +680,9 @@ export class Fighter {
         return;
       case 'grabHold': return this.stGrabHold(m);
       case 'grabbed':
+        return;
+      case 'buried':
+        if (this.sf >= this.stunLen) this.unbury();
         return;
       case 'grabRelease':
         if (this.sf >= GRAB_RELEASE) this.go(this.grounded ? 'idle' : 'air');
@@ -1276,6 +1288,11 @@ export class Fighter {
       const holding = inp.attack || inp.smash || Math.hypot(inp.cx, inp.cy) > 0.5 || (!!mv.special && inp.special);
       if (holding && this.chargeFrames < (mv.charge?.max ?? 60)) {
         this.chargeFrames++;
+        if (mv.keepCharge && this.grounded && this.pressed('shield')) {
+          mv.keepCharge(this, this.chargeFrames / (mv.charge?.max ?? 60));
+          this.go('shield');
+          return;
+        }
         if (this.chargeFrames % 10 === 1) m.emit({ t: 'charge', v: this.id, x: this.x, y: this.centerY() });
         return;
       }
@@ -1808,6 +1825,24 @@ export class Fighter {
     v.vx = v.vy = v.kbx = v.kby = 0;
   }
 
+  /** Stuck in the floor up to the waist. Pressing buttons gets him out sooner. */
+  bury(floor: number, steps: number): void {
+    this.floorY = floor;
+    this.stunLen = steps;
+    this.vx = this.vy = this.kbx = this.kby = 0;
+    this.grounded = false;
+    this.y = floor - this.attrs.height * 0.45;
+    this.go('buried');
+  }
+
+  /** Out of the floor with a small hop. */
+  private unbury(): void {
+    this.y = this.floorY + 0.1;
+    this.vy = 1.5;
+    this.intan = 8;
+    this.go('air');
+  }
+
   // ------------------------------------------------------------ respawn
 
   private stRespawn(m: Match): void {
@@ -1849,7 +1884,7 @@ export class Fighter {
     const st = this.state;
     this.disp = null;
 
-    if (st === 'ledgeHang' || st === 'grabbed' || st === 'respawn' || st === 'entrance' || st === 'victory') {
+    if (st === 'ledgeHang' || st === 'grabbed' || st === 'buried' || st === 'respawn' || st === 'entrance' || st === 'victory') {
       this.decayKb(1);
       return;
     }
@@ -1983,7 +2018,7 @@ export class Fighter {
 
   private collide(m: Match): void {
     const st = this.state;
-    if (st === 'ledgeHang' || st === 'grabbed' || st === 'respawn' || st === 'ledgeClimb' || st === 'ledgeRoll' || st === 'entrance') return;
+    if (st === 'ledgeHang' || st === 'grabbed' || st === 'buried' || st === 'respawn' || st === 'ledgeClimb' || st === 'ledgeRoll' || st === 'entrance') return;
     if (st === 'attack' && this.moveId === 'ledgeAttack' && this.mf <= this.climbLen) return;
     const stage = m.stage;
     const a = this.attrs;
@@ -2319,6 +2354,7 @@ export class Fighter {
 
   /** Called by combat when this fighter takes a launching hit. */
   takeLaunch(launch: PendingLaunch, hitlag: number): void {
+    if (this.state === 'buried') this.y = this.floorY + 0.1;
     if (this.ledge) this.releaseLedge();
     if (this.grabbing) {
       const v = this.grabbing;
@@ -2341,10 +2377,8 @@ export class Fighter {
     this.fastFalling = false;
     this.ledgeEligible = true;
     this.airDodged = false;
-    // Being hit gives the specials that work once per airtime back. TALOS's fuel still needs a landing.
-    const fuel = this.usedOnce.has('thrusterFuel');
+    // Being hit gives the specials that work once per airtime back.
     this.usedOnce.clear();
-    if (fuel) this.usedOnce.add('thrusterFuel');
     this.shortHop = false;
     this.queuedAerial = false;
     this.queuedDir = null;
@@ -2443,6 +2477,8 @@ export class Fighter {
         return { key: 'grabHold', def: this.anim('grabHold'), frame: this.sf, blend: 3 };
       case 'grabbed':
         return { key: 'grabbed', def: this.anim('grabbed'), frame: this.sf, blend: 2 };
+      case 'buried':
+        return { key: 'buried', def: this.anim('dizzy'), frame: this.sf * 1.6, blend: 3 };
       case 'grabRelease':
         return { key: 'hurt', def: this.anim('hurt'), frame: this.sf, blend: 2 };
       case 'helpless':

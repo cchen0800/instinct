@@ -150,7 +150,7 @@ export class RooftopAttackFx {
       } else if (e.t === 'hit' && (e.dmg >= 7 || e.kb >= 70 || e.sweet)) {
         const atk = m.fighters[e.a]?.char.id;
         if (atk === 'wraith') this.items.push({ kind: 'flareHit', x: e.x, y: e.y, r: 4.5 + e.dmg * 0.42, ang: e.ang, age: 0, max: 14 });
-        else if (atk === 'talos') this.items.push({ kind: 'cirrusHit', x: e.x, y: e.y, r: 5.0 + e.dmg * 0.45, ang: e.ang, age: 0, max: 16 });
+        else if (atk === 'cirrus') this.items.push({ kind: 'cirrusHit', x: e.x, y: e.y, r: 5.0 + e.dmg * 0.45, ang: e.ang, age: 0, max: 16 });
         else if (atk === 'granite') this.items.push({ kind: 'veilHit', x: e.x, y: e.y, r: 5.5 + e.dmg * 0.48, ang: e.ang, age: 0, max: 17 });
       }
     }
@@ -248,7 +248,6 @@ export class RooftopAttackFx {
 /** The fighter whose look a shot has, by the shot's name. */
 export function shotStyle(id: string): string {
   if (id === 'grenade' || id === 'c4' || id === 'missile' || id === 'mortar' || id === 'rotor') return 'wraith';
-  if (id === 'ray' || id === 'superRay' || id === 'top') return 'talos';
   return id === 'magma' ? 'granite' : '';
 }
 
@@ -280,7 +279,7 @@ export function drawCustomShot(ctx: Ctx, p: Projectile, t: number): boolean {
   }
 
   // Cirrus: cinema-grade luminous white-magenta plasma lance (ray / superRay)
-  if (id === 'talos' && d.look === 'laser') {
+  if (id === 'cirrus' && d.look === 'laser') {
     const ux = Math.sign(p.vx) || 1;
     const big = d.id === 'superRay';
     const len = big ? 15.5 : 10.5;
@@ -332,7 +331,7 @@ export function drawCustomShot(ctx: Ctx, p: Projectile, t: number): boolean {
   }
 
   // Cirrus: soft billowing rose-pink & cream cumulus cyclone orb (`top`)
-  if (id === 'talos' && d.look === 'rock') {
+  if (id === 'cirrus' && d.look === 'rock') {
     const r = d.r;
     ctx.save();
     ctx.translate(p.x, p.y);
@@ -442,7 +441,7 @@ export function drawAttackOverlays(ctx: Ctx, m: Match, t: number): void {
       ctx.fill();
       ctx.restore();
     }
-    if (id !== 'wraith' && id !== 'talos' && id !== 'granite') continue;
+    if (id !== 'wraith' && id !== 'cirrus' && id !== 'granite') continue;
     const mv = f.moveId;
     const mf = f.mf;
     const face = f.facing;
@@ -543,7 +542,7 @@ export function drawAttackOverlays(ctx: Ctx, m: Match, t: number): void {
     }
 
     // ------------------------------------------------------------ CIRRUS (talos)
-    else if (id === 'talos') {
+    else if (id === 'cirrus') {
       drawRibbon(ctx, f, '#ff3d90', '#ffd0e6', '#fffaf2', 1.0);
       if (mv === 'fsmash' && mf >= 14 && mf <= 29) {
         const u = clamp((mf - 14) / 15, 0, 1);

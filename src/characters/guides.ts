@@ -57,13 +57,13 @@ export const GUIDES: Record<string, Guide> = {
   talos: {
     style: 'A heavy robot. Hard to launch, strong at long range, and returns from far away.',
     specials: [
-      ['{special}', 'Eye Ray', 'Fires a laser. It gets stronger the longer you wait between shots.'],
-      ['A or D + {special}', 'Rotor', 'Spins your arms. It hits many times and bounces projectiles back.'],
-      ['W + {special}', 'Thruster', 'Flies up for a long time. Hold a direction to steer. Fuel refills when you land.'],
-      ['S + {special}', 'Spinning Top', 'Sets a top on the floor that rolls into opponents.'],
+      ['{special}', 'Robo Beam', 'Fires a laser. Wait for the lamp on his head to light up. After 14 seconds it flashes, and the beam is much bigger. Hold W or S to bend it up or down.'],
+      ['A or D + {special}', 'Arm Rotor', 'Spins your arms. It hits many times and throws projectiles back. Press {special} again to spin longer.'],
+      ['W + {special}', 'Robo Burner', 'Flies up for as long as you hold it. The bar on his chest shows the fuel. It fills again on the ground.'],
+      ['S + {special}', 'Gyro', 'Rolls a spinning gyro along the floor. Hold to charge, and shield to keep the charge. Press it next to the gyro to pick it up.'],
     ],
     tips: [
-      'Throw the top, then attack while the opponent deals with it.',
+      'Throw the gyro, then attack while the opponent deals with it.',
       'Hold W + {special} longer to fly farther. Watch the fuel.',
       'You are big, so shield more and punish missed attacks.',
     ],

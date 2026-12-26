@@ -147,21 +147,24 @@ const BY_ID: Record<string, (c: CharacterDef) => Entrance> = {
     parts: [
       { n: 22, a: 'doubleJump', rate: 1.05, e: 'in', say: [[2, 'jump2']] },
       { n: 10, a: 'land', rate: 0.8, blend: 2, say: [[1, 'land']], fx: [[1, 'step']] },
-      { n: 41, a: 'taunt', from: 0, rate: 1.2, blend: 4, say: [[5, 'swordSwing']], fx: [[7, 'glint']] },
+      { n: 20, a: 'taunt', from: 0, blend: 4, say: [[5, 'swordSwing']], fx: [[7, 'glint']] },
+      // The taunt holds its last pose for a while. Here she goes on from the end of that rest.
+      { n: 18, a: 'taunt', from: 52, blend: 1 },
       { n: 14, a: 'idle', blend: 13 },
     ],
   }),
-  /** Comes down on its thrusters, folded, and unfolds. */
+  /** His parts come down out of the sky one by one and lock together (RobBody draws the parts apart). */
   talos: (c) => {
     const { A, L, hs, sh, tall } = body(c);
-    const shut: Pose = { ...tall, hip: [0, hs * 0.92], head: 18, armN: [A * 0.32, sh(hs) - A * 0.5], armF: [A * 0.24, sh(hs) - A * 0.52], face: 'closed' };
+    const shut: Pose = { ...tall, head: 14, armN: [A * 0.3, sh(hs) - A * 0.72], armF: [A * 0.2, sh(hs) - A * 0.74], face: 'closed' };
     const open: Pose = { ...tall, torso: -3, head: -8, armN: [A * 0.86, sh(hs) + A * 0.1], armF: [-A * 0.86, sh(hs) + A * 0.1], legN: [L * 0.2, 0], legF: [-L * 0.2, 0] };
     return {
-      start: [0, 58],
+      start: [0, 60],
       parts: [
-        { n: 40, a: act({ f: 0, p: shut }, { f: 40, p: shut }), e: 'out', say: [[1, 'boost'], [20, 'boost']], fx: [[1, 'jet'], [5, 'jet'], [9, 'jet'], [13, 'jet'], [17, 'jet'], [21, 'jet'], [25, 'jet'], [29, 'jet'], [33, 'jet'], [37, 'jet']] },
-        { n: 26, a: act({ f: 0, p: { ...shut, hip: [0, hs * 0.8] } }, { f: 6, p: shut, e: 'out' }, { f: 12, p: { ...shut, head: -6 }, e: 'inOut' }, { f: 17, p: open, e: 'outBack' }, { f: 26, p: open }), blend: 2, say: [[1, 'clang'], [12, 'ready']], fx: [[1, 'step'], [13, 'glint']] },
-        { n: 13, a: 'idle', blend: 12 },
+        { n: 16, a: act({ f: 0, p: shut }, { f: 16, p: shut }), e: 'in', say: [[1, 'whirl']] },
+        { n: 34, a: act({ f: 0, p: { ...shut, hip: [0, hs * 0.96] } }, { f: 6, p: shut, e: 'out' }, { f: 12, p: { ...shut, torso: 3 } }, { f: 18, p: shut }, { f: 24, p: { ...shut, torso: -2 } }, { f: 30, p: { ...shut, head: 20 } }, { f: 34, p: shut }), blend: 1, say: [[1, 'stomp'], [7, 'clang'], [14, 'clang'], [21, 'clang'], [29, 'clang']], fx: [[1, 'slam'], [21, 'glint']] },
+        { n: 22, a: act({ f: 0, p: shut }, { f: 5, p: { ...shut, head: -6 }, e: 'inOut' }, { f: 11, p: open, e: 'outBack' }, { f: 22, p: { ...open, torso: 0 }, e: 'inOut' }), blend: 2, say: [[4, 'ready']], fx: [[6, 'glint']] },
+        { n: 14, a: 'idle', blend: 13 },
       ],
     };
   },

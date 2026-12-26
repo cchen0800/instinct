@@ -348,7 +348,7 @@ export class Fantasy {
     shared.uEye.value.copy(cam.position);
     this.far.position.set(cam.position.x * 0.9, cam.position.y, cam.position.z);
     m.fighters.slice(0, 2).forEach((f, i) => {
-      const under = f.state !== 'dead' && f.y < -4 && Math.abs(f.x) < shared.uHalf.value + 1;
+      const under = f.state !== 'dead' && f.y < -4 && f.state !== 'buried' && f.state !== 'entrance' && Math.abs(f.x) < shared.uHalf.value + 1;
       shared.uWho.value[i].set(f.x, f.state === 'dead' ? 999 : f.y + (under ? 8 : 0), under ? 1 : 0, 0);
     });
     m.stage.plats.forEach((p, i) => this.slabs[i]?.position.set((p.x1 + p.x2) / 2, p.y, 0));

@@ -84,7 +84,7 @@ class Between {
 }
 
 /** Shield colors for the three fighters whose lifelike bodies do not wear their original colors. */
-const ROOF_GLOW: Record<string, string> = { wraith: '#4a9cff', talos: '#ff9ccb', granite: '#a45cff' };
+const ROOF_GLOW: Record<string, string> = { wraith: '#4a9cff', cirrus: '#ff9ccb', talos: '#ff6a4a', granite: '#a45cff' };
 
 export class Renderer {
   readonly canvas: HTMLCanvasElement;
@@ -593,6 +593,33 @@ export class Renderer {
         ctx.beginPath();
         ctx.ellipse(0, 0, d.r * 1.15, d.r * 0.5, 0, 0, Math.PI * 2);
         ctx.stroke();
+        break;
+      }
+      case 'gyro': {
+        // A spinning top seen from the side: the rim is a flat ellipse, and its marks run round it.
+        ctx.globalCompositeOperation = 'source-over';
+        const wob = Math.sin(p.age * 0.23) * 0.09;
+        ctx.translate(p.x, p.y - d.r * 0.1);
+        ctx.rotate(wob);
+        const r = d.r;
+        const metal = ctx.createLinearGradient(-r, 0, r, 0);
+        metal.addColorStop(0, '#4a4e54'); metal.addColorStop(0.35, '#e8eaea'); metal.addColorStop(0.6, '#9a9ea2'); metal.addColorStop(1, '#3a3d42');
+        ctx.fillStyle = metal;
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.12, -r * 0.9); ctx.lineTo(r * 0.12, -r * 0.9); ctx.lineTo(r * 0.3, -r * 0.1); ctx.lineTo(r * 0.06, r * 1.0); ctx.lineTo(-r * 0.06, r * 1.0); ctx.lineTo(-r * 0.3, -r * 0.1);
+        ctx.closePath(); ctx.fill();
+        const rim = ctx.createLinearGradient(-r, 0, r, 0);
+        rim.addColorStop(0, '#3c0b12'); rim.addColorStop(0.4, '#d2404c'); rim.addColorStop(1, '#4a0e16');
+        ctx.fillStyle = rim;
+        ctx.beginPath(); ctx.ellipse(0, r * 0.12, r * 1.06, r * 0.36, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = metal;
+        ctx.beginPath(); ctx.ellipse(0, r * 0.02, r * 0.98, r * 0.3, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(20,22,26,0.7)';
+        ctx.lineWidth = 0.14;
+        for (let i = 0; i < 3; i++) {
+          const a = p.age * 0.9 + (i * Math.PI * 2) / 3;
+          ctx.beginPath(); ctx.moveTo(Math.cos(a) * r * 0.3, r * 0.02 + Math.sin(a) * r * 0.09); ctx.lineTo(Math.cos(a) * r * 0.9, r * 0.02 + Math.sin(a) * r * 0.27); ctx.stroke();
+        }
         break;
       }
       case 'rock': {

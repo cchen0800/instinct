@@ -1,22 +1,22 @@
 // One fighter in 3D. Each frame it reads the fighter's 2D skeleton (the same joints that place the
 // hitboxes) and poses a body of simple flat shapes to match, so every existing animation carries over.
 // Most fighters use ShapeBody, which builds itself from the character's look and palette. A few
-// fighters have their own body: TALOS (a rigid robot), HARRIER (a hound with its bird)
+// fighters have their own body: ROB (a toy robot on a plinth), HARRIER (a hound with its bird)
 // and VESPER (a floating lamp-tending machine).
 import * as THREE from 'three';
 import type { Fighter } from '../sim/fighter.ts';
 import { type Joints, computeJoints } from '../sim/rig.ts';
 import { freezeShake } from '../render/shake.ts';
 import { HarrierBody } from './harrier-body.ts';
-import { RobotBody } from './robot-body.ts';
+import { RobBody } from './rob-body.ts';
 import { ShapeBody } from './shape-body.ts';
 import { VesperBody } from './vesper-body.ts';
 
-type Body = ShapeBody | RobotBody | HarrierBody | VesperBody;
+type Body = ShapeBody | RobBody | HarrierBody | VesperBody;
 
 /** Fighters with a body of their own. Everyone else uses ShapeBody. */
 const BODIES: Record<string, (f: Fighter) => Body> = {
-  talos: (f) => new RobotBody(f),
+  talos: (f) => new RobBody(f),
   harrier: (f) => new HarrierBody(f),
   vesper: (f) => new VesperBody(f),
 };

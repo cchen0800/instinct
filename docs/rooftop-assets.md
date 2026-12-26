@@ -180,3 +180,6 @@ The sky photo shows the Golden Gate Highlands in South Africa. Grass, the floati
 1. Put the source files in `assets/models/mh/` (git ignores this folder). The copies used on 2026-12-24 are there on this Mac.
 2. Make a Python environment with `numpy`, `scipy` and `Pillow`.
 3. Run `python tools/rooftop/build_fighter.py assets/models/mh src/assets/rooftop`. It takes about 15 seconds.
+
+## ROB's body
+Built in code for this game (`src/render3d/rob-body.ts`), from simple shapes. No model, texture or sound from a Nintendo game was used or downloaded.

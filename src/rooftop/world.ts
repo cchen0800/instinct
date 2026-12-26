@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import type { Camera } from '../render/camera.ts';
 import { freezeShake } from '../render/shake.ts';
 import { FighterView } from '../render3d/fighter-view.ts';
+import { RobBody } from '../render3d/rob-body.ts';
 import { VesperBody } from '../render3d/vesper-body.ts';
 import type { Fighter } from '../sim/fighter.ts';
 import type { Match } from '../sim/match.ts';
@@ -49,7 +50,8 @@ class Actor {
   readonly root = new THREE.Group();
   private human: HumanBody | null = null;
   private old: FighterView | null = null;
-  private lamp: VesperBody | null = null;
+  /** A machine with a body of its own. */
+  private lamp: VesperBody | RobBody | null = null;
   private blob: THREE.Mesh;
   readonly f: Fighter;
   lite = false;
@@ -64,8 +66,8 @@ class Actor {
   update(m: Match, t: number): void {
     const f = this.f;
     // Blaze and the three custom fighters wear the new body once loaded. Vesper has its own lamp body. Anyone else, or a failed load, keeps the original.
-    if (f.char.id === 'vesper') {
-      if (!this.lamp) this.root.add((this.lamp = new VesperBody(f, LAMP_BOOST[rooftop.city])).root);
+    if (f.char.id === 'vesper' || f.char.id === 'talos') {
+      if (!this.lamp) this.root.add((this.lamp = f.char.id === 'talos' ? new RobBody(f) : new VesperBody(f, LAMP_BOOST[rooftop.city])).root);
     } else {
       const state = humanState(f.char.id);
       if (state === 'ready') {

@@ -159,8 +159,8 @@ export interface HitboxDef {
   onlyAir?: boolean;
   /** Freeze the target in place instead of launching (multi-hit links). */
   link?: boolean;
-  /** Blocks and reflects projectiles. */
-  reflect?: boolean;
+  /** Blocks and reflects projectiles. A number is how much stronger they come back (1.4 if not given). */
+  reflect?: boolean | number;
   /** A sweet spot: shows a bigger hit spark. */
   sweet?: boolean;
 }
@@ -184,6 +184,8 @@ export interface ThrowDef {
   kbg: number;
   wi?: boolean;
   dir: 'fwd' | 'back';
+  /** Leaves the victim stuck in the floor instead of launching. */
+  bury?: boolean;
   /** Joint the victim is held at during the throw. */
   hold?: BoneRef;
 }
@@ -202,7 +204,7 @@ export interface ProjectileDef {
   hit: Omit<HitboxDef, 'f' | 'bone' | 'along' | 'x' | 'y' | 'r'>;
   /** Hits before vanishing (default 1). */
   pierce?: number;
-  look: 'fireball' | 'laser' | 'rock' | 'wave' | 'spark' | 'blade' | 'bomb' | 'shell' | 'hoop';
+  look: 'fireball' | 'laser' | 'rock' | 'wave' | 'spark' | 'blade' | 'bomb' | 'shell' | 'hoop' | 'gyro';
   color: string;
   /** Touching a fighter does nothing (bombs that only hurt when they explode). */
   noHit?: boolean;
@@ -273,6 +275,8 @@ export interface MoveDef {
   chargeMult?: number;
   /** Counts as a special move (for B-reversal and limits). */
   special?: boolean;
+  /** A shield during the charge ends the move and keeps the charge (0 to 1). */
+  keepCharge?: (f: Fighter, charge: number) => void;
   /** Damage dealt to shields multiplier. */
   shieldMult?: number;
   /** Press a button inside a frame window to cancel into another move (jab combos, multi-part specials). */

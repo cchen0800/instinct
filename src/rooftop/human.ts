@@ -100,7 +100,7 @@ const models = new Map<string, Model>([
     materials: flareMaterials,
     textures: [['coatN', flareCoatN, false], ['coatOrm', flareCoatOrm, false], ['grain', hideN, false], ['grainR', hideR, false], ['weave', denimN, false], ['weaveC', denimC, true], ['weaveR', denimR, false]],
   }],
-  ['talos', {
+  ['cirrus', {
     url: cirrusUrl,
     materials: cirrusMaterials,
     textures: [['skin', cirrusSkin, true], ['skinN', cirrusSkinN, false], ['clothN', cirrusClothN, false], ['clothOrm', cirrusClothOrm, false], ['grain', hideN, false], ['grainR', hideR, false], ['weave', denimN, false], ['weaveC', denimC, true], ['weaveR', denimR, false]],
@@ -440,7 +440,7 @@ export class HumanBody {
     this.size = f.char.id === 'granite' ? SIZE * 1.17 : SIZE;
     this.outfit = outfitOf(f);
     this.lastFacing = f.facing;
-    const style: Style = f.char.id === 'wraith' ? 'flare' : f.char.id === 'talos' ? 'cirrus' : f.char.id === 'granite' ? 'veil' : 'blaze';
+    const style: Style = f.char.id === 'wraith' ? 'flare' : f.char.id === 'cirrus' ? 'cirrus' : f.char.id === 'granite' ? 'veil' : 'blaze';
     this.motion = new Motion(f, style);
     this.model = cloneSkinned(kit.scene) as THREE.Group;
     // Change only Flare's drawing proportions, before solving where the feet and fists land.
@@ -461,7 +461,7 @@ export class HumanBody {
     // Blaze has two sets of clothes. The other bodies swap red and blue light for the second player.
     if (f.char.id !== 'blaze' && this.outfit === 'B') swapColors(this.mats);
     // Cirrus is mostly white, so the second one also wears a slate-blue shirt (written before the swap).
-    if (f.char.id === 'talos' && this.outfit === 'B') this.mats.linen?.color.setHex(0xc48a72);
+    if (f.char.id === 'cirrus' && this.outfit === 'B') this.mats.linen?.color.setHex(0xc48a72);
     const other = this.outfit === 'A' ? 'hairB' : 'hairA';
     this.model.traverse((o) => {
       if ((o as THREE.Bone).isBone) this.bone[o.name] = o as THREE.Bone;

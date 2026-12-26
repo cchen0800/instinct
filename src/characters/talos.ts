@@ -1,11 +1,11 @@
-// TALOS: the bronze guardian. A tall automaton of bronze plates on a stone frame, with a glowing eye.
-// Stiff, mechanical swings, an eye ray that grows stronger while it rests, a spinning rotor that
-// throws projectiles back, a long steerable thruster flight with fuel, and a spinning top that rolls.
-// Speeds, jumps and the timing, damage and launch of every move copy R.O.B. in Ultimate
-// (docs/smash-reference.md, sections 2 and 3.5).
+// ROB: a toy robot on a broad plinth (Chris, 2026-12-26: "make ROB just straight up rob with the exact same
+// move set as ROB"). The inside name stays `talos`, so saved choices still work.
+// Every speed, jump, timing, damage and launch is R.O.B.'s in Ultimate (docs/smash-reference.md, sections 2 and
+// 3.5). His specials: Robo Beam, Arm Rotor, Robo Burner and Gyro. src/sim/tempo.ts shortens the wind-ups.
 import type { Fighter } from '../sim/fighter.ts';
 import type { Match } from '../sim/match.ts';
 import { approach, clamp } from '../sim/math.ts';
+import type { Projectile } from '../sim/match.ts';
 import type { AnimDef, CharacterDef, HitboxDef, MoveDef, MoveScript, Pose, ProjectileDef, RigDef } from '../sim/types.ts';
 import { body, crouchPose, hb, kick, reach, stancePose, standardGetupAttack, standardGrabs, standardLedgeAttack, standardThrows } from './common.ts';
 
@@ -69,19 +69,29 @@ function spinRing(f: readonly [number, number], o: Omit<HitboxDef, 'f' | 'bone' 
 // ---------------------------------------------------------------- neutral special: the eye ray
 
 /**
- * The ray recharges while TALOS does not fire it. Ultimate (KH): the charge counter starts at 300
+ * The ray recharges while ROB does not fire it. Ultimate (KH): the charge counter starts at 300
  * frames at the start of a match, the normal ray needs 160 frames, the super ray 860.
  * Below 160 only the short burst at the eye comes out.
  */
 const RAY_READY = 160;
 const RAY_SUPER = 860;
 const RAY_START = 300;
+/** How far the beam can be aimed up or down, in degrees. The sources give no angle (approx). */
+const RAY_BEND = 15;
 /** Frame each fighter last fired, in match frames. */
 const rayShot = new WeakMap<Fighter, number>();
 function rayCharge(f: Fighter, m: Match): number {
   const last = rayShot.get(f);
   return last === undefined ? m.frame + RAY_START : m.frame - last;
 }
+
+/** For the lamp on his head: 0 empty, 1 ready, 2 the big beam is ready. It counts his own steps, not the match's. */
+export function beamLight(f: Fighter): number {
+  const last = rayLit.get(f);
+  const c = last === undefined ? RAY_START + f.steps : f.steps - last;
+  return c >= RAY_SUPER ? 2 : c >= RAY_READY ? 1 : 0;
+}
+const rayLit = new WeakMap<Fighter, number>();
 
 // Beam speed is not in the sources: 4.5 u/f (approx) lets the normal ray cross most of a stage in its 19 frames.
 const RAY_SPEED = 4.5;
@@ -123,10 +133,14 @@ const rayScript: MoveScript = (f, frame, m) => {
   if (!p || p.owner !== f || p.age !== 0) return;
   const c = rayCharge(f, m);
   rayShot.set(f, m.frame);
+  rayLit.set(f, f.steps);
+  // The stick bends the beam up or down. It bounces off the floor and flies on.
+  const aim = Math.abs(f.input.y) > 0.3 ? Math.sign(f.input.y) * RAY_BEND : 0;
   p.dead = true;
   m.projectiles.pop();
   if (c < RAY_READY) return;
-  m.spawnProjectile(f, c >= RAY_SUPER ? superRay : ray);
+  const def = c >= RAY_SUPER ? superRay : ray;
+  m.spawnProjectile(f, aim ? { ...def, ang: aim, bounce: def.speed * Math.sin((RAY_BEND * Math.PI) / 180) } : def);
   const q = m.projectiles[m.projectiles.length - 1];
   const at = eye(f);
   q.x = q.px = at.x;
@@ -134,56 +148,115 @@ const rayScript: MoveScript = (f, frame, m) => {
   q.y = q.py = Math.min(at.y, f.y + 12.5);
 };
 
-// ---------------------------------------------------------------- down special: the spinning top
+// ---------------------------------------------------------------- down special: the gyro
 
 /** Full charge on frame 98 (UFD): 6 frames to start charging, then 92 frames of charge. */
 const TOP_CHARGE_FROM = 6;
 const TOP_CHARGE_MAX = 92;
-// Rolling speed is not in the sources (approx). Ultimate's damage depends on the top's speed:
-// 6.1% uncharged up to 10.8% at full charge (SmashWiki).
+// Rolling speed is not in the sources (approx). Ultimate's damage depends on the gyro's speed:
+// 6.1% uncharged up to 10.8% at full charge, and 5% while it spins on the spot (SmashWiki).
 const TOP_SPEED_MIN = 1.2;
 const TOP_SPEED_MAX = 2.5;
 const TOP_DMG_MIN = 6.1;
 const TOP_DMG_MAX = 10.8;
+const TOP_DMG_IDLE = 5;
+/** How long it spins on the floor, uncharged and at full charge (approx), and how near he must be to pick it up. */
+const TOP_LIFE = [200, 420] as const;
+const TOP_REACH = 11;
+
+interface Dock {
+  /** His gyro on the stage, if there is one. */
+  out: Projectile | null;
+  /** Charge kept for the next throw, 0 to 1. */
+  kept: number;
+}
+const docks = new WeakMap<Fighter, Dock>();
+const dockOf = (f: Fighter): Dock => {
+  let d = docks.get(f);
+  if (!d) docks.set(f, (d = { out: null, kept: 0 }));
+  if (d.out?.dead || (d.out && d.out.owner !== f)) d.out = null;
+  return d;
+};
+/** True while his gyro is out on the stage. */
+export const topOut = (f: Fighter): boolean => !!dockOf(f).out;
+
+/** The gyro rolls, slows down and then spins on the spot. A fighter who touches it knocks it up a little. */
+function topTick(p: Projectile): void {
+  p.vx *= 0.978;
+  if (Math.abs(p.vx) < 0.12) p.vx = 0;
+  const k = clamp((Math.abs(p.vx) - 0.3) / (TOP_SPEED_MAX - 0.3), 0, 1);
+  p.dmgMult = (TOP_DMG_IDLE + (TOP_DMG_MAX - TOP_DMG_IDLE) * k) / TOP_DMG_MIN;
+  if (p.hitIds.size && p.age >= rested(p)) p.hitIds.clear();
+}
+const touched = new WeakMap<Projectile, { n: number; at: number }>();
+/** After a hit it cannot hit the same fighter again for half a second. */
+function rested(p: Projectile): number {
+  let t = touched.get(p);
+  if (!t) touched.set(p, (t = { n: 99, at: 0 }));
+  if (p.hitsLeft !== t.n) {
+    t.n = p.hitsLeft;
+    t.at = p.age + 30;
+    p.vy = 1.1;
+    p.vx *= -0.35;
+  }
+  return t.at;
+}
+
 const top: ProjectileDef = {
   id: 'top',
   r: 1.8,
-  life: 150,
+  life: TOP_LIFE[0],
   speed: TOP_SPEED_MIN,
   ang: 0,
   gravity: 0.14,
   maxFall: 2.2,
+  pierce: 4,
   // A tiny bounce keeps it on the floor: it rolls instead of vanishing on contact.
   bounce: 0.02,
-  look: 'rock',
-  color: '#c8913f',
+  look: 'gyro',
+  color: '#8f1f2a',
   // Launch values are not in the sources I read (approx).
   hit: { dmg: TOP_DMG_MIN, ang: 361, bkb: 40, kbg: 60, fx: 'normal' },
+  tick: topTick,
 };
 
 const topScript: MoveScript = (f, frame, m) => {
+  const d = dockOf(f);
+  if (frame === 2 && d.out) {
+    // One gyro at a time. Next to it he picks it up and puts it back in the dock, with its spin.
+    const p = d.out;
+    if (Math.abs(p.x - f.x) < TOP_REACH && Math.abs(p.y - f.y) < 9) {
+      d.kept = clamp(p.life / TOP_LIFE[1], 0.2, 1);
+      p.dead = true;
+      m.projectiles = m.projectiles.filter((q) => q !== p);
+      m.emit({ t: 'sfx', v: f.id, x: f.x, y: f.y, name: 'clang' });
+    }
+    f.endMove();
+    return;
+  }
+  if (frame === 3 && d.kept > 0) {
+    // A charge kept from before goes straight out.
+    f.chargeFrames = Math.round(d.kept * TOP_CHARGE_MAX);
+    f.chargeDone = true;
+    d.kept = 0;
+  }
   if (frame !== 9) return;
   const p = m.projectiles[m.projectiles.length - 1];
   if (!p || p.owner !== f || p.age !== 0) return;
-  // Only one top at a time: a second one fizzles.
-  if (m.projectiles.some((q) => q !== p && q.owner === f && q.def.id === 'top')) {
-    p.dead = true;
-    m.projectiles.pop();
-    return;
-  }
+  d.out = p;
   const k = clamp(f.chargeFrames / TOP_CHARGE_MAX, 0, 1);
-  const speed = TOP_SPEED_MIN + (TOP_SPEED_MAX - TOP_SPEED_MIN) * k;
-  p.vx = speed * f.facing;
+  p.vx = (TOP_SPEED_MIN + (TOP_SPEED_MAX - TOP_SPEED_MIN) * k) * f.facing;
   p.vy = f.grounded ? 0 : -0.6;
   p.y = p.py = f.y + top.r + 0.2;
   p.x = p.px = f.x + f.facing * 3.5;
+  p.life = Math.round(TOP_LIFE[0] + (TOP_LIFE[1] - TOP_LIFE[0]) * k);
   p.dmgMult = (TOP_DMG_MIN + (TOP_DMG_MAX - TOP_DMG_MIN) * k) / TOP_DMG_MIN;
 };
 
 // ---------------------------------------------------------------- up special: the thruster flight
 
-/** Fuel lasts up to 143 frames of flight (UFD). It refills when TALOS lands. */
-const FUEL_MAX = 143;
+/** Fuel lasts up to 143 frames of flight (UFD). */
+export const FUEL_MAX = 143;
 /** The flight always runs at least this long; after that it stops when special and up are let go. */
 const BURN_MIN = 25;
 // Flight speeds are not in the sources (approx), set so a full tank climbs about 190 units.
@@ -192,34 +265,31 @@ const BURN_RISE_ACCEL = 0.15;
 const BURN_SIDE = 1.0;
 const BURN_SIDE_ACCEL = 0.07;
 
+/** An empty tank fills in 1.5 seconds on the ground (SmashWiki), and not at all in the air. */
+const REFILL = FUEL_MAX / 90;
+
 interface Tank {
+  /** Fuel at the end of the last burn, and his step count on the ground then. */
   fuel: number;
+  at: number;
   stocks: number;
 }
 const tanks = new WeakMap<Fighter, Tank>();
-/** Marker in usedOnce: set when the flight starts, cleared by the engine on landing, ledge grab and respawn. */
-const BURN_MARK = 'thrusterFuel';
 
-function tankOf(f: Fighter): Tank {
-  let t = tanks.get(f);
-  if (!t) {
-    t = { fuel: FUEL_MAX, stocks: f.stocks };
-    tanks.set(f, t);
-  }
-  // A new stock, or a landing since the last flight, fills the tank. A ledge grab alone does not:
-  // a ledge grab also clears usedOnce, but only a landing sets ledgeGrabs back to 0.
-  const landed = f.grounded || (!f.usedOnce.has(BURN_MARK) && f.ledgeGrabs === 0);
-  if (landed || t.stocks !== f.stocks) t.fuel = FUEL_MAX;
-  t.stocks = f.stocks;
-  return t;
+/** Fuel in the tank right now. */
+export function fuelLeft(f: Fighter): number {
+  const t = tanks.get(f);
+  return !t || t.stocks !== f.stocks ? FUEL_MAX : Math.min(FUEL_MAX, t.fuel + (f.groundSteps - t.at) * REFILL);
+}
+function setFuel(f: Fighter, fuel: number): void {
+  tanks.set(f, { fuel, at: f.groundSteps, stocks: f.stocks });
 }
 
 const burnScript: MoveScript = (f, frame, m) => {
-  const t = tankOf(f);
-  f.usedOnce.add(BURN_MARK);
+  const fuel = fuelLeft(f);
   if (frame === 1) {
     f.fastFalling = false;
-    if (t.fuel <= 0) {
+    if (fuel <= 0) {
       // Empty tank: a short sputter and nothing more.
       m.emit({ t: 'sfx', v: f.id, x: f.x, y: f.y, name: 'stomp' });
       f.endMove();
@@ -228,15 +298,15 @@ const burnScript: MoveScript = (f, frame, m) => {
   }
   const held = f.input.special || f.input.y > 0.3;
   if (frame > BURN_MIN && (!held || f.pressed('attack') || f.pressed('jump') || f.pressed('shield'))) {
-    // Let go: the flight ends and TALOS falls normally (not helpless). A buffered press acts next frame.
+    // Let go: the flight ends and ROB falls normally (not helpless). A buffered press acts next frame.
     f.endMove();
     return;
   }
-  if (t.fuel <= 0 || frame >= FUEL_MAX) {
+  if (fuel <= 0 || frame >= FUEL_MAX) {
     f.endMove();
     return;
   }
-  t.fuel--;
+  setFuel(f, fuel - 1);
   if (frame < 3) {
     f.vx *= 0.8;
     f.vy = Math.max(f.vy, 0) * 0.5;
@@ -256,7 +326,7 @@ function burnMove(ground: boolean): MoveDef {
   const keys: { f: number; p: Pose; e?: 'out' | 'inOut' }[] = [];
   for (let f = 8, i = 0; f <= FUEL_MAX; f += 6, i++) keys.push(hover(f, i % 2 === 0 ? 1 : -1));
   return {
-    name: 'Thruster',
+    name: 'Robo Burner',
     special: true,
     len: FUEL_MAX,
     heldFlight: true,
@@ -289,14 +359,27 @@ const ROTOR_FINAL = 44;
 const RH: P2 = [0, hs * 0.92];
 const ROTOR: Pose = { ...P(RH, 0, [2, 1.04], [178, 1.04]), head: 0, ...WIDE };
 
+/** How often this spin was drawn out. */
+const more = new WeakMap<Fighter, number>();
+
 function rotorMove(): MoveDef {
   return {
-    name: 'Rotor',
+    name: 'Arm Rotor',
     special: true,
     len: 85,
     drift: 0.6,
     gravity: 0.5,
     script: (f, frame) => {
+      if (frame === 1) more.set(f, 0);
+      // Pressing special again keeps him spinning, up to 22 frames longer (UFD: 85 frames, or 107).
+      const n = more.get(f) ?? 0;
+      if (frame === 36 && n < 2 && f.pressed('special', 14)) {
+        f.consume('special');
+        more.set(f, n + 1);
+        f.hitList.clear();
+        f.mf = 25;
+        return;
+      }
       // Steer with the stick while spinning, on the ground or in the air.
       if (frame >= 13 && frame <= 40) f.vx = approach(f.vx, clamp(f.input.x, -1, 1) * 0.8, f.grounded ? 0.12 : 0.05);
       if (frame === 1 && !f.grounded) f.vy = Math.max(f.vy, -0.3);
@@ -305,7 +388,7 @@ function rotorMove(): MoveDef {
       ...ROTOR_LOOP.flatMap((a, i) => spinRing([a, a + 1], { dmg: 1.5, ang: 90, bkb: 0, kbg: 0, link: true, group: i, hitlag: 0 })),
       ...spinRing([ROTOR_FINAL, ROTOR_FINAL], { dmg: 3, ang: 45, bkb: 40, kbg: 210, dir: 'rel', group: 9, sweet: true }, 6.8, 4.2, 3.8),
       // Throws projectiles back on frames 13-35.
-      hb([13, 35], { bone: 'chest', r: 7.5, dmg: 0, ang: 0, bkb: 0, kbg: 0, reflect: true }),
+      hb([13, 35], { bone: 'chest', r: 7.5, dmg: 0, ang: 0, bkb: 0, kbg: 0, reflect: 1.5 }),
     ],
     trail: { bone: 'handN', f: [12, 45], color: '#7ff0e0', width: 2.5 },
     sfx: [[12, 'whirl'], [44, 'spin']],
@@ -352,15 +435,17 @@ const throws = restanceAll(
     f: { f: 11, faf: 24, dmg: 8, ang: 45, bkb: 60, kbg: 65 },
     b: { f: 12, faf: 27, dmg: 10, ang: 45, bkb: 60, kbg: 65 },
     u: { f: 59, faf: 82, dmg: 12, ang: 80, bkb: 60, kbg: 70 },
-    // Ultimate's down throw buries. This engine has no bury: a weak pop straight up instead (approx).
     d: { f: 50, faf: 76, dmg: 5, ang: 90, bkb: 60, kbg: 40 },
   }),
 );
 
+// His down throw drills the opponent into the floor (30 frames plus 0.4 for each percent, KH).
+if (throws.dthrow.throw) throws.dthrow = { ...throws.dthrow, throw: { ...throws.dthrow.throw, bury: true } };
+
 const moves: Record<string, MoveDef> = {
   // ---------------------------------------------------------------- ground
   jab1: {
-    name: 'Piston Jab',
+    name: 'Arm Hook',
     len: 20,
     chain: [{ into: 'jab2', from: 11, to: 20, on: 'attack' }],
     hit: [
@@ -479,7 +564,7 @@ const moves: Record<string, MoveDef> = {
     len: 54,
     charge: { f: 6 },
     hit: [
-      // Close to the eye is strongest; the blast weakens toward its far end. TALOS leans in, so the blast
+      // Close to the eye is strongest; the blast weakens toward its far end. ROB leans in, so the blast
       // comes out at chest height and hits shorter fighters too.
       hb([16, 17], { x: 5.5, y: 11.6, r: 3.4, dmg: 15, ang: 41, bkb: 32, kbg: 105, fx: 'elec', hitlag: 0.67, sweet: true }),
       hb([16, 17], { x: 10.0, y: 10.9, r: 3.0, dmg: 11.5, ang: 41, bkb: 32, kbg: 110 }),
@@ -608,7 +693,7 @@ const moves: Record<string, MoveDef> = {
     len: 52,
     landLag: 13,
     autoCancel: [1, 45],
-    // The blast pushes TALOS forward a little.
+    // The blast pushes ROB forward a little.
     vel: [{ f: 19, vx: 0.7 }],
     hit: [
       hb([19, 23], { bone: 'footN', x: -2.5, r: 3.8, dmg: 15, ang: 35, bkb: 41, kbg: 87, dir: 'back', fx: 'fire', sweet: true }),
@@ -665,7 +750,7 @@ const moves: Record<string, MoveDef> = {
     landLag: 13,
     autoCancel: [1, 44],
     script: (f, frame) => {
-      // The downward blast holds TALOS in the air for a moment.
+      // The downward blast holds ROB in the air for a moment.
       if (frame >= 17 && frame <= 26) {
         f.vy = Math.max(f.vy, 0.1);
         f.vx *= 0.92;
@@ -699,7 +784,7 @@ const moves: Record<string, MoveDef> = {
 
   // ---------------------------------------------------------------- specials
   nspecial: {
-    name: 'Eye Ray',
+    name: 'Robo Beam',
     special: true,
     len: 49,
     drift: 0.5,
@@ -727,11 +812,16 @@ const moves: Record<string, MoveDef> = {
   uspecial: burnMove(true),
   uspecialAir: burnMove(false),
   dspecial: {
-    name: 'Spinning Top',
+    name: 'Gyro',
     special: true,
     len: 36,
     drift: 0.6,
     charge: { f: TOP_CHARGE_FROM, max: TOP_CHARGE_MAX },
+    // A shield during the charge keeps it for later.
+    keepCharge: (f, k) => {
+      dockOf(f).kept = Math.max(dockOf(f).kept, k);
+    },
+    ready: (f) => !topOut(f),
     hit: [],
     shoot: [[9, top]],
     script: topScript,
@@ -767,8 +857,8 @@ const idle: AnimDef = {
 
 export const TALOS: CharacterDef = {
   id: 'talos',
-  name: 'TALOS',
-  tagline: 'Bronze guardian. Patient fire, endless flight.',
+  name: 'ROB',
+  tagline: 'Toy robot. Long beam, spinning gyro, endless flight.',
   rig,
   attrs: {
     weight: 106,
@@ -808,12 +898,12 @@ export const TALOS: CharacterDef = {
     eyes: 'glow',
   },
   palettes: [
-    { name: 'Bronze', main: '#b07a3a', accent: '#4fe0c8', skin: '#c99a5c', dark: '#3a2614', light: '#f6e2bf', eye: '#0c2a26', glow: '#3ef0d0' },
-    { name: 'Marble', main: '#e8e2d4', accent: '#d4a640', skin: '#f4f0e6', dark: '#4a4438', light: '#ffffff', eye: '#2a1e06', glow: '#ffc23a' },
-    { name: 'Basalt', main: '#4a4a52', accent: '#ff9a3a', skin: '#5e5e68', dark: '#16161b', light: '#d6d6de', eye: '#1e0c02', glow: '#ff8a1a' },
-    { name: 'Verdigris', main: '#3f8f80', accent: '#e8c060', skin: '#5aa898', dark: '#123a33', light: '#e6fff6', eye: '#1a1404', glow: '#ffd25a' },
-    { name: 'Ivory', main: '#efe4c8', accent: '#3fb8c8', skin: '#fff6e0', dark: '#5a4a2e', light: '#ffffff', eye: '#062026', glow: '#4ad8ff' },
-    { name: 'Sandstone', main: '#c89a64', accent: '#c84a2e', skin: '#dcb27e', dark: '#4b331c', light: '#fff1d8', eye: '#2a0a04', glow: '#ff5a3a' },
+    { name: 'Grey', main: '#b4b6b8', accent: '#6c7075', skin: '#45484d', dark: '#24262a', light: '#d2d3d2', eye: '#ffb46a', glow: '#ff2a1c' },
+    { name: 'Ivory', main: '#e2dccb', accent: '#8d1d2a', skin: '#4a4442', dark: '#262224', light: '#f4efe2', eye: '#ffc98a', glow: '#ff3a2a' },
+    { name: 'Navy', main: '#3b4a68', accent: '#c9a23c', skin: '#3a3d46', dark: '#1a1d26', light: '#5a6c90', eye: '#ffd98a', glow: '#ffb02a' },
+    { name: 'Forest', main: '#4e6b52', accent: '#d8d2be', skin: '#3c423c', dark: '#1b211c', light: '#6e8c70', eye: '#d8ffb0', glow: '#7dff5a' },
+    { name: 'Mustard', main: '#c9963a', accent: '#3a3a3e', skin: '#4a443a', dark: '#26221a', light: '#e2b862', eye: '#9ae8ff', glow: '#4ad8ff' },
+    { name: 'Rose', main: '#c98a92', accent: '#f0e6dc', skin: '#4c4244', dark: '#261e20', light: '#e6b4b8', eye: '#ffe0b0', glow: '#ff5a8a' },
   ],
   anims: { idle },
   moves,

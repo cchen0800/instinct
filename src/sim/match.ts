@@ -303,7 +303,7 @@ export class Match {
           p.owner = v;
           p.vx = -p.vx * 1.15;
           p.vy = -p.vy * 0.5;
-          p.dmgMult *= 1.4;
+          p.dmgMult *= typeof refl.def.reflect === 'number' ? refl.def.reflect : 1.4;
           p.life = Math.max(p.life, 60);
           p.hitIds.clear();
           this.emit({ t: 'reflect', v: v.id, x: p.x, y: p.y });
@@ -557,7 +557,7 @@ export class Match {
       const boxes = a.active.filter((hb) => hb.def.grab);
       if (!boxes.length) continue;
       for (const v of this.fighters) {
-        if (!this.canBeHit(a, v) || v.grabbedBy || v.grabbing || v.grabImmune > 0) continue;
+        if (!this.canBeHit(a, v) || v.grabbedBy || v.grabbing || v.grabImmune > 0 || v.state === 'buried') continue;
         if (!v.grounded && !a.move?.commandGrab) continue;
         const caps = v.hurtboxes();
         if (boxes.some((hb: ActiveHitbox) => this.overlaps(hb.x, hb.y, hb.px, hb.py, hb.def.r, caps))) {
@@ -607,6 +607,7 @@ export class Match {
     const staled = t.dmg * stale;
     const dmg = Math.round(staled * this.dmgMult * 10) / 10;
     this.pushStale(a, moveId, null, false);
+    const stuck = Math.round(30 + 0.4 * v.percent);
     const pAfter = v.percent + staled;
     v.percent = Math.min(MAX_PERCENT, v.percent + dmg);
     v.stats.dmgTaken += dmg;
@@ -618,6 +619,12 @@ export class Match {
     const s = t.dir === 'back' ? -a.facing : a.facing;
     const ang = s > 0 ? t.ang : 180 - t.ang;
     v.grounded = false;
+    if (t.bury && a.grounded) {
+      v.bury(a.y, stuck);
+      this.emit({ t: 'land', v: v.id, x: v.x, y: a.y, hard: true });
+      this.emit({ t: 'hit', a: a.id, v: v.id, x: v.x, y: a.y + 3, dmg, kb: 0, fx: 'rock', ang: 90, sound: 2, sweet: false, ko: false });
+      return;
+    }
     v.takeLaunch({ kb, ang, hitstun: Match.hitstun(kb), tumble: kb > TUMBLE_KB }, 0);
     const ko = this.predictKO(v, kb, ang);
     this.emit({ t: 'throw', a: a.id, v: v.id, x: v.x, y: v.centerY() });
