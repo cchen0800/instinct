@@ -114,10 +114,12 @@ SH
 chmod +x "$APP/Contents/MacOS/instinct"
 
 # An older copy also sits in /Applications (the one Spotlight and the Dock open). Keep its game
-# file and launcher the same, or it goes on opening the old game.
+# file, launcher and icon the same, or it goes on opening the old game.
 if [ -d "/Applications/Instinct.app/Contents/Resources" ]; then
   cp dist/index.html "/Applications/Instinct.app/Contents/Resources/index.html"
   cp "$APP/Contents/MacOS/instinct" "/Applications/Instinct.app/Contents/MacOS/instinct"
+  cp "$APP/Contents/Resources/Instinct.icns" "/Applications/Instinct.app/Contents/Resources/Instinct.icns"
+  touch "/Applications/Instinct.app"
   echo "Updated /Applications/Instinct.app"
 fi
 

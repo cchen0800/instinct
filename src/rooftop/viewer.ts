@@ -2,6 +2,7 @@
 // drawn on top, so a fist or foot that misses its hit area shows at once.
 //   rooftop-viewer.html?move=fsmash&every=3          a row of frames of one move
 //   rooftop-viewer.html?move=anim:run&frames=0,6,12  chosen frames of a looping movement
+//   &lit=1&brow=0.4   WRAITH only: a blue light on his face and the fire raised off his eyes, for the app icon
 //   &even=c06010   plain studio light on a background of that color, to compare a body with its picture
 //   &over=1 overlay   &pal=1 second outfit   &face=-1 facing left   &yaw=40 orbit   &zoom=3&y=12 close-up
 import * as THREE from 'three';
@@ -60,6 +61,32 @@ const line = (pts: [number, number][], color: number) => {
   scene.add(l);
 };
 
+/** WRAITH's face is black in the game. This picture-only light shows its shape. */
+function lightFace(root: THREE.Object3D): void {
+  const power = Number(q.get('lit')).toFixed(3);
+  const brow = (16.44 + Number(q.get('brow') ?? 0)).toFixed(3);
+  const seen = new Set<THREE.Material>();
+  root.traverse((o) => {
+    const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+    if (!m || Array.isArray(m) || seen.has(m) || !/^flare-v6-(head|flame)$/.test(m.customProgramCacheKey())) return;
+    seen.add(m);
+    const key = m.customProgramCacheKey();
+    const compile = m.onBeforeCompile;
+    m.customProgramCacheKey = () => `${key}-lit`;
+    m.onBeforeCompile = (sh, r) => {
+      compile.call(m, sh, r);
+      sh.fragmentShader = sh.fragmentShader.replaceAll('16.44', brow).replace('col = mix(col, fireAt(vRest, 1.0)', `
+        float key = pow(max(dot(n, normalize(vec3(0.75, 0.55, 0.60))), 0.0), 1.5);
+        float fill = pow(max(dot(n, normalize(vec3(-0.80, -0.05, 0.45))), 0.0), 2.0);
+        float shine = pow(max(dot(r, normalize(vec3(0.55, 0.60, 0.60))), 0.0), 22.0);
+        float below = 1.0 - smoothstep(-0.05, 0.25, h);
+        col += ${power} * below * (key * vec3(0.16, 0.44, 0.92) + fill * vec3(0.46, 0.12, 0.62) + shine * vec3(0.45, 0.62, 0.80));
+        col = mix(col, fireAt(vRest, 1.0)`);
+    };
+    m.needsUpdate = true;
+  });
+}
+
 void loadHuman(fighter.id).then(() => {
   const worst: Record<string, number> = {};
   frames.forEach((fr, i) => {
@@ -81,6 +108,7 @@ void loadHuman(fighter.id).then(() => {
     const b = new HumanBody(f);
     b.update(p, null, fr);
     b.drape();
+    if (q.has('lit')) lightFace(b.root);
     scene.add(b.root);
     const j: Joints = computeJoints(fighter.rig, p);
     f.joints = j;
