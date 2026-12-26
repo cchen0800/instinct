@@ -34,6 +34,16 @@ import veilClothN from '../assets/rooftop/veil-cloth-normal.webp?url';
 import veilClothOrm from '../assets/rooftop/veil-cloth-orm.webp?url';
 import flareUrl from '../assets/rooftop/flare.glb?url';
 import { addFire, flareMaterials, swapColors } from './flare.ts';
+import { type Held, novaMaterials, novaSword } from './outfits.ts';
+import novaUrl from '../assets/rooftop/nova.glb?url';
+import novaSkin from '../assets/rooftop/nova-skin.webp?url';
+import novaJacket from '../assets/rooftop/nova-jacket.webp?url';
+import novaSleeves from '../assets/rooftop/nova-sleeves.webp?url';
+import novaPack from '../assets/rooftop/nova-pack.webp?url';
+import novaTag from '../assets/rooftop/nova-tag.webp?url';
+import novaLegs from '../assets/rooftop/nova-legs.webp?url';
+import novaArmor from '../assets/rooftop/nova-armor.webp?url';
+import novaBoots from '../assets/rooftop/nova-boots.webp?url';
 import glbUrl from '../assets/rooftop/blaze.glb?url';
 import browsUrl from '../assets/rooftop/brows.webp?url';
 import eyeUrl from '../assets/rooftop/eye.webp?url';
@@ -110,7 +120,19 @@ const models = new Map<string, Model>([
     materials: veilMaterials,
     textures: [['clothN', veilClothN, false], ['clothOrm', veilClothOrm, false], ['weave', denimN, false], ['weaveC', denimC, true], ['weaveR', denimR, false]],
   }],
+  ['nova', {
+    url: novaUrl,
+    materials: novaMaterials,
+    textures: [['skin', novaSkin, true], ['jacket', novaJacket, true], ['sleeves', novaSleeves, true], ['pack', novaPack, true], ['tag', novaTag, true], ['legs', novaLegs, true], ['armor', novaArmor, true], ['boots', novaBoots, true],
+      ['eye', eyeUrl, true], ['brows', browsUrl, true], ['lashes', lashUrl, true], ['weave', denimN, false]],
+  }],
 ]);
+/** Which way each body moves. See motion.ts. */
+const STYLE: Record<string, Style> = { wraith: 'flare', cirrus: 'cirrus', granite: 'veil', nova: 'nova' };
+/** Proportions other than the model's own: shoulders narrower, legs and trunk longer. */
+const BUILD: Record<string, { shoulders: number; legs: number; trunk: number }> = { wraith: { shoulders: 0.78, legs: 1.16, trunk: 1.29 }, nova: { shoulders: 0.84, legs: 1.13, trunk: 1 } };
+/** What a fighter holds in the near hand, if anything. The length comes from the game's rules. */
+const HELD: Record<string, (length: number) => Held> = { nova: novaSword };
 
 export const modelIds = [...models.keys()];
 
@@ -440,18 +462,19 @@ export class HumanBody {
     this.size = f.char.id === 'granite' ? SIZE * 1.17 : SIZE;
     this.outfit = outfitOf(f);
     this.lastFacing = f.facing;
-    const style: Style = f.char.id === 'wraith' ? 'flare' : f.char.id === 'cirrus' ? 'cirrus' : f.char.id === 'granite' ? 'veil' : 'blaze';
+    const style: Style = STYLE[f.char.id] ?? 'blaze';
     this.motion = new Motion(f, style);
     this.model = cloneSkinned(kit.scene) as THREE.Group;
-    // Change only Flare's drawing proportions, before solving where the feet and fists land.
-    if (f.char.id === 'wraith') {
+    // Change only the drawing's proportions, before solving where the feet and fists land.
+    const build = BUILD[f.char.id];
+    if (build) {
       const ankle = this.model.getObjectByName('footR')!;
       const floor = ankle.getWorldPosition(new V()).y;
       this.model.traverse(o => {
         if (!(o as THREE.Bone).isBone) return;
-        if (/^arm[RL]$/.test(o.name)) o.position.x *= .78;
-        if (/^(shin|foot)[RL]$/.test(o.name)) o.position.y *= 1.16;
-        if (/^(spine1|spine2|chest)$/.test(o.name)) o.position.y *= 1.29;
+        if (/^arm[RL]$/.test(o.name)) o.position.x *= build.shoulders;
+        if (/^(shin|foot)[RL]$/.test(o.name)) o.position.y *= build.legs;
+        if (/^(spine1|spine2|chest)$/.test(o.name)) o.position.y *= build.trunk;
       });
       const pelvis = this.model.getObjectByName('pelvis')!;
       pelvis.position.y += floor - ankle.getWorldPosition(new V()).y;
@@ -482,6 +505,12 @@ export class HumanBody {
     });
     if (this.mats.mask) veilEdges(this.model);
     if (this.mats.flame) addFire(this.bone, this.mats.flame, this.outfit === 'B');
+    const held = HELD[f.char.id]?.(f.char.rig.weapon);
+    if (held) {
+      this.held = held;
+      held.root.scale.setScalar(1 / this.size);
+      this.model.add(held.root);
+    }
     this.model.scale.setScalar(this.size);
     this.spin.add(this.model);
     this.root.add(this.spin);
@@ -505,6 +534,31 @@ export class HumanBody {
   }
 
   private cloth: Cloth | null = null;
+  private held: Held | null = null;
+  private heldAt = { x: 0, y: 0, a: 0, vx: 0, vy: 0 };
+  /** Loose cloth trails behind the body, as one spring for the whole outfit. */
+  private drag = new V();
+  private dragV = new V();
+  /** The held thing stands in the fist, turned the way the game's own pose turns it. */
+  private hold(j: Joints, stepped: boolean): void {
+    const h = this.held;
+    if (!h) return;
+    const f = this.f;
+    const at = this.heldAt;
+    const want = Math.atan2(j.wpnTip.y - j.wpn.y, j.wpnTip.x - j.wpn.x);
+    const p = this.tips.handN;
+    if (stepped) {
+      const turn = Math.atan2(Math.sin(want - at.a), Math.cos(want - at.a));
+      const quick = f.state === 'attack' ? 1 : f.state === 'idle' || f.state === 'walk' ? 0.24 : 0.5;
+      at.a += turn * (this.motion.advance < 0 ? 1 : quick);
+      const dx = p.x - at.x, dy = p.y - at.y;
+      h.step?.(clamp(dx, -3, 3) + f.vx * f.facing, clamp(dy, -3, 3) + (f.grounded ? 0 : f.vy), at.a);
+      at.x = p.x;
+      at.y = p.y;
+    }
+    h.root.position.copy(p).divideScalar(this.size);
+    h.root.rotation.set(0, 0, at.a);
+  }
   private scalp: THREE.SkinnedMesh | null = null;
   private faces: THREE.SkinnedMesh[] = [];
   /** Every strand of hair in close-ups, about a third of them at fighting distance. */
@@ -568,6 +622,8 @@ export class HumanBody {
       up = -0.35;
       side = 0.5 * mo.drift(70, 12);
     } else if (mo.calm > 0.5) side -= Math.abs(this.glance) * 0.9;
+    // NOVA keeps a still face: only a hit or a big swing shows on it.
+    if (mo.style === 'nova') Object.assign(w, { angry: st === 'attack' ? w.angry * 0.35 : 0, shout: 0, effort: w.effort * 0.5, grin: 0, pant: 0 });
     const all: Record<string, number> = { ...w, lookUp: up, lookSide: side, faceB: this.outfit === 'B' ? 1 : 0 };
     for (const n in all) {
       const k = n === 'faceB' ? 1 : n === 'blink' ? 0.6 : n.startsWith('look') ? 0.45 : quick;
@@ -625,12 +681,25 @@ export class HumanBody {
     this.shape('open', this.mood.open);
   }
 
+  /** Cloth that hangs free swings back when the body speeds up, floats up in a fall and settles again. */
+  private trail(steps: number): void {
+    const f = this.f;
+    const vx = clamp((f.vx + f.kbx) * f.facing, -3, 3), vy = clamp(f.grounded ? 0 : f.vy + f.kby, -3, 3);
+    if (steps < 0) this.drag.set(0, 0, 0);
+    for (let i = 0; i < Math.max(0, steps); i++) {
+      this.dragV.x += (-vx * 0.85 - this.drag.x) * 0.16 - this.dragV.x * 0.34;
+      this.dragV.y += (-vy * 0.75 - this.drag.y) * 0.16 - this.dragV.y * 0.34;
+      this.drag.add(this.dragV);
+    }
+    for (const n in this.mats) (this.mats[n].userData.drag as { value: V3 } | undefined)?.value.copy(this.drag).divideScalar(this.size);
+  }
+
   /** Every joint's place and turn at the last step and the one before it, for pictures drawn between steps. */
   private poses: { at: Float32Array; side: number; tips: V3[]; mood: Record<string, number> }[] = [];
   private parts: THREE.Object3D[] = [];
   /** Call once per step, after update. */
   keep(): void {
-    if (!this.parts.length) this.parts = [this.root, this.spin, this.model, ...Object.values(this.bone)];
+    if (!this.parts.length) this.parts = [this.root, this.spin, this.model, ...Object.values(this.bone), ...(this.held ? [this.held.root] : [])];
     // The older of the two is written over, unless both are still the same one.
     const at = this.poses.length > 1 && this.poses[0].at !== this.poses[1].at ? this.poses[0].at : new Float32Array(this.parts.length * 7);
     this.parts.forEach((o, i) => { o.position.toArray(at, i * 7); o.quaternion.toArray(at, i * 7 + 3); });
@@ -696,8 +765,10 @@ export class HumanBody {
     if (f.state !== 'attack' || !f.move) return 0;
     let k = 0;
     const alt = bone.replace('hand', 'elbow');
+    // A blade must be where the game has it, so the hand that holds it goes along.
+    const armed = bone === 'handN' && this.f.char.rig.weapon > 0;
     for (const h of f.move.hit) {
-      if (h.bone !== bone && h.bone !== alt) continue;
+      if (h.bone !== bone && h.bone !== alt && !(armed && h.bone === 'wpn')) continue;
       k = Math.max(k, Math.min(smooth((f.mf - (h.f[0] - 4)) / 3), 1 - smooth((f.mf - h.f[1] - 2) / 7)));
     }
     return k;
@@ -848,8 +919,10 @@ export class HumanBody {
     // Cascading spine whip lag across hip -> spine1 -> spine2 -> chest -> head
     const spineYaw1 = isCustom ? mo.to('sYaw1', hipYaw + (chestYaw - hipYaw) * 0.34, 0.72) : hipYaw + (chestYaw - hipYaw) * 0.33;
     const spineYaw2 = isCustom ? mo.to('sYaw2', hipYaw + (chestYaw - hipYaw) * 0.70, 0.62) : hipYaw + (chestYaw - hipYaw) * 0.68;
+    // A blow with the head or the chest, or fire from the mouth: the body leans just as the game's own pose does.
+    const butt = f.state === 'attack' && f.moveId === 'nspecial' && isVeil ? 1 : Math.max(this.pin('head'), this.pin('neck'), this.pin('chest'));
     const runLean = isFlare ? 20 : isCirrus ? 14 : isVeil ? 9 : 17;
-    const attackLean = isVeil ? flat.t * 0.45 + snap * 6 : isCirrus ? flat.t * 0.55 + snap * 3 : flat.t;
+    const attackLean = isVeil ? mix(flat.t * 0.45 + snap * 6, flat.t, butt) : isCirrus ? flat.t * 0.55 + snap * 3 : flat.t;
     const calmLean = isVeil ? mix(2, 4, mo.ready) : isCirrus ? mix(0, 3, mo.ready) : isFlare ? mix(1, 8, mo.ready) : mix(1, 7, mo.ready);
     const lean = mo.to('lean', mix(mix(attackLean, mix(isVeil ? 2 : 3, runLean, run) * (mo.gait.speed < 0 ? -0.3 : 1), go), calmLean + (isVeil ? 0.5 : 1.2) * mo.drift(390, 5), calm), loose ? 0.7 : 0.9, loose)
       + this.sway * mix(0.4, 1, g) - coil * 4 + snap * 5 + follow * 3
@@ -1114,6 +1187,11 @@ export class HumanBody {
         rxGuard = near ? 1.85 : 0.65;
         ryGuard = near ? -1.95 : -3.45;
       }
+      else if (mo.style === 'nova') {
+        // The sword stays low behind her: the hand at the hip, the other one loose in its sleeve.
+        rxGuard = near ? 1.15 : 1.25;
+        ryGuard = near ? -4.1 : -3.7;
+      }
       const ex = mix(near ? 0.75 : 0.55, rxGuard, mo.ready) + ez;
       const ey = mix(near ? -4.75 : -4.85, ryGuard, mo.ready) + ez * 0.5;
       const hx = base.x + mo.to('hx' + s, mix(mix(free.x - base.x, wx, go), ex, calm), loose ? 0.7 : 0.9, loose);
@@ -1155,6 +1233,8 @@ export class HumanBody {
         hand.y += idle * (near ? 0 : 2.15);
         hand.z += SGN[s] * idle * .7;
       }
+      // NOVA's arms hang well away from her body, so the wide sleeves stand clear of it.
+      if (mo.style === 'nova') hand.z += SGN[s] * idle * 0.9;
       targets[s] = hand;
       // Once a fist has been at the game's point, it starts back from there, also when a hit cuts the blow short.
       if (a.pin > 0) {
@@ -1198,7 +1278,8 @@ export class HumanBody {
       headTilt = mix(headTilt, clamp(-up * 0.7, -32, 24) - 4, watch);
       faceYaw = mix(faceYaw, dx < -2 ? clamp(chestYaw - 58, -100, -70) : -42, watch);
     }
-    if (air > 0) {
+    headTilt = mix(headTilt, flat.t + flat.h, butt);
+    if (air > 0 && !butt) {
       // Look for the ground, then around for something to hold on to.
       headTilt = mix(headTilt, 18 + drop * (12 + 20 * mo.drift(74, 13)), air * 0.85);
       faceYaw = mix(faceYaw, -40 + drop * 40 * mo.drift(96, 14), air * 0.85);
@@ -1269,6 +1350,8 @@ export class HumanBody {
     const ribs = 1 + 0.022 * breath;
     this.bone.chest.scale.setScalar(ribs);
     for (const n of ['neck', 'clavR', 'clavL']) this.bone[n].scale.setScalar(1 / ribs);
+    this.hold(j, stepped);
+    if (stepped) this.trail(mo.advance);
     const inv = new THREE.Quaternion();
     for (const n in this.bone) {
       const b = this.bone[n];

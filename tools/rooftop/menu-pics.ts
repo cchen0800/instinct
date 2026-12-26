@@ -1,5 +1,5 @@
 // Photographs every fighter on one map for the start menu, from the built game:
-//   npx vite preview --port 4219   then   node tools/rooftop/menu-pics.ts <fantasy|neon|la>
+//   npx vite preview --port 4219   then   node tools/rooftop/menu-pics.ts <fantasy|neon|la> [fighters, joined with commas]
 // Each picture shows the same fighter on both sides, saved as src/assets/menu/<map>-<fighter>.webp.
 // The menu joins the left side of your fighter's picture to the right side of the opponent's.
 // Run it again for all three maps when a fighter's body or a map changes.
@@ -27,7 +27,7 @@ await run(5);
 console.log(`four pictures drawn in ${Date.now() - t0} ms`);
 // JPEG: a PNG of the garden is too large for the browser connection, and the picture never arrives.
 const tmp = join(mkdtempSync(join(tmpdir(), 'instinct-pics-')), 'p.jpg');
-for (const id of ['blaze', 'vesper', 'wraith', 'talos', 'granite']) {
+for (const id of process.argv[3]?.split(',') ?? ['blaze', 'vesper', 'wraith', 'talos', 'granite', 'nova', 'twenty', 'glyph', 'pocket', 'cirrus']) {
   await p.eval(`(() => { const s = app.scene; s.picks.me = s.picks.foe = '${id}'; s.stand(-1); })()`);
   await run(70);
   await wait(150);

@@ -1,6 +1,6 @@
 // The shortened timing (src/sim/tempo.ts): it must keep every frame of a move and the order between moves.
 import { afterEach, describe, expect, it } from 'vitest';
-import { ROSTER } from '../src/characters/index.ts';
+import { EVERYONE as ROSTER } from '../src/characters/index.ts';
 import { TEMPO, clockOf, freezeSteps, stepOf } from '../src/sim/tempo.ts';
 import type { MoveDef } from '../src/sim/types.ts';
 

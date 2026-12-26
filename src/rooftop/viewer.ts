@@ -2,8 +2,10 @@
 // drawn on top, so a fist or foot that misses its hit area shows at once.
 //   rooftop-viewer.html?move=fsmash&every=3          a row of frames of one move
 //   rooftop-viewer.html?move=anim:run&frames=0,6,12  chosen frames of a looping movement
+//   &even=c06010   plain studio light on a background of that color, to compare a body with its picture
 //   &over=1 overlay   &pal=1 second outfit   &face=-1 facing left   &yaw=40 orbit   &zoom=3&y=12 close-up
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { charById } from '../characters/index.ts';
 import { BLAZE } from '../characters/blaze.ts';
 import { defaultAnims } from '../sim/anims.ts';
@@ -39,6 +41,15 @@ rig.aim(W / 2 - gap / 2, 0);
 const floor = new THREE.Mesh(new THREE.BoxGeometry(W + 60, 1, 50), new THREE.MeshStandardMaterial({ color: 0x8b8680, roughness: 0.9 }));
 floor.position.set(W / 2 - gap / 2, -0.5, 0);
 floor.receiveShadow = true;
+if (q.has('even')) {
+  scene.background = new THREE.Color('#' + q.get('even'));
+  scene.environment = new THREE.PMREMGenerator(gl).fromScene(new RoomEnvironment(), 0.03).texture;
+  scene.environmentIntensity = 0.45;
+  rig.sun.color.set('#fff4e6');
+  rig.sun.intensity = 1.9;
+  rig.sun.position.set(W / 2 - 120, 220, 260);
+  floor.material.color.set('#d8d8d8');
+}
 if (!q.has('sky')) scene.add(floor);
 
 const line = (pts: [number, number][], color: number) => {

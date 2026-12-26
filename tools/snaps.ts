@@ -1,6 +1,6 @@
 // Lists every step where a hand or foot jumps further than N units: node tools/snaps.ts 6 [--ahead]
 const R = new URL('../src/', import.meta.url).pathname;
-const { ROSTER } = await import(R+'characters/index.ts');
+const { EVERYONE: ROSTER } = await import(R+'characters/index.ts');
 const { Input } = await import(R+'game/input.ts');
 const { keys } = await import(R+'game/keys.ts');
 const { Match } = await import(R+'sim/match.ts');

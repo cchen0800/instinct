@@ -14,7 +14,7 @@ from PIL import Image, ImageDraw, ImageFilter
 from scipy import ndimage
 
 SRC, OUT = sys.argv[1], sys.argv[2]
-model = next((name for name in ('flare','cirrus','veil') if '--'+name in sys.argv), 'blaze')
+model = next((name for name in ('flare','cirrus','veil','nova') if '--'+name in sys.argv), 'blaze')
 custom = model != 'blaze'
 rng = np.random.default_rng(7)
 
@@ -105,6 +105,12 @@ if custom:
     V += (extra('head-oval', .68) + extra('chin-width-decr', .85)
           + both('cheek-bones-incr', .42) + extra('mouth-lowerlip-volume-incr', .65)
           + extra('nose-hump-decr', .85) + both('eye-eyefold-up', .7))
+
+if model == 'nova':
+    # A young, soft, calm face: no age, no bags, a small nose, thin raised brows, a narrow chin.
+    V += (extra('head-age-incr', -.32) + extra('head-age-decr', .55) + both('eye-bag-incr', -.3) + both('eye-eyefold-down', -.35) + extra('nose-hump-incr', -.3)
+          + extra('nose-volume-decr', .5) + extra('nose-scale-vert-decr', .25) + extra('nose-point-up', .3) + brow('down', -.25) + extra('eyebrows-angle-up', .35) + extra('eyebrows-trans-up', .4) + extra('forehead-nubian-incr', .3)
+          + both('eye-scale-incr', .35) + extra('chin-jaw-drop-incr', -.15) + extra('chin-width-decr', .35) + extra('chin-bones-decr', .6) + extra('head-scale-horiz-decr', .35) + extra('mouth-scale-horiz-decr', .4) + both('cheek-volume-incr', .3))
 
 skel = json.load(open(f'{SRC}/default.mhskel'))
 JV = {k: v for k, v in skel['joints'].items()}
@@ -376,6 +382,9 @@ for k in 'xyz': pass
 if model == 'flare':
     from flare import dress
     parts = dress(parts, BONES, bpos, names, SRC, OUT)
+elif model == 'nova':
+    from nova import dress
+    parts = dress(parts, BONES, bpos, names, SRC, OUT, model)
 elif custom:
     from portraits import dress
     parts = dress(parts, BONES, bpos, names, SRC, OUT, model)

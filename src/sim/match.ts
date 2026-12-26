@@ -426,7 +426,7 @@ export class Match {
     if (!proj && a.shAerial) staled *= SHORT_HOP_DAMAGE;
     const dealt = Math.round(staled * this.dmgMult * 10) / 10;
     const elec = h.fx === 'elec' ? 1.5 : 1;
-    const hl = freezeSteps(hitlagFrames(staled, (h.hitlag ?? 1) * elec));
+    const hl = freezeSteps(hitlagFrames(staled / (POWER[a.char.id] ?? 1), (h.hitlag ?? 1) * elec));
 
     // Counters.
     const ctr = v.state === 'attack' ? v.move?.counter : undefined;

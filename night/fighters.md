@@ -11,5 +11,6 @@ One card for each fighter, from the checklist in `night/PLAN.md`. The sheets of 
 | GRANITE | Heaviest: slow, huge hits | Covers the least ground of anyone | Three fixed: head butts and fire breath left the head behind | Magma Breath, Quarry Grip, Meteor Pound work | Rises from dark ground; good | 51% |
 | HARRIER | Dog and bird, can, clay disc and gunmen (classic game only) | Light, medium speed | Not fixed: the three smashes look alike, because the shot comes from outside the picture | Can, disc, bird lift work | Runs in and barks; good | 37% |
 | KESTREL | Sword: the tip hits hardest (classic game only) | Light and quick | Fixed: the light of the sword hung in the air after a landing. Not fixed: she is paper thin for a moment when she turns in down smash (flat drawing) | Thrust, Gale Dance, counter work | Leaps in and salutes; good | 60% |
+| NOVA | Long thin sword held low behind her, wide sleeves; only the tip hits hard (new) | Light and quick, like KESTREL | All 17 follow the blade; `out/night/moves-nova.jpg` | Long Thrust, Four Cuts, Jet Cut land in CPU 9 against CPU 5 (6 wins of 6) | Sinks down on a jet, lifts the sword; good | 59% |
 
 Specials were tried by the CPU against itself and by the tests, not by a person.

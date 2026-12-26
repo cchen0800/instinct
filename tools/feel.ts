@@ -3,7 +3,7 @@
 //   node tools/feel.ts --json     the same as data, for comparing two versions
 //   node tools/feel.ts --check    how many of the pass marks below are met, and which are not
 // Distances are in game units (Blaze is 15.4 tall). Times are in frames, 60 to a second.
-import { ROSTER } from '../src/characters/index.ts';
+import { EVERYONE as ROSTER } from '../src/characters/index.ts';
 import { Input } from '../src/game/input.ts';
 import { keys } from '../src/game/keys.ts';
 import { Match } from '../src/sim/match.ts';

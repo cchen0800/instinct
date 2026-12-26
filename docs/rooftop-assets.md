@@ -183,3 +183,6 @@ The sky photo shows the Golden Gate Highlands in South Africa. Grass, the floati
 
 ## ROB's body
 Built in code for this game (`src/render3d/rob-body.ts`), from simple shapes. No model, texture or sound from a Nintendo game was used or downloaded.
+
+## NOVA (2026-12-26)
+Body, clothes, helmet, sword and all painted pictures are original, made by `tools/rooftop/nova.py` and `src/rooftop/outfits.ts`. The face, hands, shoes, eyes and brows start from MakeHuman's CC0 parts, as the other fighters do. The photo Chris sent was only looked at: none of it is in the game.

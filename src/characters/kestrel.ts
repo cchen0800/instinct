@@ -64,7 +64,7 @@ function bladeFor(p: Pose, prev: PoseN, b: number, local: boolean): Pose {
 }
 
 /** A full pose with the blade aimed at `b`. */
-const aim = (p: Pose, b: number): Pose => bladeFor(p, B0, b, false);
+export const aim = (p: Pose, b: number): Pose => bladeFor(p, B0, b, false);
 
 interface Key {
   f: number;
@@ -115,7 +115,7 @@ const guardPose = (breathe = 0): Pose =>
     legN: [L * 0.42, 0], legF: [-L * 0.4, 0],
     rot: 0, sx: 1, sy: 1,
   }, 22);
-const GUARD = guardPose();
+export const GUARD = guardPose();
 
 const AIR: Pose = aim({
   hip: AH, torso: 6, head: -6,
@@ -363,7 +363,8 @@ const airMoves: Record<string, MoveDef> = {
     landLag: 7,
     autoCancel: [1, 46],
     hit: [
-      ...sword([6, 7], { dmg: 5, ang: 80, bkb: 35, kbg: 50, wi: true }, { dmg: 3.5, ang: 80, bkb: 45, kbg: 50, wi: true }),
+      // A frame earlier than Smash's, so the low start of the cut also reaches a foe below her.
+      ...sword([5, 7], { dmg: 5, ang: 80, bkb: 35, kbg: 50, wi: true }, { dmg: 3.5, ang: 80, bkb: 45, kbg: 50, wi: true }),
       ...sword([15, 21], { dmg: 9.5, ang: 361, bkb: 60, kbg: 100, group: 1 }, { dmg: 7, ang: 361, bkb: 50, kbg: 90, group: 1 }),
     ],
     trail: { bone: 'wpn', f: [5, 22] },

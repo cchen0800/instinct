@@ -14,6 +14,7 @@ One line for each pass: round, what, number before and after, kept or undone.
 | 7 | 6 Each fighter | Even fights: KESTREL's hits do 84% and HARRIER's 115% of their damage, ROB's and WRAITH's CPUs attack more (`POWER` in `src/sim/tempo.ts`) | CPU wins 26% to 80% | 37% to 60% | kept |
 | 8 | 6 Each fighter | No more jumps between poses when a fighter lands, hits the floor, grabs the edge or a stun ends (found by a fresh helper, measured by `tools/snaps.ts`); the light behind a sword no longer hangs in the air after a landing | worst jump 17.8 units | 13.7, and 178 to 169 jumps over 6 units | kept |
 | 9 | 6 Each fighter | On the lifelike maps the drawn body now reaches a blow on the step it counts (before: about 3 steps late on kicks, jabs and head butts). WRAITH's kicks reach their hit area, ROB's Eye Blast and VESPER's Flare have light, GRANITE's fire comes from his mouth. Cards in `night/fighters.md` | 13 faults named by fresh helpers | 11 fixed, 2 left (HARRIER's smashes look alike, KESTREL's flat turn) | kept |
+| 10 | 7 NOVA | The sword fighter from the photo: own body, sword with loose threads, KESTREL's moves under new names from a low stance, an entrance on her backpack's jet, map pictures, in the menu. A fresh helper first said NOT YET with five fixes, then MATCH | no fighter | FEEL 184 of 186, CPU wins 59% | kept |
 
 ## Decided for Chris
 - **The old bronze TALOS body is gone from the classic game too.** ROB looks the same in both. The old file is in git history (`src/render3d/robot-body.ts`).
@@ -27,6 +28,9 @@ One line for each pass: round, what, number before and after, kept or undone.
 - **A direction key still held after a landing or an attack walks for 7 steps, then runs.** Before, it only walked.
 - **In the air, letting go of the direction key slows a fighter down sooner** than in Smash, so he lands where you aim. Sticks are unchanged.
 - **KESTREL hits 16% softer, HARRIER 14%, WRAITH 10% and ROB 4% harder** than their Smash models, so CPU fights are even. To undo: `POWER` in `src/sim/tempo.ts`.
+- **The new fighters are only in the lifelike game,** not in the classic one, whose menu shows seven. To add them there, move them from `NEW` to `ROSTER` in `src/characters/index.ts`.
+- **NOVA's name stays,** and her chest label says NOVA 07 (the photo's own text is not copied).
+- **KESTREL's and NOVA's neutral air starts one step earlier** than in Smash, so its low start reaches a foe below.
 
 ## Did not work
 

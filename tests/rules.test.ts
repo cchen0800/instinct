@@ -1,6 +1,6 @@
 // Fight rules that were once broken. Each test plays the situation in a real match.
 import { describe, expect, it } from 'vitest';
-import { ROSTER, charById } from '../src/characters/index.ts';
+import { EVERYONE as ROSTER, charById } from '../src/characters/index.ts';
 import { Match } from '../src/sim/match.ts';
 import { type StageDef, TRAINING_STAGE, stageById } from '../src/sim/stage.ts';
 import { NEUTRAL_INPUT as N, type InputFrame } from '../src/sim/types.ts';

@@ -2,7 +2,7 @@
 // keyboard reader into a real match. W A S D aims, up is smash, down is special, left and right are
 // tilts, Q shields, E grabs.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ROSTER } from '../src/characters/index.ts';
+import { EVERYONE as ROSTER } from '../src/characters/index.ts';
 import { Input } from '../src/game/input.ts';
 import { keys } from '../src/game/keys.ts';
 import { Match } from '../src/sim/match.ts';

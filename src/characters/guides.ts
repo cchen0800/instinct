@@ -96,6 +96,20 @@ export const GUIDES: Record<string, Guide> = {
       'Counter only when you expect a hit. Missing leaves you open.',
     ],
   },
+  nova: {
+    style: 'A sword fighter. Long reach, and the tip of the blade hits hardest.',
+    specials: [
+      ['{special}', 'Long Thrust', 'Hold to charge a thrust. Fully charged, it breaks a shield.'],
+      ['A or D + {special}', 'Four Cuts', 'A chain of up to four cuts. Press again, with W or S to change the hit.'],
+      ['W + {special}', 'Jet Cut', 'A fast rising cut on the jet of the backpack. Use it to get back.'],
+      ['S + {special}', 'Read and Return', 'A counter. If you get hit during it, you strike back harder.'],
+    ],
+    tips: [
+      'Stay at sword length so only the tip hits. It launches much farther.',
+      'Forward smash at the right distance ends a stock early.',
+      'Counter only when you expect a hit. A miss leaves you open.',
+    ],
+  },
   wraith: {
     style: 'A soldier with explosives. Slow to move, so set traps and make the opponent come to you.',
     specials: [

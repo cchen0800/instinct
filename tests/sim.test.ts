@@ -1,7 +1,7 @@
 // Core checks: Ultimate's formulas give the reference numbers, matches replay identically,
 // every character's data is sane, and CPUs can play full games without breaking anything.
 import { describe, expect, it } from 'vitest';
-import { ROSTER } from '../src/characters/index.ts';
+import { EVERYONE as ROSTER } from '../src/characters/index.ts';
 import { Cpu } from '../src/sim/ai/cpu.ts';
 import { Match } from '../src/sim/match.ts';
 import { STAGES, TRAINING_STAGE, stageById } from '../src/sim/stage.ts';

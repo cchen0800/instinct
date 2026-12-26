@@ -2,7 +2,7 @@
 // are stronger and can, each move hits on the side its name says, and the air attacks mirror the
 // ground ones. Each move is played in a real match against a target held at a set place.
 import { describe, expect, it } from 'vitest';
-import { ROSTER, charById } from '../src/characters/index.ts';
+import { EVERYONE as ROSTER, charById } from '../src/characters/index.ts';
 import type { Fighter } from '../src/sim/fighter.ts';
 import { Match } from '../src/sim/match.ts';
 import { TRAINING_STAGE } from '../src/sim/stage.ts';

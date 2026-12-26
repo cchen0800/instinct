@@ -5,7 +5,7 @@ set -u
 G=${1:-3}
 shift || true
 C=("$@")
-[ ${#C[@]} -eq 0 ] && C=($(node -e 'import("./src/characters/index.ts").then((m) => console.log(m.ROSTER.map((c) => c.id).join(" ")))'))
+[ ${#C[@]} -eq 0 ] && C=($(node -e 'import("./src/characters/index.ts").then((m) => console.log(m.EVERYONE.map((c) => c.id).join(" ")))'))
 D=$(mktemp -d "${TMPDIR:-/tmp}/rr.XXXX")
 for s in proving final skyline forge; do
   for ((i = 0; i < ${#C[@]}; i++)); do for ((j = i + 1; j < ${#C[@]}; j++)); do
