@@ -180,7 +180,10 @@ if (what === 'training') {
   const cell = (k: string) => p.eval<string>(`[...document.querySelectorAll('#drill .cells div')].find((e) => e.textContent.startsWith('${k}')).querySelector('b').textContent`);
   await p.goto(`${base}?city=fantasy&quality=light`);
   await ready(); await wait(900);
-  await tap('ArrowDown'); await tap('Enter'); await wait(500);
+  // Wait for the fight to open, not for a set time: a busy Mac can take longer.
+  // On a busy Mac a tap can last long enough to move more than one row, so go down until Training is chosen.
+  for (let i = 0; i < 14 && !(await p.eval<string>(`document.querySelector('#menu .row.sel')?.textContent ?? ''`)).startsWith('Training'); i++) await tap('ArrowDown');
+  await tap('Enter'); await p.until(`app.scene.at === 'fight' && !!app.scene.battle`);
   say('training starts at once, with an opponent who stands still', (await p.eval(`app.scene.training && app.scene.at === 'fight' && app.scene.battle.m.phase === 'play' && app.scene.battle.cpus.every((c) => !c)`)) === true);
   await p.eval('app.scene.battle.m.fighters[0].x = 5'); await tap('ArrowRight'); await wait(700);
   say('the panel shows the move, its frames and its damage', /\d/.test(await cell('Hits on frame')) && /%/.test(await cell('Damage')), `${await p.eval(`document.querySelector('#drill h2').textContent`)}, ${await cell('Hits on frame')}, ${await cell('Damage')}`);
