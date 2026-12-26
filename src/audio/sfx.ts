@@ -136,6 +136,31 @@ const R: Record<string, Recipe> = {
       v.noise({ kind: 'crackle', at: B + 0.02, a: 0.01, d: 0.28, peak: 0.3, filter: { type: 'bandpass', f: 2200, q: 0.6 } });
     },
   },
+  // A body thrown far away: a whistle that falls and fades.
+  flung: {
+    vol: 1.1, wet: 0.35, jit: 0.03,
+    fn: (v) => {
+      v.tone({ type: 'sine', f: 1500, f1: 420, glide: 0.7, a: 0.02, hold: 0.2, d: 0.5, peak: 0.13 });
+      v.noise({ kind: 'white', a: 0.03, d: 0.5, peak: 0.14, filter: { type: 'bandpass', f: 2600, env: [[0.6, 500]], q: 2 } });
+    },
+  },
+  twinkle: {
+    vol: 1.2, wet: 0.5, jit: 0.02,
+    fn: (v) => {
+      bell(v, 2637, [1, 2, 3.01], [0.16, 0.07, 0.04], 0.5);
+      v.tone({ type: 'sine', f: 3951, at: 0.05, a: 0.002, d: 0.3, peak: 0.08 });
+    },
+  },
+  // A body against the screen: a flat thud and glass.
+  smack: {
+    vol: 2, sat: true, wet: 0.15, jit: 0.03,
+    fn: (v) => {
+      v.tone({ type: 'sine', f: 190, f1: 48, glide: 0.09, a: 0.001, d: 0.2, peak: 0.5 });
+      v.noise({ kind: 'brown', a: 0.001, d: 0.09, peak: 0.5, filter: { type: 'lowpass', f: 1400, q: 1 } });
+      for (const [f, at] of [[3100, 0.01], [4300, 0.03], [5200, 0.06], [3700, 0.1]]) v.tone({ type: 'sine', f, at, a: 0.001, d: 0.07, peak: 0.07 });
+      v.noise({ kind: 'white', at: 0.01, a: 0.001, d: 0.16, peak: 0.16, filter: { type: 'highpass', f: 4200 } });
+    },
+  },
   jump: {
     vol: 3.1, wet: 0.04, jit: 0.05,
     fn: (v) => {

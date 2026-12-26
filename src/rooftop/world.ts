@@ -1,5 +1,6 @@
 // Draws a match on the roof. It has the same job and the same place on the page as the original 3D
 // view (render3d/world.ts) and reads the same match and camera. It never writes to either.
+import { type FarBody, FarView } from './flung.ts';
 import { type Backdrop, type Lens, LensView } from './lens.ts';
 import { pace } from '../game/pace.ts';
 import * as THREE from 'three';
@@ -159,6 +160,16 @@ class Actor {
     }
   }
 
+  /** The body of a fighter who is out, in its last pose, shown only while `draw` runs. */
+  ghost(draw: () => void): void {
+    const b = this.human?.root ?? this.lamp?.root ?? this.old?.root;
+    if (!b) return;
+    const was = b.visible;
+    b.visible = true;
+    draw();
+    b.visible = was;
+  }
+
   detail(close: boolean): void {
     this.human?.detail(close);
   }
@@ -205,6 +216,7 @@ export class RooftopWorld {
       this.scene.add(this.roof.root, this.sky, this.city.root);
     }
     this.lens = new LensView(this.scene, BACKDROP[rooftop.city]);
+    this.far = new FarView(BACKDROP[rooftop.city]);
     const c = document.createElement('canvas');
     c.width = c.height = 64;
     const g = c.getContext('2d') as CanvasRenderingContext2D;
@@ -372,6 +384,7 @@ export class RooftopWorld {
     if (this.neon) this.neon.render(this.cam, 100, 0, true);
     else this.gl.render(this.scene, this.cam);
     if (this.actors[0]) this.lens.draw(this.gl, this.scene, this.actors[0].root, 0, 0, { i: 0, x: -9, y: -9, r: 0.01, k: 0 }, 1);
+    if (this.actors[0]) this.far.draw(this.gl, this.scene, this.actors[0].root, 0, 0, { i: 0, x: -9, y: -9, size: 0.01, turn: 0, flat: 0, k: 0 }, 1);
     for (const o of hidden) o.visible = false;
     for (const o of cut) o.frustumCulled = true;
     this.settle = 3;
@@ -395,6 +408,9 @@ export class RooftopWorld {
   /** Windows on fighters who are out of the picture. The 2D renderer sets them and draws their rings. */
   lenses: Lens[] = [];
   private lens!: LensView;
+  /** Bodies knocked out over the top, far off in the sky or against the screen. Set by the 2D renderer too. */
+  flung: FarBody[] = [];
+  private far!: FarView;
   /** The same for the bodies, which creep on while a finishing blow holds everything else still. */
   bodyPart = 1;
   /** Where the picture is between two ticks of the screen's own clock, from -1 to 0. Grass and rain keep real time. */
@@ -523,6 +539,11 @@ export class RooftopWorld {
     for (const l of this.lenses) {
       const a = this.actors[l.i];
       if (a && l.k > 0.01) this.lens.draw(this.gl, this.scene, a.root, a.f.x, a.f.centerY(), l, w / h);
+    }
+    for (const b of this.flung) {
+      const a = this.actors[b.i];
+      // Once the fighter is back, the body belongs to the fight again.
+      if (a?.f.state === 'dead') a.ghost(() => this.far.draw(this.gl, this.scene, a.root, a.f.x, a.f.centerY(), b, w / h));
     }
   }
 }

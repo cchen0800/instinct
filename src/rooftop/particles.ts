@@ -133,6 +133,15 @@ export class Particles {
     }
   }
 
+  /** Light behind a body, so it stands out dark against it for a moment. */
+  private halo(x: number, y: number, size: number, c: [number, number, number], n = 9): void {
+    this.add(3, x, y, { z: -6, life: 24, size, grow: 0.35, r: c[0], g: c[1], b: c[2], a: 0.6, drag: 1 });
+    for (let i = 0; i < n * this.amount; i++) {
+      const a = (i / n) * Math.PI * 2 + this.rnd() * 0.5, v = 0.9 + this.rnd() * 0.9;
+      this.add(1, x + Math.cos(a) * 3, y + Math.sin(a) * 3, { z: -5, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 16 + this.rnd() * 10, size: 0.3 + this.rnd() * 0.25, r: c[0] * 1.2, g: c[1] * 1.2, b: c[2] * 1.2, a: 0.8, drag: 0.91 });
+    }
+  }
+
   /** Lights and dust of a fighter coming in before the bell. */
   private enter(x: number, y: number, fx: EnterFx, floor: number, tall: number): void {
     const mid = y + tall * 0.6;
@@ -140,7 +149,8 @@ export class Particles {
       case 'slam':
         this.dust(x, y, 26, 1.4, 3.1, 0.62);
         for (const d of [-1, 1]) this.add(0, x + d * 2, y + 0.6, { z: 3, vx: d, life: 18, size: 5.5, grow: 0.38, r: DUST[0], g: DUST[1], b: DUST[2], a: 0.55, drag: 0.88 });
-        this.chips(x, y + 0.3, 9, 0.8, floor);
+        this.chips(x, y + 0.3, 18, 1.15, floor);
+        this.flash(x, y + 5, 420, 1, 0.9, 0.78);
         break;
       case 'step': this.dust(x, y, 8, 0.6, 1.9, 0.42); break;
       case 'smoke': this.dust(x, y, 18, 0.7, 4, 0.6); break;
@@ -157,13 +167,15 @@ export class Particles {
         this.flash(x, y + 3, 520);
         break;
       case 'hands':
-        this.motes(x, mid, 12, 9, [2.6, 0.8, 0.15], 0.22);
+        this.halo(x, mid, 24, [2.2, 0.7, 0.16]);
+        this.motes(x, mid, 20, 11, [2.6, 0.8, 0.15], 0.3);
         this.sparks(x, mid, Math.PI / 2, 5, 12, 1.5, floor);
         this.flash(x, mid, 420);
         break;
       case 'blue':
         this.sparks(x, y + 0.6, Math.PI / 2, 2.4, 16, 2.1, floor, [0.3, 1.5, 3.5]);
-        this.motes(x, y, 16, 8, [0.35, 1.7, 3.4], 0.4);
+        this.halo(x, mid, 24, [0.25, 1.1, 2.6]);
+        this.motes(x, y, 22, 10, [0.35, 1.7, 3.4], 0.45);
         this.flash(x, y + 4, 560, 0.2, 0.72, 1);
         break;
       case 'pool':
@@ -179,11 +191,13 @@ export class Particles {
       case 'letters': this.motes(x, y, 10, 8, [1.6, 1.6, 1.6], 0.3); break;
       case 'glint':
         this.add(3, x + 2, mid + tall * 0.25, { z: 6, life: 10, size: 3.4, grow: 0.2, r: 2.6, g: 2.6, b: 2.8, a: 0.9, drag: 1 });
-        this.flash(x, mid, 180, 1, 0.95, 0.9);
+        this.halo(x, mid, 15, [1.3, 1.35, 1.5], 7);
+        this.flash(x, mid, 260, 1, 0.95, 0.9);
         break;
       case 'lamp':
         this.add(3, x + 1, mid + tall * 0.2, { z: 6, life: 16, size: 9, grow: 0.5, r: 2.6, g: 2, b: 1.1, a: 0.85, drag: 1 });
-        this.motes(x, mid, 8, 8, [2.2, 1.7, 0.9], 0.12);
+        this.halo(x, mid, 26, [2.1, 1.5, 0.7], 12);
+        this.motes(x, mid, 12, 9, [2.2, 1.7, 0.9], 0.16);
         this.flash(x, mid, 640, 1, 0.82, 0.5);
         break;
     }
@@ -299,7 +313,9 @@ export class Particles {
     this.light.intensity = this.light.intensity > 4 ? this.light.intensity * 0.72 : 0;
     for (const f of m.fighters) {
       const sp = Math.hypot(f.kbx, f.kby);
-      if (f.state === 'hitstun' && sp > 1.5 && f.hitlag === 0) this.add(0, f.x, f.centerY(), { z: -2, vx: f.kbx * 0.12, vy: f.kby * 0.12, life: 24, size: 2.4 + sp * 0.5, grow: 0.12, r: 0.34, g: 0.27, b: 0.26, a: 0.42 });
+      if (f.state === 'hitstun' && sp > 1.5 && f.hitlag === 0) this.add(0, f.x, f.centerY(), { z: -2, vx: f.kbx * 0.12, vy: f.kby * 0.12, life: 34, size: 3 + sp * 0.75, grow: 0.16, r: 0.5 + DUST[0] * 0.3, g: 0.5 + DUST[1] * 0.3, b: 0.52 + DUST[2] * 0.3, a: 0.4 });
+      if (f.state === 'hitstun' && sp > 2.8 && f.hitlag === 0) this.sparks(f.x, f.centerY(), Math.atan2(-f.kby, -f.kbx), 0.9, 2, sp * 0.35, -1e9);
+      if (f.state === 'respawn' && f.sf < 60 && m.frame % 3 === 0) this.motes(f.x, f.y, 1, 13, [1.5, 1.6, 1.8], 0.3);
       if (f.state === 'run' && m.frame % 8 === 0) this.dust(f.x, f.y, 2, 0.35, 1.3, 0.26, -f.facing);
       if (f.state === 'runBrake' && m.frame % 2 === 0) this.dust(f.x + f.facing * 2, f.y, 2, 0.5, 1.5, 0.34, f.facing);
       // Signature-frame 3D HDR bursts reflecting off the wet neon rooftop

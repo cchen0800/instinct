@@ -268,7 +268,7 @@ export class Motion {
       if (f.grounded && end > 0) back = clamp((f.mf - end - 2) / Math.max(6, f.move.len - end - 2), 0, 1);
     }
     this.gait.step(f, this.snap, this.steps);
-    const still = f.state === 'idle' || (f.state === 'entrance' && !(f.entering && f.animKey !== 'idle')) || f.state === 'respawn';
+    const still = f.state === 'idle' || (f.state === 'entrance' && !(f.entering && f.animKey !== 'idle')) || (f.state === 'respawn' && f.sf > 46);
     const near = foe && foe.state !== 'dead' ? 1 - clamp((Math.hypot(foe.x - f.x, foe.y - f.y) - 24) / 22, 0, 1) : 0;
     if (this.snap) {
       this.calm = still ? 1 : 0;

@@ -1,7 +1,7 @@
 // Default animations for every fighter. Poses are built from each character's own limb lengths,
 // so one set of motions fits a short brawler and a tall golem alike. Characters can override any of these.
 import { armLen, legLen } from './rig.ts';
-import type { AnimDef, AnimId, CharacterDef, Pose } from './types.ts';
+import type { AnimDef, AnimId, AnimKey, CharacterDef, Pose } from './types.ts';
 
 const cache = new WeakMap<CharacterDef, Record<AnimId, AnimDef>>();
 
@@ -58,6 +58,9 @@ function build(c: CharacterDef): Record<AnimId, AnimDef> {
     legN: { a: [8, 15] },
     legF: { a: [-6, 30] },
   };
+
+  const back: Pose = { hip: [0.2, L * 0.46], torso: 36, head: 16, armN: [L * 0.48, L * 0.3], armF: [-A * 0.55, sh(L * 0.46) - A * 0.4], legN: [L * 0.45, 0], legF: [-L * 0.55, 0], rot: 0, sx: 1, sy: 1, face: 'closed' };
+  const up: Pose = { hip: [0, hs], torso: 0, head: -2, legN: [L * 0.18, 0], legF: [-L * 0.18, 0], armN: [A * 0.45, sh(hs) - A * 0.35], armF: [A * 0.4, sh(hs) - A * 0.3], rot: 0, sx: 1, sy: 1, face: 'normal' };
 
   const anims: Record<AnimId, AnimDef> = {
     idle: {
@@ -307,12 +310,14 @@ function build(c: CharacterDef): Record<AnimId, AnimDef> {
         { f: 50, p: { hip: [0, hs * 0.92], torso: -8, head: 15, face: 'dizzy' }, e: 'inOut' },
       ],
     },
+    // Comes back down on one knee, gets up as the plate slows, and waits.
     respawn: {
-      loop: 90,
       keys: [
-        { f: 0, p: { hip: [0, hs], torso: 0, head: -2, legN: [L * 0.18, 0], legF: [-L * 0.18, 0], armN: [A * 0.45, sh(hs) - A * 0.35], armF: [A * 0.4, sh(hs) - A * 0.3] }, e: 'inOut' },
-        { f: 45, p: { hip: [0, hs * 0.98] }, e: 'inOut' },
-        { f: 90, p: { hip: [0, hs] }, e: 'inOut' },
+        { f: 0, p: back },
+        { f: 19, p: { ...back, torso: 32 }, e: 'inOut' },
+        { f: 33, p: { hip: [0, hs * 1.01], torso: -7, head: -16, legN: [L * 0.24, 0], legF: [-L * 0.24, 0], armN: [A * 0.55, sh(hs) - A * 0.5], armF: [-A * 0.5, sh(hs) - A * 0.55], face: 'normal' }, e: 'inOut' },
+        { f: 46, p: up, e: 'inOut' },
+        ...[90, 135, 180, 225, 270, 315].map((f, i): AnimKey => ({ f, p: { ...up, hip: [0, hs * (i % 2 ? 1 : 0.98)] }, e: 'inOut' })),
       ],
     },
     taunt: {

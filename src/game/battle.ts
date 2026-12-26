@@ -1,5 +1,7 @@
 // The fight itself: steps the match at 60 fps, feeds inputs (people and CPUs), and adds the drama
 // (hit freeze on KO blows, slow motion on the last KO, rumble, sound).
+import { AWAY, SMACK, flungWay } from '../rooftop/flung.ts';
+import { showsRooftop } from '../rooftop/mode.ts';
 import { audio } from '../audio/index.ts';
 import { Cpu } from '../sim/ai/cpu.ts';
 import type { Fighter } from '../sim/fighter.ts';
@@ -95,8 +97,12 @@ export class Battle {
     }
   }
 
+  /** Sounds that come some steps after what caused them. */
+  private later: { n: number; name: string }[] = [];
   private react(input: Input, r: Renderer): void {
     const m = this.m;
+    for (const s of this.later) if (--s.n === 0) audio.sfx(s.name);
+    this.later = this.later.filter((s) => s.n > 0);
     for (const e of m.events) {
       const pan = (x: number) => Math.max(-1, Math.min(1, (x - r.cam.x) / 120));
       switch (e.t) {
@@ -124,7 +130,12 @@ export class Battle {
         case 'shieldBreak': audio.sfx('shieldBreak', { pan: pan(e.x) }); break;
         case 'clank': audio.sfx('clang', { pan: pan(e.x) }); break;
         case 'ko': {
-          audio.sfx('ko', { pan: pan(e.x) });
+          const way = showsRooftop(m.stage.def.id) ? flungWay(m, e) : null;
+          audio.sfx('ko', { pan: pan(e.x), vol: way ? 0.45 : 1 });
+          if (way) {
+            audio.sfx('flung', { vol: way === 'sky' ? 1 : 0.6 });
+            this.later.push(way === 'sky' ? { n: AWAY, name: 'twinkle' } : { n: SMACK, name: 'smack' });
+          }
           const d = this.devices[e.v];
           if (d) input.rumble(d, 1, 1, 400);
           const alive = m.fighters.filter((f) => f.stocks > 0).length;

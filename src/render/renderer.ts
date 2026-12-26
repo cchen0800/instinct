@@ -11,6 +11,8 @@ import { Effects } from './effects.ts';
 import { drawBoxes, drawFighter, drawShield } from './fighter-draw.ts';
 import { Hud, bigText } from './hud.ts';
 import { KoBeams } from './ko-beam.ts';
+import { Flight } from '../rooftop/flight.ts';
+import { Flung } from '../rooftop/flung.ts';
 import { drawBackground, drawRespawnPlatform, drawStage } from './stage-draw.ts';
 import { World3D } from '../render3d/world.ts';
 import { drawFighterAny } from '../render3d/snapshot.ts';
@@ -85,6 +87,8 @@ class Between {
 }
 
 /** Shield colors for the three fighters whose lifelike bodies do not wear their original colors. */
+/** Each fighter's own light: the streak when they send someone flying, their burst, their way back in. */
+const LIGHT: Record<string, string> = { blaze: '#ff8038', wraith: '#4a9cff', vesper: '#ffc25a', talos: '#ff6a4a', granite: '#a45cff', nova: '#8fd0ff', twenty: '#ffb050', glyph: '#e4ecff', pocket: '#4fe0ae', cirrus: '#ff9ccb' };
 const ROOF_GLOW: Record<string, string> = { wraith: '#4a9cff', cirrus: '#ff9ccb', talos: '#ff6a4a', granite: '#a45cff' };
 
 export class Renderer {
@@ -104,6 +108,8 @@ export class Renderer {
   /** Dramatic KO zoom: darkened background with speed lines. */
   koZoom = 0;
   private beams = new KoBeams();
+  private flight = new Flight();
+  private flung = new Flung();
   koColor = '#ff3b4e';
   private matchRef: Match | null = null;
   /** The 3D view of the stage and fighters, or null if WebGL is missing. The 2D canvas draws on top. */
@@ -173,7 +179,11 @@ export class Renderer {
   consume(m: Match, events: readonly SimEvent[]): void {
     const roof = this.roofFor(m);
     roof?.consume(m, events);
-    if (roof) this.rooftopFx.consume(m, events);
+    const glow = this.glowOf(m);
+    if (roof) {
+      this.rooftopFx.consume(m, events);
+      this.flight.consume(m, events, glow);
+    }
     for (const e of events) {
       // The rooftop draws its own dust and sparks for these.
       if (roof && (e.t === 'land' || e.t === 'dash' || e.t === 'jump')) continue;
@@ -198,7 +208,9 @@ export class Renderer {
           break;
         case 'ko': {
           const f = m.fighters[e.v];
-          if (roof) this.beams.add(e.x, e.y, fighterColor(m, f));
+          if (roof) {
+            if (!this.flung.add(m, e, this.cam.toScreen(e.x, e.y, this.W, this.H)[0] / this.W, glow(e.v))) this.beams.add(e.x, e.y, glow(e.v));
+          }
           else if (e.side === 'top' && (e.v + m.frame) % 3 === 0) this.fx.twinkle(e.x, e.y - 15);
           else this.fx.koBlast(e.x, e.y, e.side, fighterColor(m, f));
           this.cam.shake(10, 26);
@@ -239,6 +251,11 @@ export class Renderer {
     }
   }
 
+  /** The color of a fighter's own light on the lifelike maps. */
+  private glowOf(m: Match): (i: number) => string {
+    return (i) => LIGHT[m.fighters[i].char.id] ?? fighterColor(m, m.fighters[i]);
+  }
+
   /** Per-frame effects that follow fighters (launch trails, run dust). */
   tick(m: Match): void {
     this.fx.update();
@@ -249,6 +266,8 @@ export class Renderer {
     const roof = this.roofFor(m);
     if (roof) {
       this.rooftopFx.tick();
+      this.flight.tick(m, this.glowOf(m));
+      if (this.flung.tick()) this.cam.shake(9, 16);
       roof.tick(m);
       return;
     }
@@ -316,13 +335,18 @@ export class Renderer {
       this.fx.list.length = 0;
       this.beams.clear();
       this.rooftopFx.clear();
+      this.flight.clear();
+      this.flung.clear();
     }
     const { ctx, W, H, dpr } = this;
     const roof = this.roofFor(m);
     this.cam.close = roof && rooftop.city !== 'la' ? (rooftop.city === 'fantasy' ? 1.5 : 1) : 0;
     this.cam.guard = !!roof;
     if (!held) this.cam.update(m, W, H);
-    if (roof) roof.lenses = this.watchOut(m, t, roof.ready);
+    if (roof) {
+      roof.lenses = this.watchOut(m, t, roof.ready);
+      roof.flung = this.flung.places(this.seen.part);
+    }
     const w3 = roof ?? this.world;
     const letters = !roof && !!w3 && isAscii();
     if (w3 && letters) {
@@ -375,6 +399,7 @@ export class Renderer {
     if (this.showBoxes) for (const f of m.fighters) if (f.state !== 'dead') drawBoxes(ctx, f, this.showBoxes !== 'hits');
 
     this.beams.draw(ctx, W, H, dpr, this.seen.part, (x, y) => this.cam.toScreen(x, y, W, H));
+    if (roof) this.flung.draw(ctx, W, H, dpr, this.seen.part);
     if (roof?.ready) this.drawRings(m, roof.lenses);
     else if (!this.cam.portrait) this.drawOffscreen(m, t);
     if (this.koZoom > 0 && !letters && !roof) this.speedLines(t);
@@ -397,7 +422,8 @@ export class Renderer {
   private drawWorldFx(m: Match, t: number): void {
     const ctx = this.wctx;
     const roof = this.roofFor(m);
-    for (const f of m.fighters) if (f.state === 'respawn') drawRespawnPlatform(ctx, f.x, f.y, fighterColor(m, f), t);
+    if (roof) this.flight.draw(ctx, m, this.seen.part, this.glowOf(m), t);
+    else for (const f of m.fighters) if (f.state === 'respawn') drawRespawnPlatform(ctx, f.x, f.y, fighterColor(m, f), t);
     if (roof) drawAttackOverlays(ctx, m, t);
     else this.drawTrails(m);
     for (const f of m.fighters) if (f.isShielding()) drawShield(ctx, f, t, roof ? ROOF_GLOW[f.char.id] : undefined);
@@ -702,7 +728,7 @@ export class Renderer {
       const [sx, sy] = cam.toScreen(f.x, f.centerY(), W, H);
       // Out by a little to open, back in by a little to close, so it never flutters at the edge.
       const edge = o.on ? -14 * s : 8 * s;
-      o.on = ready && !this.hudOff && !cam.portrait && m.phase !== 'countdown' && f.state !== 'dead' && (sx < -edge || sx > W + edge || sy < -edge || sy > H + edge);
+      o.on = ready && !this.hudOff && !cam.portrait && m.phase !== 'countdown' && f.state !== 'dead' && f.state !== 'respawn' && (sx < -edge || sx > W + edge || sy < -edge || sy > H + edge);
       if (o.on) {
         const bx = Math.max(R + gap, Math.min(W - R - gap, sx));
         const by = Math.max(R + gap, Math.min(H - R - 96 * s, sy));

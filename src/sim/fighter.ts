@@ -2500,7 +2500,7 @@ export class Fighter {
       case 'dizzy':
         return { key: 'dizzy', def: this.anim('dizzy'), frame: this.sf, blend: 4 };
       case 'respawn':
-        return { key: 'respawn', def: this.anim('respawn'), frame: this.idleT, blend: 1 };
+        return { key: 'respawn', def: this.anim('respawn'), frame: this.sf, blend: 1 };
       case 'taunt':
         return { key: 'taunt', def: this.anim('taunt'), frame: this.sf, blend: 3 };
       case 'victory':

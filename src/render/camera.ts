@@ -112,7 +112,7 @@ export class Camera {
       if (f) {
         const near = f.entered ** 0.7;
         const tall = Math.max(16, f.attrs.height);
-        const high = tall * (3.1 - 1.35 * near);
+        const high = tall * (2.75 - 1.2 * near);
         cx = f.home.x + f.facing * 3 * near;
         // Follow a body that comes in from above, and settle on the place where it will stand.
         cy = f.home.y + high * (0.36 + 0.04 * near) + clamp((f.offstage ? 0 : f.y - f.home.y) * 0.12, 0, 5);
