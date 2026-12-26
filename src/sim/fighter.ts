@@ -33,6 +33,10 @@ export type StateId =
   | 'helpless' | 'dead' | 'respawn' | 'taunt' | 'victory';
 
 type Btn = 'attack' | 'special' | 'jump' | 'shield' | 'grab' | 'taunt' | 'smash';
+/** Steps after an unaimed attack in which a direction key still aims it. */
+const LATE_AIM = 3;
+/** How far ahead of the fight a wind-up is drawn on the lifelike maps, in frames. */
+const LEAD = 2.5;
 const BUTTONS: readonly Btn[] = ['attack', 'special', 'jump', 'shield', 'grab', 'taunt'];
 
 export type StickDir = 'neutral' | 'up' | 'down' | 'fwd' | 'back';
@@ -235,6 +239,12 @@ export class Fighter {
   /** Keyboard: frames since the up key went down, and whether a jump or an up move has used that press. */
   private tapAge = 99;
   private tapUsed = true;
+  /**
+   * "WASD aims" keys: an attack pressed with no direction starts at once. If W, A, S or D (or the other side
+   * arrow) comes within LATE_AIM steps, the attack turns into the one aimed that way, from its first frame.
+   * Two keys pressed "together" always land a step or two apart. This remembers how things stood at the press.
+   */
+  private late: { btn: 'attack' | 'smash' | 'special'; use: number; n: number; vx: number; vy: number; facing: Facing; grounded: boolean; arrows: number } | null = null;
   flickAgeX = 99;
   flickDirX = 0;
   flickAgeY = 99;
@@ -555,7 +565,7 @@ export class Fighter {
     this.djFrame++;
     this.idleT++;
 
-    this.runState(m);
+    if (!this.lateAim(m)) this.runState(m);
     if (this.isDead()) return;
     this.physics(m);
     this.collide(m);
@@ -696,9 +706,9 @@ export class Fighter {
       this.go('jumpSquat');
       return true;
     }
-    if (this.pressed('special')) {
+    if (this.pressed('special') && !this.specialWaits()) {
       this.consume('special');
-      return this.doSpecial(m);
+      return this.aimable('special', () => this.doSpecial(m));
     }
     if (this.pressed('grab') || (this.pressed('attack') && inp.shield)) {
       this.consume('grab');
@@ -709,7 +719,7 @@ export class Fighter {
     if (this.pressed('attack')) {
       this.consume('attack');
       if (inp.direct) return this.doDirectAttack(m, ctx);
-      if (inp.stick) return this.doStickTilt(m, ctx);
+      if (inp.stick) return this.aimable('attack', () => this.doStickTilt(m, ctx));
       return inp.aim ? this.doAimedAttack(m, ctx) : this.doGroundAttack(m, ctx);
     }
     if (this.pressed('smash')) {
@@ -717,7 +727,7 @@ export class Fighter {
       if (inp.direct) return this.doDirectSmash(m);
       if (inp.stick) {
         if (ctx === 'dash' || ctx === 'run') this.vx *= 0.5;
-        return this.doSmash(m, this.cdx, this.cdy);
+        return this.aimable('smash', () => this.doSmash(m, this.cdx, this.cdy));
       }
       return inp.aim ? this.doAimedSmash(m) : this.doSmash(m, this.cdx, this.cdy);
     }
@@ -961,6 +971,48 @@ export class Fighter {
     }
   }
 
+  /** Start an attack that may still be aimed by a key that comes a moment later. */
+  private aimable(btn: 'attack' | 'smash' | 'special', start: () => boolean): boolean {
+    const { input: i, vx, vy, facing, grounded } = this;
+    this.late = null;
+    const done = start();
+    if (done && i.stick && Math.hypot(i.x, i.y) < 0.3 && this.state === 'attack') this.late = { btn, use: this.moveUse, n: 0, vx, vy, facing, grounded, arrows: i.arrows ?? 0 };
+    return done;
+  }
+
+  /** A neutral special that acts on its very first frame cannot be taken back, so it waits one step for its aim. */
+  private specialWaits(): boolean {
+    const i = this.input;
+    return !!i.stick && Math.hypot(i.x, i.y) < 0.3 && this.age.special === 0 && !!this.char.moves.nspecial?.instant;
+  }
+
+  /** The aim came just after the attack: swap it for the right one. */
+  private lateAim(m: Match): boolean {
+    const l = this.late;
+    if (!l) return false;
+    if (this.state !== 'attack' || this.moveUse !== l.use || this.grounded !== l.grounded || ++l.n > LATE_AIM) {
+      this.late = null;
+      return false;
+    }
+    const { x, y, arrows = 0, aim } = this.input;
+    const both = l.btn === 'attack' && l.arrows === 1 && arrows === 2 && !aim;
+    const turned =
+      l.btn === 'attack' ? both || (l.grounded ? Math.abs(y) > 0.4 : y < -0.4)
+      : l.btn === 'smash' && l.grounded ? Math.abs(y) > 0.2 || x * l.facing < -0.2
+      : Math.hypot(x, y) >= 0.4;
+    if (!turned) return false;
+    this.late = null;
+    const was = { vx: this.vx, vy: this.vy, facing: this.facing };
+    Object.assign(this, { vx: l.vx, vy: l.vy, facing: l.facing });
+    let done: boolean;
+    if (l.btn === 'special') done = this.doSpecial(m);
+    else if (l.btn === 'smash') done = l.grounded ? this.doSmash(m, x, y) : this.doAerial(m, this.stickDir(x, y, 0.2));
+    else if (l.grounded) done = this.doStickTilt(m, 'idle');
+    else done = this.doAerial(m, aim ? this.aimedAir() : this.stickDir());
+    if (!done) Object.assign(this, was);
+    return done;
+  }
+
   private doSmash(m: Match, cx: number, cy: number): boolean {
     const d = this.stickDir(cx, cy, 0.2);
     if (d === 'up') return this.startMove('usmash', m);
@@ -1176,15 +1228,15 @@ export class Fighter {
     const aimed = this.input.aim || this.input.direct;
     if (this.pressed('attack')) {
       this.consume('attack');
-      return this.doAerial(m, aimed ? this.aimedAir() : this.stickDir());
+      return this.aimable('attack', () => this.doAerial(m, aimed ? this.aimedAir() : this.stickDir()));
     }
     if (this.pressed('smash')) {
       this.consume('smash');
-      return this.doAerial(m, aimed && !this.input.stick ? this.aimedAir() : this.stickDir(this.cdx, this.cdy, 0.2));
+      return this.aimable('smash', () => this.doAerial(m, aimed && !this.input.stick ? this.aimedAir() : this.stickDir(this.cdx, this.cdy, 0.2)));
     }
-    if (this.pressed('special')) {
+    if (this.pressed('special') && !this.specialWaits()) {
       this.consume('special');
-      return this.doSpecial(m);
+      return this.aimable('special', () => this.doSpecial(m));
     }
     if (this.jumpsLeft > 0 && this.takeJump(false)) {
       this.doubleJump(m);
@@ -2312,6 +2364,19 @@ export class Fighter {
       this.blendFrom = null;
     }
     computeJoints(this.char.rig, pose, this.joints);
+  }
+
+  /**
+   * For drawing only: the pose to show while a move winds up, up to LEAD frames ahead, so that a key press shows
+   * at once. The lead shrinks to nothing by the first hit or the charge, so hits still land where they are drawn.
+   */
+  ahead(): PoseN {
+    const mv = this.move;
+    if (this.state !== 'attack' || !mv || this.charging || this.hitlag > 0) return this.display;
+    const end = Math.min(8, mv.charge?.f ?? 8, ...mv.hit.map((h) => h.f[0]));
+    if (this.mf >= end) return this.display;
+    const pose = sampleAnim(this.compiled(mv.anim), this.mf + LEAD * (1 - this.mf / end));
+    return this.blendFrom && this.blendT < this.blendLen ? blendPose(this.blendFrom, pose, ease('out', this.blendT / this.blendLen), false) : pose;
   }
 
   // ------------------------------------------------------------ hitboxes and hurtboxes

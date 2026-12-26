@@ -1096,6 +1096,7 @@ const moves: Record<string, MoveDef> = {
   nspecial: {
     name: 'Frag',
     special: true,
+    instant: true,
     len: PULL + 27,
     drift: 0.6,
     hit: [],

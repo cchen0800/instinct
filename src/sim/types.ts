@@ -286,6 +286,8 @@ export interface MoveDef {
   commandGrab?: string;
   /** Only once per airtime (side specials that boost recovery). */
   oncePerAir?: boolean;
+  /** Does something on its very first step (a grenade in the hand), so it cannot turn into another move. */
+  instant?: boolean;
   /** A flight that keeps going while special is held (fuel flights). The CPU holds the button and steers. */
   heldFlight?: boolean;
   /** The CPU only fires this projectile when this returns true (moves that must recharge). */

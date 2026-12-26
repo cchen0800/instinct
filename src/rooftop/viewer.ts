@@ -61,6 +61,7 @@ void loadHuman(fighter.id).then(() => {
     f.grounded = mv ? !mv.air : !/jump|fall|air|helpless|tumble|hurtAir|ledge/i.test(what);
     const b = new HumanBody(f);
     b.update(p, null, fr);
+    b.drape();
     scene.add(b.root);
     const j: Joints = computeJoints(fighter.rig, p);
     f.joints = j;

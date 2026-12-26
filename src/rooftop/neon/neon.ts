@@ -23,6 +23,7 @@ export class Neon {
   readonly post: Post;
   private cube = { value: null as THREE.CubeTexture | null };
   private mirrored = false;
+  private turn = false;
   private preset: Preset;
 
   constructor(gl: THREE.WebGLRenderer, scene: THREE.Scene, preset: Preset, def: StageDef) {
@@ -95,7 +96,8 @@ export class Neon {
     if (!this.mirrored && first) this.surroundings();
     const s = gl.getDrawingBufferSize(new THREE.Vector2());
     this.post.resize(s.x, s.y, gl.getPixelRatio() > 1.5);
-    this.deck.floor.reflect(gl, this.scene, cam, s.x, s.y, 0.4, t / 60, [this.deck.below, this.deck.fine, this.wet.mesh]);
+    // The floor's mirror picture is drawn for every second picture. It is blurred and rippled, so nobody sees it wait.
+    if (first || (this.turn = !this.turn)) this.deck.floor.reflect(gl, this.scene, cam, s.x, s.y, 0.4, t / 60, [this.deck.below, this.deck.fine, this.wet.mesh]);
     gl.setRenderTarget(this.post.main);
     gl.clear();
     gl.render(this.scene, cam);

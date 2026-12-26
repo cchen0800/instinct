@@ -71,9 +71,9 @@ export class Post {
         vec3 r = at(v + vec2(uPx.x, 0.0)) - p, l = p - at(v - vec2(uPx.x, 0.0)), u = at(v + vec2(0.0, uPx.y)) - p, d = p - at(v - vec2(0.0, uPx.y));
         vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(d.z) ? u : d));
         float a = 0.0, spin = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2832;
-        for (int i = 0; i < 12; i++) { float k = (float(i) + 0.5) / 12.0; float ang = spin + float(i) * 2.399963; float R = mix(0.35, 6.5, k * k);
+        for (int i = 0; i < 8; i++) { float k = (float(i) + 0.5) / 8.0; float ang = spin + float(i) * 2.399963; float R = mix(0.35, 6.5, k * k);
           vec2 o = vec2(cos(ang), sin(ang)) * R * uP.yz / -p.z; vec3 q = at(v + o) - p; float dd = dot(q, q); a += max(dot(q, n) - 0.05 - 0.0015 * -p.z, 0.0) / (dd + 0.25) * (1.0 - smoothstep(20.0, 60.0, dd)) * (0.7 + R * 0.55); }
-        gl_FragColor = vec4(clamp(1.0 - a / 12.0 * 1.9, 0.0, 1.0), -p.z, 0.0, 1.0);
+        gl_FragColor = vec4(clamp(1.0 - a / 8.0 * 1.9, 0.0, 1.0), -p.z, 0.0, 1.0);
       }`, { tDepth: { value: this.lin.texture }, uInv: { value: new THREE.Vector4() }, uP: { value: new THREE.Vector4() }, uPx: { value: new THREE.Vector2() } });
     this.aoBlur = mat(`uniform sampler2D t; uniform vec2 uPx; void main(){ vec2 c = texture2D(t, v).xy; float s = 0.0, w = 0.0;
       for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) { vec2 q = texture2D(t, v + vec2(float(x), float(y)) * 1.5 * uPx).xy; float k = exp(-abs(q.y - c.y) * 0.9); s += q.x * k; w += k; } gl_FragColor = vec4(s / w, c.y, 0.0, 1.0); }`, { t: { value: this.ao.texture }, uPx: { value: new THREE.Vector2() } });

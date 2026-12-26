@@ -50,6 +50,32 @@ cat > "$APP/Contents/MacOS/instinct" <<'SH'
 HERE="$(cd "$(dirname "$0")/../Resources" && pwd)"
 PROFILE="$HOME/Library/Application Support/Instinct/chrome"
 mkdir -p "$PROFILE"
+
+# Already open? Then show that window, or a second game would run behind the first and slow it down.
+# A copy opened before the last update, or one with no window left, is closed first.
+running() { pgrep -o -f "^/Applications/Google Chrome.app/Contents/MacOS/Google Chrome .*--user-data-dir=$PROFILE( |$)"; }
+if game="$(running)"; then
+  answer="$(osascript -l JavaScript - "$game" "$HERE/index.html" <<'JS'
+ObjC.import("AppKit");
+ObjC.import("CoreGraphics");
+function run([pid, file]) {
+  const game = $.NSRunningApplication.runningApplicationWithProcessIdentifier(+pid);
+  const made = $.NSFileManager.defaultManager.attributesOfItemAtPathError(file, null).objectForKey("NSFileModificationDate");
+  const list = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(0, 0)));
+  const open = list.some((w) => w.kCGWindowOwnerPID === +pid && w.kCGWindowBounds.Height > 100);
+  if (open && game.launchDate.timeIntervalSinceDate(made) > 0) {
+    game.activateWithOptions(3);
+    return "shown";
+  }
+  game.terminate;
+  return "closed";
+}
+JS
+)"
+  [ "$answer" = "shown" ] && exit 0
+  for _ in $(seq 20); do running >/dev/null || break; sleep 0.25; done
+fi
+
 open -na "Google Chrome" --args \
   --app="file://$HERE/index.html" \
   --user-data-dir="$PROFILE" \
@@ -60,9 +86,10 @@ open -na "Google Chrome" --args \
 # On a Mac, Chrome goes on running after its last window closes. So wait for this copy of Chrome to
 # have no window left, then quit it. Its menu bar strips also count as windows, so skip the thin ones.
 export PROFILE
+export -f running
 /bin/bash -c '
 for _ in $(seq 40); do
-  game="$(pgrep -o -f "^/Applications/Google Chrome.app/Contents/MacOS/Google Chrome .*--user-data-dir=$PROFILE( |$)")" && break
+  game="$(running)" && break
   sleep 0.5
 done
 [ -n "$game" ] && exec osascript -l JavaScript - "$game" <<"JS"

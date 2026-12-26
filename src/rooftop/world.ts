@@ -33,6 +33,17 @@ const LIMBS = ['handN', 'handF', 'footN', 'footF'] as const;
 const WHITE = new THREE.Color('#ffffff');
 const CHARGE = new THREE.Color('#ffb060');
 
+const SHARP = 'instinct.sharp';
+/** Start at the sharpness this Mac last held, so a new map does not begin with a slow stretch. */
+function startSharp(): number {
+  if (/[?&](step|fixed)/.test(location.search)) return 1;
+  try {
+    return Math.min(1, Math.max(0.55, Number(localStorage.getItem(SHARP)) || 1));
+  } catch {
+    return 1;
+  }
+}
+
 class Actor {
   readonly root = new THREE.Group();
   private human: HumanBody | null = null;
@@ -80,7 +91,7 @@ class Actor {
     if (this.lamp) {
       this.lamp.root.visible = seen;
       this.lamp.pulse = safe ? 0.5 + 0.5 * Math.sin(t * 0.16) : 0;
-      if (seen) this.lamp.update(computeJoints(f.char.rig, f.display), f.hitlag > 0 && f.pending ? WHITE : f.state === 'attack' && f.charging ? CHARGE : null, t);
+      if (seen) this.lamp.update(computeJoints(f.char.rig, f.ahead()), f.hitlag > 0 && f.pending ? WHITE : f.state === 'attack' && f.charging ? CHARGE : null, t);
     }
     if (this.human) {
       this.human.root.visible = seen;
@@ -88,8 +99,8 @@ class Actor {
       if (f.hitlag > 0 && f.pending) tint = WHITE;
       if (f.state === 'attack' && f.charging) tint = CHARGE;
       this.human.pulse = safe ? 0.5 + 0.5 * Math.sin(t * 0.16) : 0;
-      this.human.clothRounds = this.lite ? 2 : 3;
-      if (seen) this.human.update(f.display, tint, t, foe, m.fighters.some((o) => o !== f && o.state === 'dead'));
+      this.human.clothRounds = 2;
+      if (seen) this.human.update(f.ahead(), tint, t, foe, m.fighters.some((o) => o !== f && o.state === 'dead'));
     }
     this.ground(m);
   }
@@ -100,6 +111,11 @@ class Actor {
     this.lamp?.dispose();
     this.blob.geometry.dispose();
     (this.blob.material as THREE.Material).dispose();
+  }
+
+  /** Put the cloth where this step left it. In-between pictures do that themselves, in show(). */
+  drape(): void {
+    this.human?.drape();
   }
 
   /** Remember this step's pose. */
@@ -203,7 +219,7 @@ export class RooftopWorld {
   }
 
   /** Share of the preset's sharpness in use. It drops when frames run late and climbs back when there is room. */
-  private sharp = 1;
+  private sharp = startSharp();
   private size: [number, number, number] = [1, 1, 1];
   private lastAt = 0;
   private times: number[] = [];
@@ -226,10 +242,10 @@ export class RooftopWorld {
     this.lastAt = now;
     if (ms > 120) return; // the tab was hidden, or a loading hitch
     this.times.push(ms);
-    if (this.times.length < 45) return;
+    if (this.times.length < (rooftop.menu ? 45 : 30)) return;
     const sorted = [...this.times].sort((a, b) => a - b);
     this.times.length = 0;
-    this.screen = Math.min(this.screen, Math.max(6, sorted[10]));
+    this.screen = Math.min(this.screen, Math.max(6, sorted[sorted.length >> 2]));
     // The first moments of a match, and the one after a change of size, say nothing about the usual speed.
     if (this.settle > 0) {
       this.settle--;
@@ -245,6 +261,11 @@ export class RooftopWorld {
       this.settle = 1;
       this.calm = 0;
       this.resize(...this.size);
+      try {
+        localStorage.setItem(SHARP, this.sharp.toFixed(2));
+      } catch {
+        // Not saved: the next map finds its own sharpness again.
+      }
     };
     const mean = sorted.reduce((x, y) => x + y, 0) / sorted.length;
     const helped = late <= 0.08 || mean < this.before.mean * 0.86;
@@ -283,7 +304,8 @@ export class RooftopWorld {
         this.lite = true;
         this.neon?.lite(true);
       }
-    } else if (late < 0.03 && this.sharp < 1 && ++this.calm >= this.wait) {
+    // Growing the picture costs a hitch, so it waits for a menu.
+    } else if (rooftop.menu && late < 0.03 && this.sharp < 1 && ++this.calm >= this.wait) {
       this.wait = Math.max(4, this.wait - 2);
       size(this.sharp * 1.1);
     }
@@ -474,8 +496,10 @@ export class RooftopWorld {
     this.neon?.update(m, t, c);
     for (const a of this.actors) {
       a.lite = this.lite;
-      if (k === null) a.update(m, t);
-      else a.show(m, this.bodyPart);
+      if (k === null) {
+        a.update(m, t);
+        a.drape();
+      } else a.show(m, this.bodyPart);
       a.detail(vh < 26);
     }
     if (k === null) this.limbs(t);

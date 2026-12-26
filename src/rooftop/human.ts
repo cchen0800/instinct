@@ -638,6 +638,10 @@ export class HumanBody {
     this.poses = [this.poses[1] ?? this.poses[0] ?? now, now];
     this.cloth?.settle();
   }
+  /** Hand the cloth over as this step left it. */
+  drape(): void {
+    this.cloth?.show(1);
+  }
   /** Out of sight: start afresh when back. */
   forget(): void {
     this.poses = [];

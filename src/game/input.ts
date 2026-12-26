@@ -206,7 +206,7 @@ export class Input {
       digital: true,
       tapJump: this.settings.kb?.tapJump ?? true,
     };
-    if (keyState.layout === 'stick') return { ...base, ...this.stickButtons(aiming) };
+    if (keyState.layout === 'stick') return { ...base, ...this.stickButtons() };
     if (keyState.layout === 'direct') return { ...base, ...full, ...this.directButtons(aiming) };
     if (keyState.layout === 'aim') return { ...base, ...this.aimButtons(aiming) };
     // Four buttons: each arrow is one button, and W, A, S and D aim it.
@@ -264,20 +264,19 @@ export class Input {
    * the smash attack, down is the special, left and right are tilts to that side. Q shields, E grabs.
    * Both side arrows pressed together are the plain attack: the jab.
    */
-  private stickButtons(aiming: boolean): Pick<InputFrame, 'attack' | 'special' | 'shield' | 'grab' | 'smash' | 'aim' | 'stick' | 'arrows'> {
+  private stickButtons(): Pick<InputFrame, 'attack' | 'special' | 'shield' | 'grab' | 'smash' | 'aim' | 'stick' | 'arrows'> {
+    // Nothing waits here: every press acts on the next step. A direction key that comes just after still
+    // aims the attack (lateAim in src/sim/fighter.ts).
     const shield = this.button('KeyQ', false);
-    // With a direction or the shield already held, a press means what it says. Otherwise it waits
-    // 2 frames, so a W, A, S or D pressed with it still aims it.
-    const wait = !aiming && !shield;
-    const special = this.button('ArrowDown', wait);
-    const smash = this.button('ArrowUp', wait);
+    const special = this.button('ArrowDown', false);
+    const smash = this.button('ArrowUp', false);
     const sides: [string, string, number][] = [['ArrowLeft', 'ArrowRight', -1], ['ArrowRight', 'ArrowLeft', 1]];
     for (const [code, other] of sides) {
       if (!this.live(code) || this.arrowMode.has(code)) continue;
       if (this.live(other) && Math.abs(this.since(code) - this.since(other)) <= WAIT + 1) {
         this.arrowMode.set(code, 'both');
         this.arrowMode.set(other, 'both');
-      } else if (!wait || this.since(code) >= WAIT) this.arrowMode.set(code, 'attack');
+      } else this.arrowMode.set(code, 'attack');
     }
     const down = sides.filter(([c]) => this.live(c) && this.arrowMode.has(c));
     for (const [c] of down) this.seen.add(c);

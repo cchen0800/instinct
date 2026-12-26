@@ -97,15 +97,57 @@ describe('default keys', () => {
     expect(stand('E').move).toBe('grab');
   });
   it('a key pressed a moment apart still aims the attack', () => {
-    for (const [first, second, move] of [['W', 'right', 'utilt'], ['right', 'W', 'utilt'], ['W', 'up', 'usmash'], ['up', 'W', 'usmash'], ['up', 'S', 'dsmash'], ['down', 'W', 'uspecial'], ['W', 'down', 'uspecial'], ['left', 'right', 'jab1']] as const) {
-      for (const gap of [0, 1]) {
+    for (const [first, second, move] of [['W', 'right', 'utilt'], ['right', 'W', 'utilt'], ['W', 'up', 'usmash'], ['up', 'W', 'usmash'], ['up', 'S', 'dsmash'], ['down', 'W', 'uspecial'], ['W', 'down', 'uspecial'], ['left', 'right', 'jab1'], ['up', 'A', 'fsmash'], ['down', 'D', 'sspecial'], ['down', 'S', 'dspecial']] as const) {
+      // W first is a jump: by the third step he has left the ground.
+      for (const gap of first === 'W' ? [0, 1, 2] : [0, 1, 2, 3]) {
         const t = table();
         t.press(first);
         t.step(gap);
         t.press(second);
-        t.step(8);
-        expect(t.moves[0], `${first} then ${second}, ${gap} frames apart`).toBe(move);
+        t.step(4);
+        expect(t.moves.at(-1), `${first} then ${second}, ${gap} frames apart`).toBe(move);
+        if (second === 'A') expect(t.f.facing).toBe(-1);
       }
+    }
+  });
+  it('every key acts on the very next step', () => {
+    for (const char of ROSTER) for (const [k, move] of [['left', 'ftilt'], ['right', 'ftilt'], ['up', 'fsmash'], ['down', 'nspecial'], ['E', 'grab']]) {
+      const t = table(char);
+      t.press(k);
+      // These two pull something out on the first step, so they give the aim key one step.
+      t.step(k === 'down' && char.moves.nspecial.instant ? 2 : 1);
+      expect(t.moves[0], `${char.id} ${k}`).toBe(move);
+    }
+    const t = table();
+    t.press('W');
+    t.step(1);
+    expect(t.f.state).toBe('jumpSquat');
+  });
+  it('a direction key pressed well after an attack leaves the attack alone', () => {
+    for (const k of ['up', 'right', 'down']) for (const aim of ['W', 'S', 'A']) {
+      const t = table();
+      t.press(k);
+      t.step(6);
+      t.press(aim);
+      t.step(3);
+      expect(t.moves.length, `${k} then ${aim}`).toBe(1);
+      expect(t.f.facing).toBe(1);
+    }
+  });
+  it('an attack in the air can be aimed a moment late too, and it does not use the double jump', () => {
+    for (const [k, aim, move] of [['up', 'S', 'dair'], ['up', 'D', 'fair'], ['up', 'W', 'uair'], ['right', 'S', 'dair'], ['down', 'D', 'sspecial']]) {
+      const t = table();
+      t.press('W');
+      t.step(9);
+      t.release('W');
+      t.step(1);
+      const jumps = t.f.jumpsLeft;
+      t.press(k);
+      t.step(2);
+      t.press(aim);
+      t.step(3);
+      expect(t.moves.at(-1), `${k} then ${aim}`).toBe(move);
+      expect(t.f.jumpsLeft).toBe(jumps);
     }
   });
   it('air attacks match the tilts and smashes', () => {

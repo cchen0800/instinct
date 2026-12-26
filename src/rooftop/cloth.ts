@@ -222,7 +222,6 @@ export class Cloth {
       this.cornerNWas.set(this.cornerN);
     }
     this.moved = true;
-    this.show(1);
   }
 
   /** Call once per step, after update: if nothing moved in it, the cloth is at rest between steps too. */

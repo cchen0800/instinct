@@ -6,7 +6,7 @@
 // For the lifelike game (the old ?rooftop still works and changes nothing):
 //   &level=1..9                   CPU level (default 5)
 //   &foe=vesper  &char=wraith     other fighters   &stage=forge   another stage (original look)
-//   &quality=ultra|high|balanced|light  drawing detail (default high)   &view=original  start in the original look
+//   &quality=ultra|high|balanced|light  drawing detail (default balanced, for speed)   &view=original  start in the original look
 //   &city=la                      the first version: a downtown LA roof at sunset
 //   &city=neon                    a futuristic city at night
 //   &city=fantasy                 a cliff-top ruin over a green valley, in daylight (the default)
@@ -56,7 +56,7 @@ export const rooftop = {
   /** ?seed=7 replays the same match every time, for before-and-after checks. */
   fixedSeed: q.has('seed'),
   city: (wanted === 'la' || wanted === 'neon' ? wanted : 'fantasy') as 'la' | 'neon' | 'fantasy',
-  quality: (asked === 'ultra' || asked === 'balanced' || asked === 'light' ? asked : 'high') as Quality,
+  quality: (asked === 'ultra' || asked === 'high' || asked === 'light' ? asked : 'balanced') as Quality,
 };
 
 /** True when this stage should be drawn as the roof right now. */

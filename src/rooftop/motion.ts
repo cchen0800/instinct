@@ -42,8 +42,17 @@ class Follow {
   }
 }
 
-/** How quickly the body follows the game's pose in each state. Hits and dodges stay sharp. */
-function quickness(s: Fighter['state'], style: Style): number {
+/**
+ * How quickly the body follows the game's pose in each state. Whatever a key press starts must show on the
+ * very next picture, or the game feels late, so those states begin quick (`since`: steps in this motion) and
+ * then follow with more weight. tools/rooftop/response.ts measures it.
+ */
+function quickness(s: Fighter['state'], style: Style, since: number): number {
+  const quick = PROMPT.has(s) ? 2.6 * Math.max(0, 1 - (since - 1) / 5) : 0;
+  return Math.max(quick, weight(s, style));
+}
+const PROMPT = new Set<Fighter['state']>(['attack', 'jumpSquat', 'dash', 'shield', 'spotDodge', 'roll', 'airDodge']);
+function weight(s: Fighter['state'], style: Style): number {
   const snappiness = style === 'flare' ? 1.06 : style === 'cirrus' ? 0.90 : style === 'veil' ? 0.84 : 1.0;
   switch (s) {
     case 'attack': return Math.min(0.95, 0.62 * snappiness);
@@ -164,6 +173,8 @@ export class Motion {
   private snap = true;
   private fresh = false;
   private w = 0.5;
+  /** Steps since this motion began. */
+  private since = 0;
   private was = '';
   private beat: number;
   private clock: number;
@@ -214,7 +225,8 @@ export class Motion {
     const key = f.state + (f.move && f.state === 'attack' ? f.move.name : '');
     this.fresh = key !== this.was;
     this.was = key;
-    this.w = quickness(f.state, this.style);
+    this.since = this.fresh ? 1 : this.since + this.steps;
+    this.w = quickness(f.state, this.style, this.since);
     // After the last hit of a strike the body is let go, and comes back at its own pace.
     this.strike = 0;
     this.windup = 0;

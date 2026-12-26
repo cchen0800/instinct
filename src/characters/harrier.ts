@@ -1092,6 +1092,7 @@ const moves: Record<string, MoveDef> = {
     ledgeFrom: 40,
     hit: [],
     shoot: [[1, gourd]],
+    instant: true,
     script: gourdScript,
     anim: {
       keys: [
