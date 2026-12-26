@@ -3,7 +3,7 @@
 // starts, and how far the joints have moved from the standing pose on each of the first 8 pictures (game units).
 import { chrome } from './chrome.ts';
 const p = await chrome({ headless: true, width: 640, height: 360 });
-for (const char of ['blaze', 'wraith', 'talos', 'granite']) {
+for (const char of ['blaze', 'wraith', 'granite', 'nova', 'twenty', 'glyph', 'cirrus']) {
   await p.goto(`${process.env.URL_BASE ?? 'http://localhost:4219/'}?char=${char}&foe=blaze&quality=light&level=1&seed=7&step`);
   await p.until('window.app && window.__rooftop && __rooftop.ready');
   console.log(char.padEnd(8), await p.eval(`(() => {

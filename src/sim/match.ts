@@ -154,6 +154,9 @@ export class Match {
       if (this.timeLeft <= 0) this.endByTime();
     } else if (this.phase === 'end') {
       this.endFrame++;
+      // The winner gets a moment of their own: once they stand still, they take their win pose.
+      const best = this.fighters[this.winner];
+      if (best && this.endFrame >= 26 && best.state === 'idle' && best.grounded) best.go('victory');
     }
 
     const live = this.phase === 'play';

@@ -10,6 +10,7 @@ import { fighterColor, rgba } from './colors.ts';
 import { Effects } from './effects.ts';
 import { drawBoxes, drawFighter, drawShield } from './fighter-draw.ts';
 import { Hud, bigText } from './hud.ts';
+import { KoBeams } from './ko-beam.ts';
 import { drawBackground, drawRespawnPlatform, drawStage } from './stage-draw.ts';
 import { World3D } from '../render3d/world.ts';
 import { drawFighterAny } from '../render3d/snapshot.ts';
@@ -102,6 +103,7 @@ export class Renderer {
   flash = 0;
   /** Dramatic KO zoom: darkened background with speed lines. */
   koZoom = 0;
+  private beams = new KoBeams();
   koColor = '#ff3b4e';
   private matchRef: Match | null = null;
   /** The 3D view of the stage and fighters, or null if WebGL is missing. The 2D canvas draws on top. */
@@ -196,7 +198,8 @@ export class Renderer {
           break;
         case 'ko': {
           const f = m.fighters[e.v];
-          if (e.side === 'top' && (e.v + m.frame) % 3 === 0) this.fx.twinkle(e.x, e.y - 15);
+          if (roof) this.beams.add(e.x, e.y, fighterColor(m, f));
+          else if (e.side === 'top' && (e.v + m.frame) % 3 === 0) this.fx.twinkle(e.x, e.y - 15);
           else this.fx.koBlast(e.x, e.y, e.side, fighterColor(m, f));
           this.cam.shake(10, 26);
           this.flash = Math.max(this.flash, 4);
@@ -239,6 +242,7 @@ export class Renderer {
   /** Per-frame effects that follow fighters (launch trails, run dust). */
   tick(m: Match): void {
     this.fx.update();
+    this.beams.tick();
     this.hud.update(m);
     if (this.flash > 0) this.flash--;
     if (this.koZoom > 0) this.koZoom--;
@@ -310,6 +314,7 @@ export class Renderer {
       this.matchRef = m;
       this.cam.reset(m, this.W, this.H);
       this.fx.list.length = 0;
+      this.beams.clear();
       this.rooftopFx.clear();
     }
     const { ctx, W, H, dpr } = this;
@@ -368,6 +373,7 @@ export class Renderer {
     if (!letters) this.drawWorldFx(m, t);
     if (this.showBoxes) for (const f of m.fighters) if (f.state !== 'dead') drawBoxes(ctx, f, this.showBoxes !== 'hits');
 
+    this.beams.draw(ctx, W, H, dpr, this.seen.part, (x, y) => this.cam.toScreen(x, y, W, H));
     if (roof?.ready) this.drawRings(m, roof.lenses);
     else if (!this.cam.portrait) this.drawOffscreen(m, t);
     if (this.koZoom > 0 && !letters && !roof) this.speedLines(t);
@@ -676,8 +682,7 @@ export class Renderer {
     ctx.restore();
   }
 
-  /** Fighters outside the view show up in a bubble at the screen edge. */
-  /** One window for each fighter who is out of the picture. It opens and closes softly and glides along the edge. */
+  /** One window for each fighter who is out of the picture. None while they still come in: the camera shows each in turn. It opens and closes softly and glides along the edge. */
   private out: { x: number; y: number; k: number; on: boolean; ang: number }[] = [];
   private outAt = 0;
   private watchOut(m: Match, t: number, ready: boolean): Lens[] {
@@ -695,7 +700,7 @@ export class Renderer {
       const [sx, sy] = cam.toScreen(f.x, f.centerY(), W, H);
       // Out by a little to open, back in by a little to close, so it never flutters at the edge.
       const edge = o.on ? -14 * s : 8 * s;
-      o.on = ready && !this.hudOff && !cam.portrait && f.state !== 'dead' && (sx < -edge || sx > W + edge || sy < -edge || sy > H + edge);
+      o.on = ready && !this.hudOff && !cam.portrait && m.phase !== 'countdown' && f.state !== 'dead' && (sx < -edge || sx > W + edge || sy < -edge || sy > H + edge);
       if (o.on) {
         const bx = Math.max(R + gap, Math.min(W - R - gap, sx));
         const by = Math.max(R + gap, Math.min(H - R - 96 * s, sy));

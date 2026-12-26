@@ -147,6 +147,17 @@ export function bigText(ctx: Ctx, text: string, x: number, y: number, size: numb
     const k = (size * 0.8) / 180;
     const w = (img.width / dpr) * k;
     const h = (img.height / dpr) * k;
+    // A soft dark patch behind it, so the dots read over a bright map.
+    const g = ctx.createRadialGradient(x, y, 0, x, y, w * 0.62);
+    g.addColorStop(0, 'rgba(8,8,12,0.42)');
+    g.addColorStop(0.6, 'rgba(8,8,12,0.24)');
+    g.addColorStop(1, 'rgba(8,8,12,0)');
+    ctx.save();
+    ctx.translate(0, y * 0.45);
+    ctx.scale(1, 0.55);
+    ctx.fillStyle = g;
+    ctx.fillRect(x - w, y - w, w * 2, w * 2);
+    ctx.restore();
     ctx.drawImage(img, x - w / 2, y - h / 2, w, h);
   }
   ctx.restore();

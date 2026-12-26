@@ -118,6 +118,16 @@ export class Camera {
       }
     }
 
+    // Once the fight is decided it goes to the winner.
+    const best = m.phase === 'end' && m.endFrame > 12 ? m.fighters[m.winner] : null;
+    if (best && best.state !== 'dead') {
+      const tall = Math.max(16, best.attrs.height), high = tall * 2.5;
+      cx = best.x + best.facing * 2;
+      cy = best.y + high * 0.36;
+      zoom = Math.min(h / high, w / (tall * 2.2));
+      this.portrait = true;
+    }
+
     const k = snap ? 1 : this.focus && this.focus.t > 0 ? 0.25 : 0.085;
     if ((c || m.phase === 'countdown') && !snap && !(this.focus && this.focus.t > 0)) {
       // The lifelike maps: the camera has weight, so it sets off and stops gently.

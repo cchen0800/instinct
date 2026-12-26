@@ -91,7 +91,7 @@ export class Battle {
     r.tick(this.m);
     if (this.m.phase === 'end') {
       this.gameText++;
-      if (this.gameText > 200) this.done = true;
+      if (this.gameText > 135) this.done = true;
     }
   }
 
@@ -129,7 +129,7 @@ export class Battle {
           if (d) input.rumble(d, 1, 1, 400);
           const alive = m.fighters.filter((f) => f.stocks > 0).length;
           if (alive <= 1 || m.phase === 'end') {
-            this.slow = 90;
+            this.slow = 48;
             this.slowTick = 0;
           }
           break;
@@ -168,7 +168,7 @@ export class Battle {
     const { ctx, W, H, dpr } = r;
     if (this.m.phase === 'end') {
       const k = Math.min(1, this.gameText / 12);
-      bigText(ctx, 'GAME!', W / 2, H * 0.42, Math.min(W, H) * (0.3 - 0.08 * k), '#ffd447', dpr, Math.min(1, this.gameText / 6));
+      bigText(ctx, 'GAME!', W / 2, H * (r.cam.portrait ? 0.2 : 0.42 - 0.22 * Math.max(0, Math.min(1, (this.gameText - 14) / 20))), Math.min(W, H) * (0.3 - 0.08 * k), '#ffd447', dpr, Math.min(1, this.gameText / 6));
     }
   }
 }
