@@ -255,6 +255,7 @@ const groundMoves: Record<string, MoveDef> = {
       hb([13, 16], { bone: 'wpn', along: TIP, r: 2.2, dmg: 13, ang: 45, bkb: 93, kbg: 58, hitlag: 1.25, fx: 'slash', sweet: true }),
       hb([13, 16], { bone: 'wpn', along: MID, r: 2.5, dmg: 10, ang: 45, bkb: 70, kbg: 55, hitlag: 0.7, fx: 'slash' }),
       hb([13, 16], { bone: 'handN', r: 2.3, dmg: 9, ang: 361, bkb: 35, kbg: 60, hitlag: 0.7 }),
+      hb([13, 16], { x: 3, y: 8, r: 3, dmg: 9, ang: 361, bkb: 35, kbg: 60, hitlag: 0.7 }),
     ],
     trail: { bone: 'wpn', f: [12, 20] },
     // A deep running lunge with the blade low, then a rising cut that carries her up onto the front toes.
@@ -552,6 +553,8 @@ const specials: Record<string, MoveDef> = {
       hb([19, 20], { bone: 'wpn', along: TIP, r: 2.2, dmg: 9, ang: 361, bkb: 60, kbg: 100, hitlag: 2, fx: 'slash', sweet: true }),
       hb([19, 20], { bone: 'wpn', along: MID, r: 2.4, dmg: 8, ang: 361, bkb: 30, kbg: 90, hitlag: 1.4, fx: 'slash' }),
       hb([19, 20], { bone: 'handN', r: 2.2, dmg: 8, ang: 361, bkb: 30, kbg: 90, hitlag: 1.4 }),
+      // Her own body and hilt, for a foe too close for the blade.
+      hb([19, 20], { x: 4, y: 9, r: 3, dmg: 8, ang: 361, bkb: 30, kbg: 90, hitlag: 1.4 }),
     ],
     trail: { bone: 'wpn', f: [17, 21], width: 2.6 },
     anim: anim([

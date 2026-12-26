@@ -218,6 +218,8 @@ export class Fighter {
   grabbing: Fighter | null = null;
   grabbedBy: Fighter | null = null;
   grabTimer = 0;
+  /** Frames since the grab connected, pummels included. */
+  grabAge = 0;
 
   // respawn
   respawnTimer = 0;
@@ -230,6 +232,9 @@ export class Fighter {
   private used: Record<Btn, boolean> = { attack: true, special: true, jump: true, shield: true, grab: true, taunt: true, smash: true };
   cdx = 0;
   cdy = 0;
+  /** Keyboard: frames since the up key went down, and whether a jump or an up move has used that press. */
+  private tapAge = 99;
+  private tapUsed = true;
   flickAgeX = 99;
   flickDirX = 0;
   flickAgeY = 99;
@@ -294,6 +299,10 @@ export class Fighter {
         this.used[b] = false;
       } else this.age[b]++;
     }
+    if (inp.tapJump && inp.y >= 0.66 && this.prev.y < 0.66) {
+      this.tapAge = 0;
+      this.tapUsed = false;
+    } else this.tapAge++;
     const cm = Math.hypot(inp.cx, inp.cy);
     const pcm = Math.hypot(this.prev.cx, this.prev.cy);
     if ((cm >= 0.6 && pcm < 0.6) || (inp.smash && (!this.prev.smash || (newArrow && !inp.stick)))) {
@@ -357,10 +366,23 @@ export class Fighter {
   clearBuffer(): void {
     for (const b of BUTTONS) this.used[b] = true;
     this.used.smash = true;
+    this.tapUsed = true;
   }
 
+  /** The stick or the up key asks for a jump. A key press is remembered as long as a button press is. */
   private tapJump(): boolean {
+    if (this.input.digital) return this.tapAge <= BUFFER_FRAMES && !this.tapUsed;
     return this.input.tapJump && this.input.y >= 0.66 && this.prev.y < 0.66;
+  }
+
+  /** Is there a jump press to act on? Uses it up. `byTap` records whether up or the button asked for it. */
+  private takeJump(byTap = true): boolean {
+    const button = this.pressed('jump');
+    if (!button && !this.tapJump()) return false;
+    this.consume('jump');
+    this.tapUsed = true;
+    if (byTap) this.jumpByTap = !button;
+    return true;
   }
 
   /** Stick direction relative to facing. */
@@ -390,6 +412,8 @@ export class Fighter {
       if (this.usedOnce.has(id)) return false;
       this.usedOnce.add(id);
     }
+    // An up key that aimed an up move must not also jump when the move ends.
+    if (id[0] === 'u') this.tapUsed = true;
     this.move = mv;
     this.moveId = id;
     this.moveUse++;
@@ -496,6 +520,12 @@ export class Fighter {
     if (this.hitlag > 0) {
       this.hitlag--;
       this.shake = this.pending ? this.hitlag : 0;
+      // A frozen fighter still rides a moving platform.
+      const under = this.grounded && this.groundId >= 100 ? m.stage.plats[this.groundId - 100] : undefined;
+      if (under) {
+        this.x += under.dx;
+        this.y += under.dy;
+      }
       if (this.pending) this.smashDI(m);
       if (this.hitlag === 0 && this.pending) this.applyLaunch();
       return;
@@ -516,6 +546,10 @@ export class Fighter {
       else this.ledgeCooldown.set(k, v - 1);
     }
     if (!this.isShielding()) this.shield = Math.min(SHIELD_MAX, this.shield + SHIELD_REGEN);
+    if (this.grabbing && (this.state === 'grabHold' || this.moveId === 'pummel')) {
+      this.grabTimer--;
+      this.grabAge++;
+    }
     this.sf++;
     this.jumpFrame++;
     this.djFrame++;
@@ -637,11 +671,8 @@ export class Fighter {
   private groundActions(m: Match, ctx: 'idle' | 'walk' | 'dash' | 'run' | 'crouch' | 'brake'): boolean {
     const inp = this.input;
     // Jump + attack together: short hop aerial (Ultimate's macro).
-    const jb = this.pressed('jump');
-    const jt = this.tapJump();
-    if (jb || jt) {
-      this.consume('jump');
-      this.jumpByTap = !jb && jt;
+    const sinceTap = this.tapAge;
+    if (this.takeJump()) {
       this.forceShortHop = false;
       this.queuedAerial = false;
       // Up and special on the same frame: the special reads the stick now, while it still points up.
@@ -649,10 +680,15 @@ export class Fighter {
         this.consume('special');
         return this.doSpecial(m);
       }
+      // Keyboard: the up key also jumps, so up and attack together mean an up tilt. That also holds
+      // when both were pressed a little early and waited together.
+      const upTilt = this.jumpByTap && inp.digital && !inp.direct && (!inp.aim || inp.stick) && inp.y > 0.5;
+      if (upTilt && this.pressed('attack') && Math.abs(this.age.attack - sinceTap) <= 3) {
+        this.consume('attack');
+        return this.upTilt(m);
+      }
       if (this.pressed('attack', 1)) {
         this.consume('attack');
-        // Keyboard: the up key also jumps, so up and attack together mean an up tilt.
-        if (this.jumpByTap && inp.digital && !inp.direct && (!inp.aim || inp.stick)) return this.upTilt(m);
         this.forceShortHop = true;
         this.queuedAerial = true;
         this.queuedDir = inp.direct || (inp.stick && inp.aim) ? this.aimedAir() : null;
@@ -778,9 +814,9 @@ export class Fighter {
   }
 
   private stRunTurn(m: Match): void {
-    if (this.pressed('jump') || this.tapJump()) {
-      this.consume('jump');
-      this.jumpByTap = this.tapJump();
+    if (this.takeJump()) {
+      this.forceShortHop = false;
+      this.queuedAerial = false;
       this.go('jumpSquat');
       return;
     }
@@ -1038,13 +1074,16 @@ export class Fighter {
 
   doSpecial(m: Match): boolean {
     const d = this.stickDir(this.input.x, this.input.y, 0.4);
+    const was = this.facing;
     let id = d === 'up' ? 'uspecial' : d === 'down' ? 'dspecial' : d === 'neutral' ? 'nspecial' : 'sspecial';
     // Side specials face the stick; neutral and down specials can be turned around (B-reverse).
     if (d === 'back') this.facing = -this.facing as Facing;
     // Up specials aim back toward the stage: up plus the other way turns the fighter around.
     if (d === 'up' && this.input.x * this.facing < -0.3) this.facing = -this.facing as Facing;
     if (!this.grounded && this.char.moves[id + 'Air']) id += 'Air';
-    return this.startMove(id, m);
+    if (this.startMove(id, m)) return true;
+    this.facing = was;
+    return false;
   }
 
   private runMoveFrame(m: Match, mv: MoveDef): void {
@@ -1147,8 +1186,7 @@ export class Fighter {
       this.consume('special');
       return this.doSpecial(m);
     }
-    if ((this.pressed('jump') || this.tapJump()) && this.jumpsLeft > 0) {
-      this.consume('jump');
+    if (this.jumpsLeft > 0 && this.takeJump(false)) {
       this.doubleJump(m);
       return true;
     }
@@ -1284,9 +1322,7 @@ export class Fighter {
   private stShield(m: Match): void {
     this.shield -= SHIELD_DEPLETE;
     if (this.shield <= 0) return this.breakShield(m);
-    if (this.pressed('jump') || this.tapJump()) {
-      this.consume('jump');
-      this.jumpByTap = this.tapJump();
+    if (this.takeJump()) {
       this.forceShortHop = false;
       this.queuedAerial = false;
       this.go('jumpSquat');
@@ -1438,6 +1474,7 @@ export class Fighter {
     this.jumpsLeft = this.attrs.jumps;
     this.airDodged = false;
     this.usedOnce.clear();
+    this.shortHop = false;
     this.burst = 0;
     this.afterBurst = false;
     // First grab since landing or being hit: intangible longer with more airtime and less damage.
@@ -1487,8 +1524,7 @@ export class Fighter {
     }
     if (this.sf <= LEDGE_CATCH) return;
     const toward = -L.side;
-    if (this.pressed('jump') || this.tapJump()) {
-      this.consume('jump');
+    if (this.takeJump(false)) {
       return this.ledgeJump(m, L);
     }
     if (this.pressed('attack') || this.pressed('special') || this.pressed('smash')) {
@@ -1521,7 +1557,8 @@ export class Fighter {
   private ledgeJump(m: Match, L: Ledge): void {
     this.releaseLedge();
     this.x = L.x - L.side * 1;
-    this.y = L.y - this.attrs.height * 0.3;
+    // Level with the floor: any lower is inside the stage, which would push the fighter back out.
+    this.y = L.y;
     this.vy = this.djVel * 1.08;
     this.vx = -L.side * 0.5;
     this.intan = Math.round(LEDGE_JUMP_INTAN * this.getupIntanMult);
@@ -1578,9 +1615,8 @@ export class Fighter {
       this.grabbing = null;
       return this.go('idle');
     }
-    this.grabTimer--;
     this.holdVictim();
-    if (this.grabTimer <= 0 && this.sf >= GRAB_MIN_HOLD) return m.grabRelease(this);
+    if (this.grabTimer <= 0 && this.grabAge >= GRAB_MIN_HOLD) return m.grabRelease(this);
     if (this.sf < 5) return;
     if (this.pressed('attack')) {
       this.consume('attack');
@@ -1617,13 +1653,17 @@ export class Fighter {
 
   private stRespawn(m: Match): void {
     const inp = this.input;
-    const any = Math.abs(inp.x) > 0.4 || inp.y < -0.5 || inp.attack || inp.special || inp.jump || inp.shield;
+    const up = inp.tapJump && inp.y >= 0.66;
+    const any = Math.abs(inp.x) > 0.4 || inp.y < -0.5 || inp.attack || inp.special || inp.jump || inp.shield || up;
     if ((this.sf > 20 && any) || this.sf > RESPAWN_PLATFORM_MAX) {
       this.invincible = Math.max(RESPAWN_INVINCIBLE_MIN, Math.round(RESPAWN_INVINCIBLE * (1 - this.sf / RESPAWN_PLATFORM_MAX)));
       this.grounded = false;
       this.vy = 0;
       this.go('air');
-      if (inp.jump) this.doubleJump(m);
+      if (inp.jump || up) {
+        this.takeJump(false);
+        this.doubleJump(m);
+      }
     }
   }
 
@@ -2138,6 +2178,13 @@ export class Fighter {
     this.fastFalling = false;
     this.ledgeEligible = true;
     this.airDodged = false;
+    // Being hit gives the specials that work once per airtime back. TALOS's fuel still needs a landing.
+    const fuel = this.usedOnce.has('thrusterFuel');
+    this.usedOnce.clear();
+    if (fuel) this.usedOnce.add('thrusterFuel');
+    this.shortHop = false;
+    this.queuedAerial = false;
+    this.queuedDir = null;
     this.clearBuffer();
     if (hitlag === 0) this.applyLaunch();
   }
@@ -2368,6 +2415,11 @@ export class Fighter {
     this.grabbedBy = null;
     this.invincible = 0;
     this.comboCount = 0;
+    this.fastFalling = false;
+    this.shortHop = false;
+    this.burst = 0;
+    this.afterBurst = false;
+    this.ledgeGrabs = 0;
     this.go('respawn');
   }
 

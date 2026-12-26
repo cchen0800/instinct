@@ -430,6 +430,8 @@ const moves: Record<string, MoveDef> = {
     vel: [{ f: 3, vy: 2.75, set: true }, { f: 3, vx: 0.55, set: true }],
     hit: [
       hb([3, 6], { bone: 'handN', r: 3.0, dmg: 5, ang: 90, bkb: 0, kbg: 0, link: true, group: 0, fx: 'fire' }),
+      // The body, for a foe who stands right in front as he takes off.
+      hb([3, 5], { x: 3.5, y: 7, r: 3.2, dmg: 5, ang: 90, bkb: 0, kbg: 0, link: true, group: 0 }),
       hb([7, 8], { bone: 'handN', r: 2.8, dmg: 0.6, ang: 90, bkb: 0, kbg: 0, link: true, group: 1 }),
       hb([9, 10], { bone: 'handN', r: 2.8, dmg: 0.6, ang: 90, bkb: 0, kbg: 0, link: true, group: 2 }),
       hb([11, 12], { bone: 'handN', r: 2.8, dmg: 0.6, ang: 90, bkb: 0, kbg: 0, link: true, group: 3 }),

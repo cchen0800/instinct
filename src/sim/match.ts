@@ -10,7 +10,7 @@ import { Rng } from './rng.ts';
 import { Stage, type StageDef } from './stage.ts';
 import {
   type BlastDef, type CharacterDef, type Facing, type HitboxDef, type InputFrame, NEUTRAL_INPUT, type ProjectileDef, type SimEvent,
-  type ThrowDef,
+  type MoveDef, type ThrowDef,
 } from './types.ts';
 
 export interface PlayerConfig {
@@ -49,6 +49,8 @@ export class Projectile {
   stale: number | null = null;
   staleQueued = false;
   dead = false;
+  /** The platform it lies on, or -1. */
+  on = -1;
   /** Explosions launch each fighter away from their center instead of along the flight path. */
   radial = false;
   px: number;
@@ -87,6 +89,8 @@ interface PendingHit {
   y: number;
   proj: Projectile | null;
   key: number;
+  /** The move that hit, taken when it touched: a trade can end the move before its hit is worked out. */
+  mv: MoveDef | null;
 }
 
 export class Match {
@@ -213,6 +217,20 @@ export class Match {
         }
         if (p.x > s.x1 && p.x < s.x2 && p.y < s.top - p.def.r && p.y > s.bottom) p.dead = true;
       }
+      // Platforms stop what falls on them from above, and carry what lies there.
+      if (p.vy < 0) for (const s of this.stage.plats) {
+        if (p.x < s.x1 || p.x > s.x2 || p.y - p.def.r > s.y || p.py - p.def.r < s.y - s.dy - 0.01) continue;
+        if (p.def.bounce) {
+          p.y = s.y + p.def.r;
+          p.vy = p.def.bounce;
+          p.on = s.id;
+        } else p.dead = true;
+      }
+      if (p.on >= 100) {
+        const s = this.stage.plats[p.on - 100];
+        if (p.x < s.x1 || p.x > s.x2 || p.y - p.def.r > s.y + 1.5) p.on = -1;
+        else p.x += s.dx;
+      }
       if (p.x < b.left || p.x > b.right || p.y < b.bottom || p.y > b.top) p.dead = true;
       p.def.tick?.(p, this);
     }
@@ -264,7 +282,7 @@ export class Match {
           if (!this.overlaps(hb.x, hb.y, hb.px, hb.py, d.r, caps)) continue;
           const cx = v.x;
           const cy = v.centerY();
-          hits.push({ a, v, h: d, x: hb.x * 0.6 + cx * 0.4, y: hb.y * 0.6 + cy * 0.4, proj: null, key });
+          hits.push({ a, v, h: d, x: hb.x * 0.6 + cx * 0.4, y: hb.y * 0.6 + cy * 0.4, proj: null, key, mv: a.move });
           break;
         }
       }
@@ -290,7 +308,7 @@ export class Match {
         }
         if (!this.overlaps(p.x, p.y, p.px, p.py, p.def.r, capsOf(v))) continue;
         const h: HitboxDef = { ...p.def.hit, f: [0, 0], r: p.def.r, dmg: p.def.hit.dmg * p.dmgMult, dir: 'fwd' };
-        hits.push({ a: p.owner, v, h, x: p.x, y: p.y, proj: p, key: -1 });
+        hits.push({ a: p.owner, v, h, x: p.x, y: p.y, proj: p, key: -1, mv: null });
         p.hitIds.add(v.id);
         if (--p.hitsLeft <= 0) p.dead = true;
       }
@@ -307,7 +325,7 @@ export class Match {
         if (!this.overlaps(bl.x, bl.y, bl.x, bl.y, r, capsOf(v))) continue;
         bl.hit.add(v.id);
         const h: HitboxDef = { ...bl.def.hit, f: [0, 0], r, dmg: bl.def.hit.dmg * bl.proj.dmgMult, dir: 'rel' };
-        hits.push({ a: bl.owner, v, h, x: v.x * 0.5 + bl.x * 0.5, y: v.centerY() * 0.5 + bl.y * 0.5, proj: bl.proj, key: -1 });
+        hits.push({ a: bl.owner, v, h, x: v.x * 0.5 + bl.x * 0.5, y: v.centerY() * 0.5 + bl.y * 0.5, proj: bl.proj, key: -1, mv: null });
       }
       bl.age++;
     }
@@ -393,7 +411,7 @@ export class Match {
     const { a, v, h, proj } = hit;
     if (hit.key >= 0) a.hitList.add(hit.key);
     if (v.state === 'dead') return;
-    const mv = proj ? null : a.move;
+    const mv = hit.mv;
     const moveId = proj ? 'proj:' + proj.def.id : a.moveId;
 
     // Damage: base (with charge / counter), staled, short-hop penalty, then 1v1 boost for the meter.
@@ -559,6 +577,7 @@ export class Match {
     v.grounded = false;
     a.vx = 0;
     a.grabTimer = grabHoldFrames(v.percent);
+    a.grabAge = 0;
     if (cmd) a.startMove(cmd, this);
     else a.go('grabHold');
     a.holdVictim();
@@ -663,6 +682,15 @@ export class Match {
   }
 
   private ko(f: Fighter, side: 'left' | 'right' | 'top' | 'bottom'): void {
+    if (this.phase === 'end') {
+      // The match is decided: whoever still falls out is only taken off the screen.
+      if (f.ledge) f.releaseLedge();
+      f.go('dead');
+      f.move = null;
+      f.active.length = 0;
+      f.kbx = f.kby = f.vx = f.vy = 0;
+      return;
+    }
     const credited = f.lastHitBy >= 0 && this.frame - f.lastHitFrame < 600 ? f.lastHitBy : -1;
     if (credited >= 0 && credited !== f.id) this.fighters[credited].stats.kos++;
     else f.stats.sds++;
@@ -719,11 +747,14 @@ export class Match {
   }
 
   private endByTime(): void {
-    // Most stocks left, then lowest damage.
-    const ranked = [...this.fighters].sort((a, b) => b.stocks - a.stocks || a.percent - b.percent);
+    // Most stocks left, then lowest damage. A fighter who waits to come back has none. A full tie is a draw.
+    const hurt = (f: Fighter) => (f.state === 'dead' ? 0 : f.percent);
+    const ranked = [...this.fighters].sort((a, b) => b.stocks - a.stocks || hurt(a) - hurt(b));
+    const [first, second] = ranked;
+    const draw = !!second && second.team !== first.team && second.stocks === first.stocks && hurt(second) === hurt(first);
     this.phase = 'end';
-    this.winner = ranked[0].id;
-    this.winnerTeam = ranked[0].team;
+    this.winner = draw ? -1 : first.id;
+    this.winnerTeam = draw ? -1 : first.team;
     this.emit({ t: 'gameEnd', winner: this.winner });
   }
 

@@ -503,9 +503,10 @@ const moves: Record<string, MoveDef> = {
     len: 48,
     charge: { f: 7 },
     hit: [
-      // The hands on the floor scoop a nearby opponent into the flames (grounded only).
-      hb([10, 11], { x: 6, y: 2.0, r: 3.2, dmg: 3, ang: 111, bkb: 0, fkb: 135, kbg: 100, onlyGround: true }),
-      hb([10, 11], { x: -6, y: 2.0, r: 3.2, dmg: 3, ang: 111, bkb: 0, fkb: 135, kbg: 100, dir: 'rel', onlyGround: true }),
+      // The hands on the floor scoop a nearby opponent into the flames (grounded only). The lift ignores
+      // weight (wi), or light fighters would fly over the fire.
+      hb([10, 11], { x: 6, y: 2.0, r: 3.2, dmg: 3, ang: 111, bkb: 0, fkb: 135, wi: true, kbg: 100, onlyGround: true }),
+      hb([10, 11], { x: -6, y: 2.0, r: 3.2, dmg: 3, ang: 111, bkb: 0, fkb: 135, wi: true, kbg: 100, dir: 'rel', onlyGround: true }),
       hb([14, 18], { x: 0, y: 20.5, r: 4.2, dmg: 14, ang: 80, bkb: 40, kbg: 98, fx: 'fire', group: 1, sweet: true }),
       hb([14, 18], { x: 0, y: 26.5, r: 3.8, dmg: 13, ang: 85, bkb: 40, kbg: 98, fx: 'fire', group: 1 }),
     ],

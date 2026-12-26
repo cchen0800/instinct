@@ -227,6 +227,8 @@ const moves: Record<string, MoveDef> = {
     hit: [
       hb([8, 11], { bone: 'handN', r: 3.1, dmg: 7.5, ang: 86, bkb: 48, kbg: 84, sweet: true }),
       hb([8, 11], { bone: 'handF', r: 3.1, dmg: 7.5, ang: 86, bkb: 48, kbg: 84 }),
+      // The rising arms also catch a foe who stands right in front.
+      hb([8, 9], { x: 4.5, y: 9.5, r: 3.4, dmg: 6, ang: 86, bkb: 48, kbg: 84 }),
     ],
     anim: { keys: [
       { f: 0, p: st },

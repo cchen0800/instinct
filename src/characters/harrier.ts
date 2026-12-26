@@ -947,6 +947,8 @@ const moves: Record<string, MoveDef> = {
       hb([12, 13], { x: 10, y: 4, r: 4.5, dmg: 5, ang: 90, bkb: 0, kbg: 100, link: true }),
       hb([20, 21], { x: -10, y: 5, r: 6.1, dmg: 5, ang: 90, bkb: 0, kbg: 100, link: true, group: 1 }),
       hb([28, 29], { x: 14, y: 7, r: 7.8, dmg: 6, ang: 150, bkb: 37, kbg: 155, group: 2, sweet: true }),
+      // Close in, so the last shot also hits a wide foe the pull could not bring all the way out.
+      hb([28, 29], { x: 4, y: 7, r: 5, dmg: 6, ang: 150, bkb: 37, kbg: 155, group: 2 }),
     ],
     onHit: pullTo([[12, 13, -9, 2], [20, 21, 12, 3]]),
     script: shotFlashes([[12, 10, 4], [20, -10, 5], [28, 14, 7]]),
