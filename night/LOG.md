@@ -25,3 +25,13 @@ One line for each pass: round, what, number before and after, kept or undone.
 - **In the air, letting go of the direction key slows a fighter down sooner** than in Smash, so he lands where you aim. Sticks are unchanged.
 
 ## Did not work
+
+## Tools and notes for whoever carries on
+- **My dev server** runs on port 4233 (`npx vite --port 4233 --strictPort`). Its process number is in the scratchpad file `vite.pid`. Start it again if it is gone.
+- **`tools/film.ts`** films one motion as a sheet of pictures. Read its first lines. `INTRO=1` films the entrances, `HUD=1` shows the percent boxes, `quick&char=..` in the address shows the classic look, `city=neon` or `city=la` another map.
+- **`tools/moves-sheet.ts <fighter> <out.jpg>`** puts all 17 attacks on one sheet, with the hit circles.
+- **`tools/round-robin.sh 12 [fighters]`** plays every pair of CPUs and prints the share of wins (about 45 seconds).
+- **Entrances** are data: `src/sim/entrances.ts`. A new fighter can bring its own with `enter` in its character file.
+- **Machine bodies** share `src/render3d/machine.ts` (worn metal, a kit of parts, pictures between steps). `rob-body.ts` is the model to copy for POCKET. `src/rooftop/world.ts` (`Actor`) picks the body for the lifelike maps, `src/render3d/fighter-view.ts` for the classic look.
+- **The cloud-headed body** is ready under the id `cirrus` (`src/rooftop/human.ts`, `attack-fx.ts`, `particles.ts`). It needs a fighter with that id, made from `src/characters/volt.ts`.
+- **Balance now** (CPU 9 against CPU 9): kestrel 80%, vesper 62, blaze 61, granite 55, wraith 34, ROB 32, harrier 26. The goal is 35 to 65 for each.
