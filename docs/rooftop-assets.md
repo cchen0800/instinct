@@ -195,3 +195,6 @@ Robe, hat, cane, letters and effects are original, made by `tools/rooftop/glyph.
 
 ## POCKET (2026-12-26)
 The whole body is original and built from simple shapes in code (`src/render3d/pocket-body.ts`). It has no pictures. The photo Chris sent was only looked at: none of it is in the game.
+
+## CIRRUS as his own fighter, and WRAITH's fire (2026-12-26)
+Both bodies keep their sources from above. New and made here in code: the round lumps of the cloud and their light, the folds and rolled cuffs, the pink shards, and the round blue lobes of the fire. ROB and GRANITE no longer share these names: CIRRUS was drawn for ROB's place before.

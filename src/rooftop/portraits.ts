@@ -73,11 +73,11 @@ function shade(m: THREE.MeshStandardMaterial, fragment: string, motion = '', key
     const microScale = (m.userData.microScale as number | undefined) ?? 16.0;
     if (m.userData.weaveC) sh.uniforms.uWeaveC = { value: m.userData.weaveC };
     if (m.userData.microN) sh.uniforms.uMicroN = { value: m.userData.microN };
-    const vHeader = 'varying vec3 vBody; uniform float uTime;\n';
+    const vHeader = 'varying vec3 vBody; uniform float uTime;\n' + (useNoise ? 'varying vec3 vRestN;\n' : '');
     const fHeader = 'varying vec3 vBody; uniform float uTime;\n'
       + (m.userData.weaveC ? 'uniform sampler2D uWeaveC;\n' : '')
       + (m.userData.microN ? 'uniform sampler2D uMicroN;\n' : '')
-      + (useNoise ? NOISE_GLSL : '');
+      + (useNoise ? 'varying vec3 vRestN;\n' + NOISE_GLSL : '');
     sh.vertexShader = vHeader + sh.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\nvBody = position;\n' + motion);
     sh.fragmentShader = fHeader + sh.fragmentShader
@@ -90,31 +90,44 @@ function shade(m: THREE.MeshStandardMaterial, fragment: string, motion = '', key
   return m;
 }
 
+// The round lumps of the cloud, the same list as in tools/rooftop/portraits.py: middle and size.
+const LUMPS = [[0.95, 16.75, 1.05, 0.72], [-0.85, 16.7, 1.15, 0.78], [0.05, 17.05, 1.55, 0.76], [0.05, 16.25, 1.35, 0.6], [1.3, 17.05, 0.05, 0.76], [-1.3, 17.1, 0.1, 0.78], [0.62, 17.62, 0.72, 0.76], [-0.62, 17.72, 0.55, 0.8], [1.1, 16.85, -1.1, 0.76], [-1.12, 16.9, -1.05, 0.74], [0.95, 17.75, -0.55, 0.74], [-0.95, 17.85, -0.75, 0.74], [0.1, 18.25, -0.35, 0.78], [0.42, 18.65, -1.15, 0.76], [-0.45, 18.45, -1.45, 0.7], [0.55, 17.95, -1.9, 0.72], [-0.4, 17.45, -1.95, 0.72], [0.35, 16.9, -1.8, 0.64], [0.1, 18.95, -1.95, 0.5], [0.35, 18.75, -2.55, 0.36], [0, 16, 0.2, 0.75], [0.9, 16.1, 0.1, 0.6], [-0.9, 16.1, 0.2, 0.6], [0, 16.1, -0.9, 0.65]];
+
 export function cirrusMaterials(t: Textures): Record<string, THREE.MeshStandardMaterial> {
   // Cinema-grade sunlit cumulus shader with 3D FBM crevice AO, silver-lining rim, and backlit rose underside
   const cloud = shade(new THREE.MeshStandardMaterial({ color: 0xfff9ee, roughness: 1.0, side: THREE.DoubleSide }), `
-    vec3 n = normalize(normal);
+    // Every spot is lit as if it sat on the round lumps near it, mixed softly, so the lumps show without a line between them.
+    vec3 n0 = normalize(normal), o = normalize(vRestN);
+    vec3 wob = vBody + (vec3(n3(vBody * 2.6), n3(vBody * 2.6 + 5.0), n3(vBody * 2.6 + 11.0)) - 0.5) * 0.5;
+    vec3 sum = vec3(0.0);
+    float near = 0.0, best = 0.0;
+    ${LUMPS.map(([x, y, z, r]) => `{ vec3 q = wob - vec3(${x.toFixed(2)}, ${y.toFixed(2)}, ${z.toFixed(2)}); float w = exp(-7.5 * (length(q) - ${r.toFixed(2)})); sum += normalize(q) * w; near += w; best = max(best, w); }`).join('\n    ')}
+    float fold = 1.0 - smoothstep(0.38, 0.85, best / near);
+    vec3 n = normalize(mix(sum / near, o, 0.25));
     vec3 v = normalize(vViewPosition);
-    float ndv = max(0.0, dot(n, v));
+    float ndv = max(0.0, dot(n0, v));
     float rim = pow(1.0 - ndv, 2.1);
     float fluffN = fbm3(vBody * 1.45 + vec3(0.0, -uTime * 0.16, uTime * 0.10));
-    float creviceAO = mix(0.62, 1.06, fbm3(vBody * 2.15 + vec3(1.4, -0.7, 2.2)));
+    float creviceAO = 1.0 - 0.16 * fold;
     // Soft multi-directional cumulus lighting matching bright sky + warm backlit base
-    float sun = smoothstep(-0.38, 0.80, n.y * 0.72 + n.x * 0.36 + (vBody.y - 16.55) * 0.44 + (fluffN - 0.5) * 0.32);
-    vec3 shadowCol = vec3(0.52, 0.59, 0.73);
-    vec3 litCol = vec3(1.20, 1.15, 1.04);
+    float sun = smoothstep(-0.38, 0.80, n.y * 0.80 + n.z * 0.24 + (vBody.y - 17.05) * 0.20 - fold * 0.25 + (fluffN - 0.5) * 0.12);
+    // Two steps of shade with a soft edge, like the drawing.
+    sun = 0.55 * smoothstep(0.18, 0.40, sun) + 0.45 * smoothstep(0.48, 0.74, sun);
+    vec3 shadowCol = vec3(0.60, 0.585, 0.64);
+    vec3 litCol = vec3(0.98, 0.95, 0.88);
     vec3 col = mix(shadowCol, litCol, sun) * creviceAO;
     float baseRose = exp(-pow(abs(vBody.y - 15.88) * 1.45, 2.0)) * (1.0 - smoothstep(0.0, 0.65, n.y));
     float sideRose = smoothstep(0.15, -0.85, n.y) * smoothstep(15.4, 17.6, vBody.y);
-    col = mix(col, vec3(0.96, 0.50, 0.60), clamp(baseRose * 0.82 + sideRose * 0.44, 0.0, 0.86));
+    col = mix(col, vec3(0.96, 0.50, 0.60), clamp((baseRose * 0.62 + sideRose * 0.16) * (1.0 - 0.6 * sun), 0.0, 0.6));
     // Soft silver-lining scattering around backlit sunlit crests
     col += vec3(0.32, 0.12, 0.19) * rim * (1.0 - sun * 0.58);
-    col += vec3(0.34, 0.32, 0.28) * pow(1.0 - ndv, 1.7) * sun;
+    col += vec3(0.16, 0.15, 0.13) * pow(1.0 - ndv, 1.7) * sun;
     outgoingLight = pow(max(col, vec3(0.0)), vec3(1.85)) + totalEmissiveRadiance;
   `, `
+    vRestN = objectNormal;
     transformed.y += 0.05 * sin(position.x * 3.5 + uTime * 1.5) + 0.025 * cos(position.z * 3.8 - uTime * 1.1);
     transformed.z -= 0.09 * sin(1.5 * uTime + position.y * 1.4) * smoothstep(15.8, 18.8, position.y);
-  `, 'cirrus-cloud-v3', true);
+  `, 'cirrus-cloud-v11', true);
 
   const cloudMist = shade(new THREE.MeshStandardMaterial({
     color: 0xffffff,
@@ -130,11 +143,11 @@ export function cirrusMaterials(t: Textures): Record<string, THREE.MeshStandardM
     float sun = smoothstep(-0.3, 0.7, n.y + (vBody.y - 16.5) * 0.35);
     vec3 col = mix(vec3(0.95, 0.62, 0.72), vec3(1.08, 1.04, 0.96), sun);
     outgoingLight = col;
-    diffuseColor.a = clamp(edge * (0.35 + 0.65 * puff) * 0.52, 0.0, 0.50);
+    diffuseColor.a = clamp(edge * (0.35 + 0.65 * puff) * 0.24, 0.0, 0.24);
   `, `
     transformed.y += 0.06 * sin(position.x * 3.2 + uTime * 1.6);
     transformed.z -= 0.10 * sin(1.4 * uTime + position.y * 1.35);
-  `, 'cirrus-cloud-mist-v3', true);
+  `, 'cirrus-cloud-mist-v4', true);
 
   const mist = shade(new THREE.MeshStandardMaterial({
     color: 0xff3b8d,
@@ -142,21 +155,20 @@ export function cirrusMaterials(t: Textures): Record<string, THREE.MeshStandardM
     depthWrite: false,
     side: THREE.DoubleSide,
   }), `
-    vec3 fp = vBody * vec3(2.8, 3.6, 2.8) + vec3(0.0, -uTime * 3.8, uTime * 0.9);
+    vec3 fp = vBody * vec3(1.7, 1.5, 1.7) + vec3(0.0, -uTime * 2.6, uTime * 0.6);
     float n1 = fbm3(fp);
     float n2 = fbm3(fp * 2.15 + vec3(4.1, -uTime * 2.5, 1.3));
-    float erosion = n1 * 0.65 + n2 * 0.35;
-    float alpha = smoothstep(0.35, 0.62, erosion);
+    float erosion = n1 * 0.85 + n2 * 0.15;
+    float alpha = smoothstep(0.40, 0.44, erosion);
     if (alpha < 0.05) discard;
     float core = smoothstep(0.55, 0.78, erosion);
-    vec3 col = mix(vec3(0.92, 0.06, 0.38), vec3(1.38, 0.70, 0.94), core);
-    col += vec3(0.35, 0.02, 0.18) * (1.0 - core);
+    vec3 col = mix(vec3(0.95, 0.03, 0.24), vec3(1.05, 0.22, 0.48), core);
     outgoingLight = col + totalEmissiveRadiance;
     diffuseColor.a = alpha * 0.92;
   `, `
     transformed.x += 0.08 * sin(position.y * 5.2 - uTime * 3.2 + position.z);
     transformed.z += 0.10 * cos(position.y * 4.4 - uTime * 3.0);
-  `, 'cirrus-mist-v3', true);
+  `, 'cirrus-mist-v4', true);
 
   // Real unpinched MakeHuman shins with organic 3D FBM dissolve + incandescent magenta burn rim!
   const skinClock = { value: 0 };
@@ -172,7 +184,7 @@ export function cirrusMaterials(t: Textures): Record<string, THREE.MeshStandardM
     side: THREE.DoubleSide,
   });
   skin.userData.clock = skinClock;
-  skin.customProgramCacheKey = () => 'cirrus-skin-dissolve-v3';
+  skin.customProgramCacheKey = () => 'cirrus-skin-dissolve-v4';
   skin.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = skinClock;
     sh.vertexShader = 'varying vec3 vBody;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvBody = position;');
@@ -199,7 +211,7 @@ export function cirrusMaterials(t: Textures): Record<string, THREE.MeshStandardM
       .replace('#include <opaque_fragment>', `
         outgoingLight += diffuseColor.rgb * vec3(0.045, 0.014, 0.010);
         if (dissolveGlow > 0.001) {
-          vec3 edgeCol = mix(vec3(0.95, 0.08, 0.46), vec3(1.65, 0.88, 1.18), pow(dissolveGlow, 2.2));
+          vec3 edgeCol = mix(vec3(0.95, 0.05, 0.28), vec3(1.15, 0.40, 0.62), pow(dissolveGlow, 3.0));
           outgoingLight = mix(outgoingLight, edgeCol, clamp(dissolveGlow * 1.25, 0.0, 1.0));
         }
         #include <opaque_fragment>`);
@@ -211,8 +223,6 @@ export function cirrusMaterials(t: Textures): Record<string, THREE.MeshStandardM
     roughnessMap: t.grainR ?? null,
     normalMap: t.grain,
     normalScale: new THREE.Vector2(0.55, 0.55),
-    clearcoat: 0.25,
-    clearcoatRoughness: 0.35,
     side: THREE.DoubleSide,
   });
 

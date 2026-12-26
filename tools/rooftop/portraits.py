@@ -147,15 +147,27 @@ def dress(parts, bones, positions, names, src, out, model):
         binding = (lambda t, u: weight(t)) if callable(weight) else weight
         tailor.surface(name, rows, cols, point, binding, repeat)
 
-    def band(name, profile, weight, folds=0, repeat=1, tilt=0, pleats=0):
+    def band(name, profile, weight, folds=0, repeat=1, tilt=0, pleats=0, drape=0):
         def point(t, u):
-            px, py, pz, r, d = profile[round(t * (len(profile) - 1))]
+            if drape:
+                q = t * (len(profile) - 1)
+                i0 = min(int(q), len(profile) - 2)
+                px, py, pz, r, d = [m + (n - m) * (q - i0) for m, n in zip(profile[i0], profile[i0 + 1])]
+            else:
+                px, py, pz, r, d = profile[round(t * (len(profile) - 1))]
             a = 2 * pi * u
             k = 1.0 + folds * (0.045 * sin(9 * a + 2.8 * t) + 0.02 * sin(17 * a - 5.5 * t) + 0.032 * sin(5 * a - 6.5 * t))
             if pleats:
                 k += pleats * (0.055 * cos(6 * a) + 0.032 * cos(12 * a)) * (0.4 + 0.6 * (1.0 - t))
+            if drape:
+                # Cloth that hangs: deep folds that run down at a slant, sharper on one side, and a hem that is not straight.
+                calm = min(1.0, (1.0 - t) * 5.0)
+                for turns, slant, size in ((3, 5.0, 0.055), (-4, 7.0, 0.045), (7, -9.0, 0.022)):
+                    w = sin(turns * a + slant * t * drape + 1.3 * sin(2 * a + 3 * t))
+                    k += size * (1.0 - 2.0 * abs(w) ** 0.6) * calm
+                py += (0.16 if name == 'linen' else 0.0) * max(0.0, 1.0 - t * 12.0) * (sin(5 * a) + 0.7 * sin(11 * a + 1.0))
             return [px + r * k * sin(a), py + tilt * sin(a) + folds * 0.055 * cos(4 * a + 7 * t), pz + d * k * cos(a)]
-        surface(name, len(profile) - 1, 52, point, weight, repeat)
+        surface(name, 44 if drape else len(profile) - 1, 84 if drape else 52, point, weight, repeat)
 
     def torso(t):
         return sblend('pelvis', 'spine2', t * 3.0) if t < 0.34 else sblend('spine2', 'chest', (t - 0.34) * 3.8)
@@ -171,7 +183,7 @@ def dress(parts, bones, positions, names, src, out, model):
             (11.78, 2.04, 1.34), (12.35, 2.14, 1.38), (13.05, 2.40, 1.45),
             (13.72, 2.52, 1.42), (14.16, 2.48, 1.26), (14.48, 2.18, 1.10),
             (14.74, 1.54, 0.90), (14.96, 0.78, 0.72),
-        ], torso, 0.80, 4)
+        ], torso, 0.80, 4, 0, 0, 1.0)
         for side, sgn in [('L', 1), ('R', -1)]:
             def collar_flap(t, u):
                 y_c = 14.35 + t * 0.68
@@ -203,16 +215,16 @@ def dress(parts, bones, positions, names, src, out, model):
         leg, shin = 'thigh' + side, 'shin' + side
         if cloud:
             profile = [
-                (3.92, 1.38), (4.00, 1.42), (4.18, 1.40), (4.65, 1.38),
-                (5.40, 1.38), (6.45, 1.40), (7.55, 1.42), (8.55, 1.34),
+                (4.40, 1.12), (4.44, 1.27), (4.86, 1.28), (4.92, 1.06),
+                (5.40, 1.12), (6.45, 1.22), (7.55, 1.31), (8.55, 1.28),
                 (9.35, 1.18), (9.95, 0.92),
             ]
             def leg_weight(t):
                 py = profile[round(t * (len(profile) - 1))][0]
                 return sblend(shin, leg, (py - 4.45) / 1.7) if py < 8.0 else sblend(leg, 'pelvis', (py - 8.0) / 1.85)
             band('trousers', [(sign * (1.46 - 0.1 * (py - 5.3)), py, 0.23 - 0.06 * (py - 5.0), r, r * 1.04)
-                              for py, r in profile], leg_weight, 0.85, 3)
-            lip_p = [(3.94, 1.12), (4.12, 1.04), (4.35, 0.98)]
+                              for py, r in profile], leg_weight, 0.85, 3, 0, 0, 1.3)
+            lip_p = [(4.44, 0.96), (4.62, 0.92), (4.85, 0.88)]
             band('trousers', [(sign * (1.46 - 0.1 * (py - 5.3)), py, 0.23 - 0.06 * (py - 5.0), r, r * 1.04)
                               for py, r in lip_p], lambda t: tailor.weights[shin], 0.3, 1)
         else:
@@ -231,12 +243,12 @@ def dress(parts, bones, positions, names, src, out, model):
         a, b, c = [joints[n + side] for n in ('arm', 'fore', 'hand')]
         if cloud:
             def sleeve(t, u):
-                q = t * 1.42
-                center = (a + (b - a) * q) if q < 1.0 else (b + (c - b) * (q - 1.0))
+                q = -0.30 + t * 1.72
+                center = (a + np.array([sign * 3.2, 1.7, 0.0]) * q) if q < 0 else (a + (b - a) * q) if q < 1.0 else (b + (c - b) * (q - 1.0))
                 angle = 2 * pi * u
                 radius = np.interp(t, [0.0, 0.16, 0.45, 0.72, 0.84, 0.89, 0.95, 1.0],
-                                   [0.64, 0.96, 1.02, 1.00, 1.12, 1.22, 1.18, 1.04])
-                fold = 1.0 + 0.045 * sin(7 * angle + t * 3.5) + 0.025 * sin(5 * angle - 8 * t)
+                                   [0.46, 0.80, 0.80, 0.76, 0.80, 0.92, 0.96, 0.86])
+                fold = 1.0 + 0.055 * sin(5 * angle + t * 9.0) + 0.05 * sin(3 * angle - 13 * t) + 0.03 * sin(9 * angle + 17 * t)
                 r = radius * fold
                 return center + r * np.array([sign * 0.72 * sin(angle), 0.68 * sin(angle) - 0.12 * t, cos(angle)])
 
@@ -281,11 +293,11 @@ def dress(parts, bones, positions, names, src, out, model):
             surface('sash', 16, 8, ribbon, rib_w)
 
             # Slender flame-like energy wisps bridging the dissolving shin gap & open trouser cuffs
-            for i in range(6):
+            for i in range(4):
                 def wisp(t, u, idx=i):
-                    ang = 2 * pi * (idx / 6.0 + 0.38 * t) + 0.45 * sin(t * 9.5 + idx * 1.7)
+                    ang = 2 * pi * (idx / 4.0 + 0.30 * t) + 0.45 * sin(t * 9.5 + idx * 1.7)
                     r = 0.34 + 0.28 * t + 0.16 * sin(idx * 2.1 + 11.0 * t)
-                    half_w = (0.04 + 0.11 * sin(pi * t) ** 1.3) * (0.55 + 0.45 * abs(sin(idx + 5 * t)))
+                    half_w = (0.08 + 0.20 * sin(pi * t) ** 1.3) * (0.55 + 0.45 * abs(sin(idx + 5 * t)))
                     spread = (u - 0.5) * 2.0 * half_w
                     y_gap = 1.12 + 2.95 * t
                     return [sign * (1.90 - 0.36 * t) + (r + spread) * cos(ang),
@@ -307,20 +319,20 @@ def dress(parts, bones, positions, names, src, out, model):
 
         # ONE seamless SDF-sculpted crisp billowing wind-swept cumulus head (tight k=0.22 keeps puffs bold!)
         cloud_lobes = [
-            (0.0, 16.20, 0.26, 1.58, 0.70, 1.66),
-            (-0.22, 17.08, 0.14, 1.42, 1.12, 1.54),
-            (0.38, 17.88, -0.58, 1.24, 1.22, 1.48),
-            (0.66, 18.58, -1.52, 0.94, 0.98, 1.28),
-            (-0.46, 16.96, 1.42, 0.88, 0.80, 0.94),
-            (-1.14, 16.82, 0.32, 0.86, 0.82, 1.00),
-            (1.16, 16.92, 0.74, 0.86, 0.84, 1.02),
-            (-0.68, 18.02, -1.24, 0.82, 0.88, 1.08),
-            (0.58, 16.78, -1.62, 0.76, 0.76, 1.04),
-            (0.84, 19.12, -2.26, 0.52, 0.46, 0.80),
-            (-0.22, 16.02, -0.68, 1.04, 0.58, 1.04),
-            (0.26, 17.42, 1.02, 0.84, 0.76, 0.86),
+            (0.0, 16.45, 0.10, 1.45, 0.80, 1.75),
+            (0.0, 17.10, -0.20, 1.40, 0.95, 1.70),
+            (0.15, 17.75, -0.95, 1.10, 0.90, 1.35),
         ]
-        cv, cuv, cf = project_sdf_mesh(cloud_lobes, k=0.22, rows=62, cols=78, expand=0.0, detail_amp=0.24, detail_freq=1.25, seed=2.4)
+        # Big round lumps over the core, each its own size, close enough that sharp folds stay between them
+        for lx, ly, lz, lr in [
+            (0.95, 16.75, 1.05, 0.72), (-0.85, 16.70, 1.15, 0.78), (0.05, 17.05, 1.55, 0.76), (0.05, 16.25, 1.35, 0.60),
+            (1.30, 17.05, 0.05, 0.76), (-1.30, 17.10, 0.10, 0.78), (0.62, 17.62, 0.72, 0.76), (-0.62, 17.72, 0.55, 0.80),
+            (1.10, 16.85, -1.10, 0.76), (-1.12, 16.90, -1.05, 0.74), (0.95, 17.75, -0.55, 0.74), (-0.95, 17.85, -0.75, 0.74),
+            (0.10, 18.25, -0.35, 0.78), (0.42, 18.65, -1.15, 0.76), (-0.45, 18.45, -1.45, 0.70), (0.55, 17.95, -1.90, 0.72),
+            (-0.40, 17.45, -1.95, 0.72), (0.35, 16.90, -1.80, 0.64), (0.10, 18.95, -1.95, 0.50), (0.35, 18.75, -2.55, 0.36),
+        ]:
+            cloud_lobes.append((lx, ly, lz, lr, lr * 0.92, lr * 1.05))
+        cv, cuv, cf = project_sdf_mesh(cloud_lobes, k=0.09, rows=110, cols=140, expand=0.0, detail_amp=0.0, detail_freq=1.25, seed=2.4)
         cw = np.zeros((len(cv), len(names)))
         cw[:, names.index('head')] = 1.0
         result['cloud'] = dict(v=cv, vt=cuv, f=cf, ft=cf, w=cw, m={})
@@ -334,8 +346,8 @@ def dress(parts, bones, positions, names, src, out, model):
         # Delicate trailing cloud wisps breaking away at the upper crest
         rng = np.random.default_rng(31)
         for i in range(10):
-            cy = rng.uniform(17.8, 19.35)
-            cz = rng.uniform(-2.65, -0.95)
+            cy = rng.uniform(18.2, 19.7)
+            cz = rng.uniform(-3.9, -2.3)
             cx = rng.uniform(-0.7, 1.1)
             r = rng.uniform(0.14, 0.34)
             oval('cloudWisp', [cx, cy, cz], [r, r * 0.82, r * 1.45], 'head', i * 1.1, 0.16, 7)
@@ -353,12 +365,14 @@ def dress(parts, bones, positions, names, src, out, model):
             if i < 14:
                 side_sgn = 1 if i % 2 == 0 else -1
                 y_pos = rng.uniform(1.15, 4.35)
-                rad = rng.uniform(0.42, 0.78)
+                rad = rng.uniform(0.45, 1.05)
                 cx = side_sgn * (1.90 - 0.10 * (y_pos - 1.0)) + rad * cos(ang)
                 cz = 0.18 + rad * sin(ang)
-                oval('mist', [cx, y_pos, cz], [0.06, rng.uniform(0.14, 0.28), 0.11], 'shin' + ('L' if side_sgn > 0 else 'R'), i, 0.28, 4)
+                oval('mist', [cx, y_pos, cz], [0.09, rng.uniform(0.22, 0.42), 0.17], 'shin' + ('L' if side_sgn > 0 else 'R'), i, 0.28, 4)
             else:
-                oval('mist', [1.62 * sin(ang), rng.uniform(15.25, 18.2), 2.15 * cos(ang) - 0.45],
+                # Flakes drift off the back and under the chin, never in front of the cloud, where they read as eyes.
+                ang = pi + (ang - pi) * 0.55
+                oval('mist', [1.95 * sin(ang), rng.uniform(15.0, 17.6), 2.6 * cos(ang) - 0.55],
                      [0.055, 0.09, 0.16], 'head', i, 0.26, 4)
     else:
         # Real smoothed MakeHuman faceless head with ears softly faired into the sleek obsidian oval

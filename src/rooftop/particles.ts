@@ -212,15 +212,15 @@ export class Particles {
           }
           if (atk === 'cirrus') {
             // Cirrus: rose-white flash, vivid magenta sparks, sunlit-cream & blush-pink cloud puffs
-            this.add(3, e.x, e.y, { z: 6, life: heavy ? 10 : mid ? 8 : 5, size: heavy ? 10.2 : mid ? 7.0 : 4.4, grow: heavy ? 0.75 : 0.4, r: 3.0, g: 1.5, b: 2.4, a: heavy ? 0.85 : 0.7, drag: 1 });
-            this.sparks(e.x, e.y, a, heavy ? 1.6 : 2.1, heavy ? 22 : mid ? 11 : 5, heavy ? 2.5 : mid ? 1.6 : 1.0, floor, [3.4, 0.45, 1.8]);
+            this.add(3, e.x, e.y, { z: 6, life: heavy ? 10 : mid ? 8 : 5, size: heavy ? 10.2 : mid ? 7.0 : 4.4, grow: heavy ? 0.75 : 0.4, r: 1.5, g: 1.35, b: 1.38, a: heavy ? 0.7 : 0.55, drag: 1 });
+            this.sparks(e.x, e.y, a, heavy ? 1.6 : 2.1, heavy ? 12 : mid ? 7 : 4, heavy ? 2.5 : mid ? 1.6 : 1.0, floor, [2.2, 1.5, 1.8]);
             for (let i = 0; i < (heavy ? 12 : mid ? 7 : 4) * this.amount; i++) {
               const q = this.rnd() * 6.28;
               const s = 0.35 + this.rnd() * 0.95;
               const cream = i % 2 === 0;
-              this.add(0, e.x, e.y, { z: 4 - this.rnd() * 4, vx: Math.cos(q) * s, vy: Math.sin(q) * s + 0.15, life: 18 + this.rnd() * 18, size: 2.2 + this.rnd() * 2.0, grow: 0.16, r: cream ? 0.98 : 0.95, g: cream ? 0.92 : 0.46, b: cream ? 0.84 : 0.68, a: 0.56, drag: 0.9, fall: -0.008 });
+              this.add(0, e.x, e.y, { z: 4 - this.rnd() * 4, vx: Math.cos(q) * s, vy: Math.sin(q) * s + 0.15, life: 18 + this.rnd() * 18, size: 2.2 + this.rnd() * 2.0, grow: 0.16, r: cream ? 0.98 : 0.95, g: cream ? 0.92 : 0.74, b: cream ? 0.84 : 0.82, a: 0.56, drag: 0.9, fall: -0.008 });
             }
-            this.flash(e.x, e.y, heavy ? 580 : mid ? 260 : 120, 1.0, 0.35, 0.68);
+            this.flash(e.x, e.y, heavy ? 260 : mid ? 140 : 80, 1.0, 0.82, 0.88);
             break;
           }
           if (atk === 'granite') {
@@ -306,16 +306,14 @@ export class Particles {
         this.sparks(ox, oy, ang, 1.0, 4, 2.4, f.y, [3.4, 0.35, 1.6]);
         this.add(3, ox + f.facing * 2, oy, { z: 3, vx: f.facing * 0.9, vy: (this.rnd() - 0.5) * 0.5, life: 14, size: 2.2, grow: -0.08, r: 0.4, g: 2.1, b: 3.5, a: 0.85 });
         this.flash(ox + f.facing * 4, oy, 520, 0.2, 0.72, 1.0);
-      } else if (cid === 'cirrus' && f.state === 'attack' && ((f.moveId === 'fsmash' && f.mf >= 15 && f.mf <= 20) || (f.moveId === 'nspecial' && f.mf >= 25 && f.mf <= 29))) {
+      } else if (cid === 'cirrus' && f.state === 'attack' && f.moveId === 'fsmash' && f.mf >= 13 && f.mf <= 17) {
         const ox = f.x + f.facing * 6;
-        const oy = f.y + (f.moveId === 'nspecial' ? 12 : 9);
-        const ang = f.facing > 0 ? 0 : Math.PI;
-        this.sparks(ox, oy, ang, 1.0, 6, 2.6, f.y, [3.6, 0.65, 2.0]);
+        const oy = f.y + 9;
         for (let i = 0; i < 3; i++) {
           const cream = i % 2 === 0;
-          this.add(0, ox + (this.rnd() - 0.5) * 2, oy + (this.rnd() - 0.5) * 2, { z: 3, vx: f.facing * (0.4 + this.rnd() * 0.7), vy: (this.rnd() - 0.5) * 0.4, life: 16, size: 2.4 + this.rnd() * 1.4, grow: 0.14, r: cream ? 0.98 : 0.95, g: cream ? 0.92 : 0.46, b: cream ? 0.84 : 0.68, a: 0.52, drag: 0.9 });
+          this.add(0, ox + (this.rnd() - 0.5) * 2, oy + (this.rnd() - 0.5) * 2, { z: 3, vx: f.facing * (0.4 + this.rnd() * 0.7), vy: (this.rnd() - 0.5) * 0.4, life: 16, size: 2.4 + this.rnd() * 1.4, grow: 0.14, r: cream ? 0.98 : 0.95, g: cream ? 0.92 : 0.78, b: cream ? 0.86 : 0.84, a: 0.52, drag: 0.9 });
         }
-        this.flash(ox + f.facing * 3, oy, 440, 1.0, 0.38, 0.72);
+        this.flash(ox + f.facing * 3, oy, 110, 1.0, 0.80, 0.86);
       } else if (cid === 'granite' && f.state === 'attack' && ((f.moveId === 'fsmash' && f.mf >= 22 && f.mf <= 28) || (f.moveId === 'usmash' && f.mf >= 16 && f.mf <= 22) || ((f.moveId === 'dspecialLand' || f.moveId === 'dspecialAirLand') && f.mf >= 1 && f.mf <= 6))) {
         const ox = f.x + (f.moveId === 'fsmash' ? f.facing * 7 : 0);
         const oy = f.y + (f.moveId === 'usmash' ? 14 : f.moveId === 'fsmash' ? 9 : 2);
@@ -334,11 +332,11 @@ export class Particles {
           this.add(3, p.x + (this.rnd() - 0.5) * 1.4, p.y + (this.rnd() - 0.5) * 1.4, { z: 3, vx: (this.rnd() - 0.5) * 0.35, vy: 0.08 + this.rnd() * 0.16, life: 10 + this.rnd() * 12, size: 1.0 + this.rnd() * 1.6, r: i ? 2.8 : 0.3, g: i ? 0.3 : 1.8, b: i ? 1.5 : 3.2, a: 0.78, drag: 0.92 });
         }
         if (this.light.intensity < 160) this.flash(p.x, p.y, 160, 0.2, 0.72, 1.0);
-      } else if (cid === 'cirrus' && f.state === 'attack' && (tr.length > 1 || f.moveId === 'uspecial' || f.moveId === 'sspecial')) {
+      } else if (cid === 'cirrus' && f.state === 'attack' && (tr.length > 1 || /^(uspecial|sspecial|rocket)/.test(f.moveId))) {
         const p = tr.length > 1 ? tr[tr.length - 1] : { x: f.x, y: f.y + 6 };
         const cream = this.rnd() < 0.4;
-        this.add(cream ? 0 : 3, p.x + (this.rnd() - 0.5) * 2.0, p.y + (this.rnd() - 0.5) * 2.0, { z: 3, vx: (this.rnd() - 0.5) * 0.3, vy: 0.06 + this.rnd() * 0.12, life: 12 + this.rnd() * 14, size: cream ? 2.2 : 1.1 + this.rnd() * 1.2, r: cream ? 0.98 : 3.0, g: cream ? 0.92 : 0.5, b: cream ? 0.84 : 1.7, a: 0.62, drag: 0.92 });
-        if (this.light.intensity < 130) this.flash(p.x, p.y, 130, 1.0, 0.38, 0.68);
+        this.add(cream ? 0 : 3, p.x + (this.rnd() - 0.5) * 2.0, p.y + (this.rnd() - 0.5) * 2.0, { z: 3, vx: (this.rnd() - 0.5) * 0.3, vy: 0.06 + this.rnd() * 0.12, life: 12 + this.rnd() * 14, size: cream ? 2.2 : 1.1 + this.rnd() * 1.2, r: cream ? 0.98 : 1.6, g: cream ? 0.92 : 0.62, b: cream ? 0.84 : 1.0, a: 0.55, drag: 0.92 });
+        if (this.light.intensity < 60) this.flash(p.x, p.y, 60, 1.0, 0.78, 0.86);
       } else if (cid === 'granite' && f.state === 'attack' && (tr.length > 1 || f.moveId === 'uspecial' || f.moveId === 'dspecial')) {
         const p = tr.length > 1 ? tr[tr.length - 1] : { x: f.x, y: f.y + 7 };
         this.add(0, p.x + (this.rnd() - 0.5) * 1.8, p.y + (this.rnd() - 0.5) * 1.8, { z: 2, vx: (this.rnd() - 0.5) * 0.2, vy: 0.04 + this.rnd() * 0.1, life: 16 + this.rnd() * 14, size: 2.4 + this.rnd() * 1.8, grow: 0.1, r: 0.05, g: 0.02, b: 0.1, a: 0.65, drag: 0.92 });
@@ -362,8 +360,8 @@ export class Particles {
         this.add(3, p.x - p.vx * 0.4, p.y - p.vy * 0.4, { z: 2, vx: -p.vx * 0.15 + (this.rnd() - 0.5) * 0.25, vy: (this.rnd() - 0.5) * 0.25, life: 11 + this.rnd() * 8, size: 2.0, grow: -0.09, r: this.rnd() < 0.35 ? 2.8 : 0.35, g: this.rnd() < 0.35 ? 0.3 : 1.7, b: this.rnd() < 0.35 ? 1.5 : 3.2, a: 0.72 });
         if (this.light.intensity < 220) this.flash(p.x, p.y, 220, 0.2, 0.72, 1.0);
       } else if (oid === 'cirrus' && (p.def.look === 'laser' || p.def.look === 'rock')) {
-        this.add(3, p.x, p.y, { z: 2, vx: -p.vx * 0.08 + (this.rnd() - 0.5) * 0.2, vy: (this.rnd() - 0.5) * 0.2, life: 10, size: 1.8, grow: -0.1, r: 3.1, g: 0.55, b: 1.8, a: 0.65 });
-        if (this.light.intensity < 180) this.flash(p.x, p.y, 180, 1.0, 0.38, 0.68);
+        this.add(3, p.x, p.y, { z: 2, vx: -p.vx * 0.08 + (this.rnd() - 0.5) * 0.2, vy: (this.rnd() - 0.5) * 0.2, life: 10, size: 1.5, grow: 0.05, r: 1.0, g: 0.93, b: 0.94, a: 0.4 });
+        if (this.light.intensity < 180) this.flash(p.x, p.y, 60, 1.0, 0.86, 0.90);
       } else if (oid === 'granite' && p.def.look === 'fireball') {
         this.add(0, p.x, p.y, { z: 1, vx: p.vx * 0.18, vy: 0.08, life: 16, size: 2.8, grow: 0.06, r: 0.05, g: 0.02, b: 0.10, a: 0.62 });
         this.add(3, p.x, p.y, { z: 2, vx: p.vx * 0.22, vy: 0.08, life: 12, size: 2.2, grow: -0.1, r: 1.8, g: 0.38, b: 3.5, a: 0.68 });

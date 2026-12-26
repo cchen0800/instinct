@@ -228,10 +228,11 @@ export class RooftopAttackFx {
         softPuff(ctx, 0, 0, R * 1.65, R * 0.22, 0, `rgba(255,255,255,${a * 0.9})`, `rgba(255,68,162,${a * 0.45})`, 'rgba(255,20,120,0)');
       } else if (it.kind === 'cirrusHit') {
         const R = it.r * (0.48 + 0.92 * ease);
-        softPuff(ctx, 0, 0, R * 1.25, R * 1.0, 0, `rgba(255,250,242,${a * 0.82})`, `rgba(255,102,174,${a * 0.45})`, 'rgba(255,46,138,0)');
+        ctx.globalCompositeOperation = 'source-over';
+        softPuff(ctx, 0, 0, R * 1.25, R * 1.0, 0, `rgba(255,252,248,${a * 0.75})`, `rgba(255,204,222,${a * 0.4})`, 'rgba(255,200,220,0)');
         for (let i = 0; i < 4; i++) {
           const ang = (i / 4) * Math.PI * 2 + 0.6;
-          softPuff(ctx, Math.cos(ang) * R * 0.42, Math.sin(ang) * R * 0.42, R * 0.45, R * 0.34, ang, `rgba(255,244,230,${a * 0.52})`, `rgba(255,112,178,${a * 0.25})`, 'rgba(255,46,138,0)');
+          softPuff(ctx, Math.cos(ang) * R * 0.42, Math.sin(ang) * R * 0.42, R * 0.45, R * 0.34, ang, `rgba(255,246,238,${a * 0.6})`, `rgba(255,190,214,${a * 0.3})`, 'rgba(255,190,214,0)');
         }
       } else if (it.kind === 'veilHit') {
         const R = it.r * (0.52 + 0.88 * ease);
@@ -255,6 +256,7 @@ export class RooftopAttackFx {
 /** The fighter whose look a shot has, by the shot's name. */
 export function shotStyle(id: string): string {
   if (id === 'grenade' || id === 'c4' || id === 'missile' || id === 'mortar' || id === 'rotor') return 'wraith';
+  if (id === 'breath') return 'cirrus';
   return id === 'magma' ? 'granite' : '';
 }
 
@@ -289,54 +291,26 @@ export function drawCustomShot(ctx: Ctx, p: Projectile, t: number): boolean {
     return true;
   }
 
-  // Cirrus: cinema-grade luminous white-magenta plasma lance (ray / superRay)
+  // Cirrus: a puff of breath. A round cloud in front, three smaller ones trailing, thin lines of wind beside it.
   if (id === 'cirrus' && d.look === 'laser') {
-    const ux = Math.sign(p.vx) || 1;
-    const big = d.id === 'superRay';
-    const len = big ? 15.5 : 10.5;
-    const r = d.r * (big ? 1.38 : 1.08);
+    const way = Math.sign(p.vx) || 1, r = d.r * 1.5, fade = Math.min(1, p.life / 7), open = Math.min(1, 0.6 + p.age / 12);
     ctx.save();
     ctx.translate(p.x, p.y);
-    ctx.scale(ux, 1);
-    ctx.globalCompositeOperation = 'lighter';
-
-    // Wide feathery rose-pink atmospheric bloom trailing back
-    softPuff(ctx, -len * 0.42, 0, len * 0.62, r * 2.5, 0, 'rgba(255,96,174,0.44)', 'rgba(255,46,138,0.20)', 'rgba(255,46,138,0)');
-    // Cloud puffs boiling along the beam shaft
-    for (let i = 0; i < 4; i++) {
-      const bx = -len * (0.18 + i * 0.22);
-      const by = Math.sin(t * 0.35 + i * 2.3) * r * 0.42;
-      softPuff(ctx, bx, by, r * 1.9, r * 0.95, 0, 'rgba(255,248,240,0.34)', 'rgba(255,108,178,0.16)', 'rgba(255,46,138,0)');
+    ctx.scale(way, 1);
+    ctx.globalAlpha = fade;
+    for (let i = 3; i >= 0; i--) {
+      const bob = Math.sin(t * 0.3 + i * 1.9) * 0.3, w = r * open * (1.15 - i * 0.2);
+      softPuff(ctx, -i * r * 1.15, bob, w * 1.25, w, 0, `rgba(255,252,248,${0.9 - i * 0.18})`, `rgba(255,190,218,${0.5 - i * 0.1})`, 'rgba(255,150,196,0)');
     }
-    // Sleek tapered incandescent white-cream lance polygon
-    const lance = ctx.createLinearGradient(-len, 0, 0.8, 0);
-    lance.addColorStop(0.0, 'rgba(255,46,138,0)');
-    lance.addColorStop(0.32, 'rgba(255,148,202,0.78)');
-    lance.addColorStop(0.75, 'rgba(255,248,244,0.96)');
-    lance.addColorStop(1.0, 'rgba(255,255,255,1)');
-    ctx.fillStyle = lance;
-    ctx.beginPath();
-    ctx.moveTo(0.8, 0);
-    ctx.quadraticCurveTo(-len * 0.25, -r * 0.62, -len, -r * 0.08);
-    ctx.lineTo(-len, r * 0.08);
-    ctx.quadraticCurveTo(-len * 0.25, r * 0.62, 0.8, 0);
-    ctx.closePath();
-    ctx.fill();
-
-    // Two whisper-thin translucent helical wind wisps
-    for (const ph of [0, Math.PI]) {
-      const pts: Pt[] = [];
-      for (let i = 0; i <= 14; i++) {
-        const k = i / 14;
-        pts.push([-len * k, Math.sin(k * 9.5 - t * 0.42 + ph) * r * (1.28 - 0.55 * k)]);
-      }
-      filament(ctx, pts, 'rgba(255,70,158,0.10)', 'rgba(255,155,205,0.38)', 'rgba(255,250,245,0.78)', 0.11);
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(255,250,246,0.7)';
+    ctx.lineWidth = 0.14;
+    for (const [y, x0, x1] of [[1.25, -1.5, -6.5], [-1.1, -2.5, -8]] as const) {
+      ctx.beginPath();
+      ctx.moveTo(x0 * r * 0.6, y * r * 0.7);
+      ctx.quadraticCurveTo(((x0 + x1) / 2) * r * 0.6, y * r * 1.1, x1 * r * 0.6, y * r * 0.75);
+      ctx.stroke();
     }
-
-    // Blazing leading tip flare + subtle cross-glint
-    softPuff(ctx, 0, 0, r * 3.1, r * 2.8, 0, 'rgba(255,255,255,0.96)', 'rgba(255,112,182,0.48)', 'rgba(255,46,138,0)');
-    softPuff(ctx, 0, 0, r * 4.4, r * 0.22, 0, 'rgba(255,255,255,0.88)', 'rgba(255,180,218,0.35)', 'rgba(255,46,138,0)');
-    softPuff(ctx, 0, 0, r * 0.22, r * 2.8, 0, 'rgba(255,255,255,0.78)', 'rgba(255,180,218,0.28)', 'rgba(255,46,138,0)');
     ctx.restore();
     return true;
   }
@@ -592,43 +566,43 @@ export function drawAttackOverlays(ctx: Ctx, m: Match, t: number): void {
 
     // ------------------------------------------------------------ CIRRUS (talos)
     else if (id === 'cirrus') {
-      drawRibbon(ctx, f, '#ff3d90', '#ffd0e6', '#fffaf2', 1.0);
-      if (mv === 'fsmash' && mf >= 14 && mf <= 29) {
-        const u = clamp((mf - 14) / 15, 0, 1);
-        const fade = Math.sin(u * Math.PI);
+      drawRibbon(ctx, f, '#ff9cc4', '#ffe0ec', '#fffaf2', 1.0);
+      if (mv === 'fsmash' && mf >= 12 && mf <= 25) {
+        // A heel that lands like a weather front: the cloud bursts from the foot.
+        const u = clamp((mf - 12) / 13, 0, 1);
+        const fade = Math.sin(Math.min(1, 0.25 + u) * Math.PI);
+        const foot = f.world(j.footN.x, j.footN.y);
         ctx.save();
-        ctx.translate(hand.x + face * 1.4, hand.y);
+        ctx.translate(foot.x - face * 1.5, foot.y);
         ctx.scale(face, 1);
-        ctx.globalCompositeOperation = 'lighter';
-        const R = 10 + 9.5 * u;
+        const R = 4.5 + 4.5 * u;
 
         // Feathery sunlit-cream & rose-pink cumulus shock-plume erupting forward
-        softPuff(ctx, R * 0.28, 0, R * 1.25, R * 0.85, 0, `rgba(255,250,242,${fade * 0.45})`, `rgba(255,96,172,${fade * 0.24})`, 'rgba(255,46,138,0)');
+        softPuff(ctx, R * 0.28, 0, R * 1.25, R * 0.85, 0, `rgba(255,250,246,${fade * 0.55})`, `rgba(255,216,230,${fade * 0.28})`, 'rgba(255,200,220,0)');
         for (let i = 0; i < 8; i++) {
           const k = i / 7;
           const ang = -0.58 + k * 1.16;
           const d = R * (0.25 + 0.55 * Math.sin(i * 2.3 + 0.6));
           softPuff(
             ctx, Math.cos(ang) * d, Math.sin(ang) * d * 0.72, 2.8 + k * 2.2, 2.0 + Math.sin(i) * 0.6, ang,
-            i % 2 === 0 ? `rgba(255,248,238,${fade * 0.52})` : `rgba(255,108,176,${fade * 0.44})`,
-            `rgba(255,66,154,${fade * 0.18})`,
-            'rgba(255,46,138,0)',
+            i % 2 === 0 ? `rgba(255,248,238,${fade * 0.52})` : `rgba(255,190,216,${fade * 0.36})`,
+            `rgba(255,206,224,${fade * 0.2})`,
+            'rgba(255,200,220,0)',
           );
         }
-        // Blinding pearl-white flash at the open palms
-        softPuff(ctx, 0.4, 0, 4.4, 3.8, 0, `rgba(255,255,255,${fade * 0.96})`, `rgba(255,168,210,${fade * 0.45})`, 'rgba(255,46,138,0)');
+        // A white flash at the foot
+        softPuff(ctx, 0.4, 0, 2.6, 2.3, 0, `rgba(255,255,255,${fade * 0.7})`, `rgba(255,232,240,${fade * 0.35})`, 'rgba(255,220,232,0)');
 
-        // Hair-thin (0.10–0.14) branching white-hot & rose-magenta lightning filaments!
-        for (let i = 0; i < 5; i++) {
-          const ang = -0.68 + (i / 4) * 1.36;
-          const fl = R * (0.95 + 0.35 * Math.abs(Math.sin(i * 3.1)));
-          const pts = boltPoints(0.4, 0, Math.cos(ang) * fl, Math.sin(ang) * fl, 6, 1.45, t * 0.25 + i * 4.3);
-          filament(ctx, pts, `rgba(255,48,142,${fade * 0.15})`, `rgba(255,136,196,${fade * 0.42})`, `rgba(255,252,246,${fade * 0.95})`, 0.11);
-          // Delicate secondary fork off midpoint
-          const mid = pts[3];
-          const forkAng = ang + (i % 2 === 0 ? 0.42 : -0.42);
-          const fpts = boltPoints(mid[0], mid[1], mid[0] + Math.cos(forkAng) * fl * 0.38, mid[1] + Math.sin(forkAng) * fl * 0.38, 3, 0.85, t * 0.3 + i * 7.1);
-          filament(ctx, fpts, `rgba(255,48,142,${fade * 0.10})`, `rgba(255,148,202,${fade * 0.28})`, `rgba(255,252,246,${fade * 0.78})`, 0.08);
+        // Thin lines of wind that open out from the foot
+        ctx.lineCap = 'round';
+        for (let i = 0; i < 6; i++) {
+          const ang = -0.75 + (i / 5) * 1.5, r0 = R * (0.35 + 0.5 * u), r1 = R * (0.95 + 0.45 * u + 0.12 * Math.sin(i * 2.7));
+          ctx.strokeStyle = `rgba(255,250,246,${fade * 0.75})`;
+          ctx.lineWidth = 0.2 * (1 - 0.6 * u);
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(ang) * r0, Math.sin(ang) * r0);
+          ctx.quadraticCurveTo(Math.cos(ang + 0.16) * (r0 + r1) * 0.5, Math.sin(ang + 0.16) * (r0 + r1) * 0.5, Math.cos(ang + 0.1) * r1, Math.sin(ang + 0.1) * r1);
+          ctx.stroke();
         }
         ctx.restore();
       } else if ((mv === 'sspecial' && mf >= 11 && mf <= 48) || (mv === 'dsmash' && mf >= 6 && mf <= 22)) {
@@ -643,16 +617,16 @@ export function drawAttackOverlays(ctx: Ctx, m: Match, t: number): void {
           softPuff(ctx, ox, oy, 3.8, 1.3, 0, i % 2 === 0 ? 'rgba(255,248,238,0.48)' : 'rgba(255,96,170,0.42)', 'rgba(255,46,138,0.16)', 'rgba(255,46,138,0)');
         }
         ctx.restore();
-      } else if (mv === 'nspecial' && mf >= 1 && mf <= 30) {
-        const charge = clamp(mf / 24, 0, 1);
-        const burst = mf >= 24 ? 1.38 - (mf - 24) * 0.09 : 0.4 + 0.65 * charge;
+      } else if (mv === 'nspecial' && mf >= 6 && mf <= 18) {
+        // He blows: the cloud of his head swells, then lets go.
+        const burst = 0.62 * (mf < 11 ? 0.4 + (mf - 6) * 0.13 : 1.05 - (mf - 11) * 0.09);
         ctx.save();
         ctx.translate(head.x + face * 1.1, head.y);
         ctx.globalCompositeOperation = 'lighter';
         softPuff(ctx, 0, 0, 6.2 * burst, 5.2 * burst, 0, 'rgba(255,254,248,0.92)', 'rgba(255,122,188,0.42)', 'rgba(255,46,138,0)');
         softPuff(ctx, 0, 0, 9.0 * burst, 0.35, 0, 'rgba(255,255,255,0.75)', 'rgba(255,180,218,0.28)', 'rgba(255,46,138,0)');
         ctx.restore();
-      } else if (mv === 'uspecial' || mv === 'uspecialAir') {
+      } else if (/^(uspecial|rocket)/.test(mv)) {
         ctx.save();
         ctx.translate(f.x, f.y + 0.4);
         ctx.globalCompositeOperation = 'lighter';

@@ -110,6 +110,20 @@ export const GUIDES: Record<string, Guide> = {
       'Counter only when you expect a hit. A miss leaves you open.',
     ],
   },
+  cirrus: {
+    style: 'A cloud with a pair of legs. The fastest runner and the lightest body. Hit first, then leave.',
+    specials: [
+      ['{special}', 'Breath', 'A quick puff of wind. Small damage, and the opponent does not flinch. Press again for more.'],
+      ['A or D + {special}', 'Slipstream', 'Rushes far in a straight line and cuts through opponents.'],
+      ['W + {special}', 'Pressure', 'Gathers wind, then flies in the direction you hold. Use it to get back.'],
+      ['S + {special}', 'Veer', 'A burst of wind around him. It turns shots back at the thrower.'],
+    ],
+    tips: [
+      'Run in, attack, and run out before they can hit back.',
+      'He falls fast. Jump early when you come back to the stage.',
+      'Up smash launches far for a light fighter.',
+    ],
+  },
   pocket: {
     style: 'A small round robot. Quick on his feet and hard to hit. He pulls opponents in and stays close.',
     specials: [

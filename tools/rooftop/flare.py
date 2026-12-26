@@ -57,17 +57,25 @@ def dress(parts, bones, positions, names, src, out):
         (0.0, 16.86, 0.30, 0.90, 0.78, 1.00),
         # Mid-crown broad billowing crest (lower max height ~18.30, sweeping backward)
         (-0.08, 17.36, -0.02, 0.80, 0.78, 0.88),
-        (0.12, 17.78, -0.44, 0.64, 0.68, 0.76),
-        (-0.04, 18.04, -0.84, 0.46, 0.48, 0.62),
+        (0.06, 17.62, -0.52, 0.66, 0.70, 0.84),
+        # The four round lobes of the picture, along the top and down the back
+        (0.05, 18.16, 0.20, 0.50, 0.50, 0.50),
+        (-0.05, 18.46, -0.92, 0.64, 0.66, 0.66),
         # Iconic bold dark-blue billowing lobe sweeping down behind the ear
-        (0.0, 17.50, -0.96, 0.64, 0.62, 0.70),
-        (0.0, 16.96, -1.16, 0.54, 0.50, 0.60),
+        (0.0, 17.66, -1.74, 0.58, 0.56, 0.56),
+        (0.0, 17.20, -1.02, 0.60, 0.62, 0.66),
+        # Lobes to the sides at different heights, so he has a full crown from the front too
+        (0.86, 17.50, -0.10, 0.46, 0.46, 0.50),
+        (-0.88, 17.86, -0.42, 0.50, 0.50, 0.52),
+        (-0.90, 17.02, -0.66, 0.42, 0.42, 0.46),
+        (0.84, 17.02, -0.98, 0.42, 0.42, 0.46),
         # Smaller rounded nape lobe directly behind the ear
-        (0.0, 16.36, -0.88, 0.44, 0.40, 0.50),
+        (0.0, 16.66, -1.54, 0.50, 0.48, 0.50),
+        (0.0, 16.40, -0.86, 0.42, 0.38, 0.48),
         # Front upper brow tongue
         (0.0, 17.08, 0.86, 0.48, 0.50, 0.54),
     ]
-    fv, fuv, ff = project_sdf_mesh(flame_lobes, k=0.28, rows=54, cols=68, expand=0.0, detail_amp=0.09, detail_freq=1.08, seed=3.1)
+    fv, fuv, ff = project_sdf_mesh(flame_lobes, k=0.20, rows=96, cols=116, expand=0.0, detail_amp=0.03, detail_freq=1.08, seed=3.1)
     fb_taper = _smoothstep(15.85, 16.56, fv[:, 1])
     fv[:, 0] *= 0.88 + 0.12 * fb_taper
     fw = np.zeros((len(fv), len(names)))
@@ -75,7 +83,7 @@ def dress(parts, bones, positions, names, src, out):
     result['flame'] = dict(v=fv, vt=fuv, f=ff, ft=ff, w=fw, m={})
 
     # Single close-hugging translucent aura shell for soft photographic halation
-    sv, suv, sf = project_sdf_mesh(flame_lobes, k=0.32, rows=38, cols=48, expand=0.06, detail_amp=0.06, detail_freq=0.95, seed=3.1)
+    sv, suv, sf = project_sdf_mesh(flame_lobes, k=0.22, rows=64, cols=80, expand=0.09, detail_amp=0.03, detail_freq=0.95, seed=3.1)
     sv[:, 1] += 0.03 * _smoothstep(16.6, 18.3, sv[:, 1])
     sw = np.zeros((len(sv), len(names)))
     sw[:, names.index('head')] = 1.0

@@ -27,6 +27,7 @@ await run(5);
 console.log(`four pictures drawn in ${Date.now() - t0} ms`);
 // JPEG: a PNG of the garden is too large for the browser connection, and the picture never arrives.
 const tmp = join(mkdtempSync(join(tmpdir(), 'instinct-pics-')), 'p.jpg');
+const done: [string, Buffer][] = [];
 for (const id of process.argv[3]?.split(',') ?? ['blaze', 'vesper', 'wraith', 'talos', 'granite', 'nova', 'twenty', 'glyph', 'pocket', 'cirrus']) {
   await p.eval(`(() => { const s = app.scene; s.picks.me = s.picks.foe = '${id}'; s.stand(-1); })()`);
   await run(70);
@@ -37,7 +38,11 @@ for (const id of process.argv[3]?.split(',') ?? ['blaze', 'vesper', 'wraith', 't
   const c = createCanvas(2560, 1440);
   c.getContext('2d').drawImage(img, 0, 0, 2560, 1440);
   const out = `src/assets/menu/${city}-${id}.webp`;
-  writeFileSync(out, await c.encode('webp', 82));
+  done.push([out, await c.encode('webp', 82)]);
+}
+// Written together at the end: the dev server reloads the page when one of these files changes, and the next picture would show the menu.
+for (const [out, file] of done) {
+  writeFileSync(out, file);
   console.log(out);
 }
 p.close();

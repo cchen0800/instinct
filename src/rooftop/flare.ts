@@ -58,22 +58,21 @@ const OBSIDIAN_HEAD_FRAG = /* glsl */ `
   col = mix(col, vec3(0.01, 0.24, 1.00), smoothstep(-0.42, -0.02, h));
   col = mix(col, vec3(0.04, 0.90, 1.00), smoothstep(-0.18, 0.14, h));
   col = mix(col, vec3(1.00, 0.98, 0.94), smoothstep(0.00, 0.28, h));
+  // Above the brow the skin burns with the very same fire as the flame over it, so no edge shows where they meet.
+  col = mix(col, fireAt(vRest, 1.0), smoothstep(-0.16, 0.10, h));
   // Warm rose/magenta bounce along the back of the ear and nape
   float earBack = smoothstep(0.58, 0.82, abs(vRest.x)) * smoothstep(0.18, -0.35, vRest.z);
   col += vec3(0.68, 0.06, 0.36) * earBack * smoothstep(15.55, 16.35, vRest.y) * (0.55 + 0.45 * rim);
-  col += rim * vec3(0.08, 0.16, 0.62) + sharpRim * vec3(0.10, 0.48, 0.92);
+  col += (rim * vec3(0.08, 0.16, 0.62) + sharpRim * vec3(0.10, 0.48, 0.92)) * (1.0 - smoothstep(-0.1, 0.2, h));
   outgoingLight = pow(max(col, vec3(0.0)), vec3(2.15)) + totalEmissiveRadiance;
 `;
 
 // Volumetric billowing fire crown emerging seamlessly out of the obsidian brow & scalp.
-const FIRE_FRAG = /* glsl */ `
-  vec3 p = vRest;
+const FIRE_FN = /* glsl */ `
+vec3 fireAt(vec3 p, float ndv) {
   float t = uClock;
   float y = p.y - 16.44;
   float backX = -p.z + 0.42;
-  vec3 n = normalize(normal);
-  vec3 v = normalize(vViewPosition);
-  float ndv = max(0.0, dot(n, v));
   float rim = pow(1.0 - ndv, 2.1);
 
   vec3 flow = vec3(p.x * 2.2, y * 1.75 - t * 1.95, backX * 2.15 + t * 0.55);
@@ -101,13 +100,28 @@ const FIRE_FRAG = /* glsl */ `
   float magBand = smoothstep(1.04, 1.32, h + (turb - 0.5) * 0.18) * (1.0 - smoothstep(1.42, 1.72, h));
   col = mix(col, vec3(0.95, 0.07, 0.50), magBand * 0.94);
 
-  float crest = smoothstep(1.24, 1.60, h);
-  vec3 crestCol = mix(vec3(0.035, 0.022, 0.19), vec3(0.02, 0.28, 0.96), 0.30 + 0.70 * rim + 0.28 * turb);
+  // The round lobes at the edge of the fire: near-black blue inside, a bright blue line around them, as in the picture.
+  float out1 = length(vec3(y - 0.62, (backX - 0.52) * 0.92, max(abs(p.x) - 0.35, 0.0) * 1.25)) + (turb - 0.45) * 0.34;
+  float lobes = smoothstep(1.06, 1.46, out1) * smoothstep(0.75, 1.25, y + max(backX - 0.4, 0.0));
+  // A tongue of red and yellow runs into the foot of each lobe.
+  float foot = smoothstep(0.86, 1.10, out1) * (1.0 - smoothstep(1.20, 1.46, out1)) * smoothstep(0.65, 1.1, y + max(backX - 0.4, 0.0));
+  col = mix(col, mix(vec3(1.00, 0.52, 0.10), vec3(1.00, 0.10, 0.16), smoothstep(0.95, 1.28, out1 + (licks - 0.5) * 0.3)), foot * 0.92);
+  float crest = max(smoothstep(1.24, 1.60, h) * 0.6, lobes);
+  float edge = pow(1.0 - ndv, 1.7);
+  vec3 crestCol = mix(vec3(0.02, 0.03, 0.34), vec3(0.03, 0.40, 1.12), smoothstep(0.04, 0.55, edge));
+  // Streaks of orange run up into the lobes.
+  float streak = smoothstep(0.60, 0.74, fbm3(vec3(p.x * 3.6, y * 1.5 - t * 1.7, backX * 3.4))) * (1.0 - smoothstep(1.35, 1.95, out1));
+  crestCol = mix(crestCol, vec3(1.00, 0.34, 0.12), streak * 0.85);
   col = mix(col, crestCol, crest);
 
-  col += vec3(0.08, 0.66, 1.00) * rim * smoothstep(0.15, 1.15, y) * (0.45 + 0.45 * turb);
+  col += vec3(0.08, 0.66, 1.00) * rim * smoothstep(0.15, 1.15, y) * (0.45 + 0.45 * turb) * (1.0 - 0.75 * lobes);
   float napeGlow = exp(-pow(abs(y - 0.08) * 2.0, 2.0)) * smoothstep(0.28, 1.05, backX);
   col += vec3(0.62, 0.08, 0.36) * napeGlow * (0.45 + 0.45 * turb);
+  return col;
+}
+`;
+const FIRE_FRAG = /* glsl */ `
+  vec3 col = fireAt(vRest, max(0.0, dot(normalize(normal), normalize(vViewPosition))));
   outgoingLight = pow(max(col, vec3(0.0)), vec3(2.15)) + totalEmissiveRadiance;
 `;
 
@@ -145,12 +159,12 @@ export function flareMaterials(t: Record<string, THREE.Texture>): Record<string,
     });
     m.userData.clock = clock;
     m.userData.effort = effort;
-    m.customProgramCacheKey = () => 'flare-v4-' + mode;
+    m.customProgramCacheKey = () => 'flare-v6-' + mode;
     m.onBeforeCompile = (sh) => {
       sh.uniforms.uClock = clock;
       sh.uniforms.uEffort = effort;
       const vHeader = 'varying vec3 vRest; uniform float uClock, uEffort;\n';
-      const fHeader = 'varying vec3 vRest; uniform float uClock, uEffort;\n' + ((isFlame || mode === 'head') ? NOISE_GLSL : '');
+      const fHeader = 'varying vec3 vRest; uniform float uClock, uEffort;\n' + ((isFlame || mode === 'head') ? NOISE_GLSL + FIRE_FN : '');
       sh.vertexShader = vHeader + sh.vertexShader.replace('#include <begin_vertex>', `
         #include <begin_vertex>
         vRest = position;
@@ -181,7 +195,7 @@ export function flareMaterials(t: Record<string, THREE.Texture>): Record<string,
     });
     m.userData.clock = clock;
     m.userData.effort = effort;
-    m.customProgramCacheKey = () => 'flare-shell-v3';
+    m.customProgramCacheKey = () => 'flare-shell-v4';
     m.onBeforeCompile = (sh) => {
       sh.uniforms.uClock = clock;
       sh.uniforms.uEffort = effort;
@@ -208,7 +222,7 @@ export function flareMaterials(t: Record<string, THREE.Texture>): Record<string,
         float hFade = smoothstep(-0.45, 0.22, y + (turb - 0.5) * 0.25);
         float alpha = edge * hFade * (0.45 + 0.55 * turb) * 0.36 * (1.0 + 0.30 * uEffort);
         vec3 col = mix(vec3(0.04, 0.48, 1.00), vec3(0.18, 0.26, 1.00), smoothstep(0.0, 0.8, y));
-        col = mix(col, vec3(0.76, 0.14, 0.92), smoothstep(0.75, 1.65, y) * (0.55 + 0.45 * turb));
+        col = mix(col, vec3(0.40, 0.24, 1.00), smoothstep(1.2, 2.3, y) * (0.35 + 0.35 * turb));
         outgoingLight = col * (1.10 + 0.30 * uEffort);
         diffuseColor.a = clamp(alpha, 0.0, 0.36);
         #include <opaque_fragment>
@@ -324,7 +338,8 @@ export function addFire(bones: Record<string, THREE.Bone>, flame: THREE.MeshStan
           vec4 center = modelViewMatrix[3];
           float scale = side == 0.0 ? (2.68 + 0.25 * effort) : (2.15 + 0.48 * effort);
           center.xy += p * scale;
-          center.z += side == 0.0 ? 0.22 : 0.48;
+          // The head's glow stands behind the whole head, or it would cut through the fire.
+          center.z += side == 0.0 ? -3.2 : 0.48;
           gl_Position = projectionMatrix * center;
         }`,
       fragmentShader: /* glsl */ `
