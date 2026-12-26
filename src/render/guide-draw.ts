@@ -122,6 +122,16 @@ export function drawFighterGuide(ctx: Ctx, c: CharacterDef, x: number, y: number
 /** The short list of keyboard keys every player needs first, for the layout in use. */
 export function keyBasics(): [string[], string][] {
   const k = labels();
+  if (layout().id === 'stick') {
+    return [
+      [['W', 'A', 'S', 'D'], 'Move, jump and aim'],
+      [['←', '→'], 'Tilts'],
+      [['↑'], 'Smash'],
+      [['↓'], 'Special'],
+      [['Q'], 'Shield'],
+      [['E'], 'Grab'],
+    ];
+  }
   if (layout().id === 'direct') {
     return [
       [['A', 'D'], 'Move'],

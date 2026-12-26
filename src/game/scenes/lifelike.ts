@@ -25,6 +25,8 @@ interface Picks {
   level: number;
   stocks: number;
   layout: LayoutId;
+  /** Format of the saved picks. 2 = the "WASD aims" keys are the default. */
+  v: number;
   sfx: number;
   voice: number;
   shake: number;
@@ -69,7 +71,9 @@ export class LifelikeScene implements Scene {
       city: rooftop.city,
       level: between(old.level, 1, 9, 5),
       stocks: between(old.stocks, 1, 5, s.stocks),
-      layout: LAYOUT_IDS.includes(old.layout as LayoutId) ? (old.layout as LayoutId) : s.layout,
+      // Picks saved before the "WASD aims" keys move to them once.
+      v: 2,
+      layout: old.v === 2 && LAYOUT_IDS.includes(old.layout as LayoutId) ? (old.layout as LayoutId) : 'stick',
       sfx: between(old.sfx, 0, 1, s.sfx),
       voice: between(old.voice, 0, 1, s.voice),
       shake: between(old.shake, 0, 1, s.shake),

@@ -39,6 +39,13 @@ export interface InputFrame {
    * stick only moves the fighter. A new arrow while another is held counts as a new press.
    */
   direct?: boolean;
+  /**
+   * Keyboard layout "WASD aims": W, A, S and D are the stick and aim every attack. `aim` is the side a
+   * tilt arrow points to, and it is missing when both side arrows are down (a jab).
+   */
+  stick?: boolean;
+  /** How many attack arrows are down, so that letting one go never counts as pressing the other. */
+  arrows?: number;
 }
 
 export const NEUTRAL_INPUT: InputFrame = Object.freeze({

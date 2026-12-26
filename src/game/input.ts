@@ -177,8 +177,10 @@ export class Input {
 
   private keyboardFrame(): InputFrame {
     const k = this.keys;
-    let x = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0);
-    let y = (k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 1 : 0);
+    // Read through button(), so that a tap shorter than one frame still counts.
+    let x = (this.button('KeyD', false) ? 1 : 0) - (this.button('KeyA', false) ? 1 : 0);
+    let y = (this.button('KeyW', false) ? 1 : 0) - (this.button('KeyS', false) ? 1 : 0);
+    const full = { x, y };
     const aiming = x !== 0 || y !== 0;
     if (k.has('ShiftLeft') || k.has('ShiftRight')) {
       x *= 0.5;
@@ -186,13 +188,14 @@ export class Input {
     }
     const base = {
       x, y, cx: 0, cy: 0,
-      jump: k.has('Space'),
+      jump: keyState.layout !== 'direct' && this.button('Space', false),
       grab: false,
-      taunt: k.has('KeyT'),
+      taunt: this.button('KeyT', false),
       digital: true,
       tapJump: this.settings.kb?.tapJump ?? true,
     };
-    if (keyState.layout === 'direct') return { ...base, ...this.directButtons(aiming) };
+    if (keyState.layout === 'stick') return { ...base, ...this.stickButtons(aiming) };
+    if (keyState.layout === 'direct') return { ...base, ...full, ...this.directButtons(aiming) };
     if (keyState.layout === 'aim') return { ...base, ...this.aimButtons(aiming) };
     // Four buttons: each arrow is one button, and W, A, S and D aim it.
     const shield = this.button('ArrowRight', false);
@@ -212,10 +215,7 @@ export class Input {
    * the shield, and Space is the special. Shift is the strong key: an arrow pressed while it is held is a
    * smash attack. W jumps (a tap is a short hop, a hold is a full hop).
    */
-  private directButtons(aiming: boolean): Pick<InputFrame, 'x' | 'y' | 'jump' | 'tapJump' | 'shield' | 'grab' | 'special' | 'attack' | 'smash' | 'aim' | 'aimY' | 'direct'> {
-    const k = this.keys;
-    const x = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0);
-    const y = (k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 1 : 0);
+  private directButtons(aiming: boolean): Pick<InputFrame, 'jump' | 'tapJump' | 'shield' | 'grab' | 'special' | 'attack' | 'smash' | 'aim' | 'aimY' | 'direct' | 'arrows'> {
     const shield = this.button('KeyE', false);
     // A special with no direction held waits 2 frames, so W, A, S or D pressed with it still aims it.
     const special = this.button('Space', !aiming && !shield);
@@ -233,7 +233,6 @@ export class Input {
     }
     const mode = newest ? this.arrowMode.get(newest[0]) : undefined;
     return {
-      x, y,
       jump: false,
       tapJump: true,
       shield,
@@ -244,7 +243,35 @@ export class Input {
       aim: newest ? newest[1] : 0,
       aimY: newest ? newest[2] : 0,
       direct: true,
+      arrows: ARROWS.filter(([c]) => this.live(c)).length,
     };
+  }
+
+  /**
+   * "WASD aims" layout: W, A, S and D are the stick, and every attack goes the way they point. Up is
+   * the smash attack, down is the special, left and right are tilts to that side. Q shields, E grabs.
+   * Both side arrows pressed together are the plain attack: the jab.
+   */
+  private stickButtons(aiming: boolean): Pick<InputFrame, 'attack' | 'special' | 'shield' | 'grab' | 'smash' | 'aim' | 'stick' | 'arrows'> {
+    const shield = this.button('KeyQ', false);
+    // With a direction or the shield already held, a press means what it says. Otherwise it waits
+    // 2 frames, so a W, A, S or D pressed with it still aims it.
+    const wait = !aiming && !shield;
+    const special = this.button('ArrowDown', wait);
+    const smash = this.button('ArrowUp', wait);
+    const sides: [string, string, number][] = [['ArrowLeft', 'ArrowRight', -1], ['ArrowRight', 'ArrowLeft', 1]];
+    for (const [code, other] of sides) {
+      if (!this.live(code) || this.arrowMode.has(code)) continue;
+      if (this.live(other) && Math.abs(this.since(code) - this.since(other)) <= WAIT + 1) {
+        this.arrowMode.set(code, 'both');
+        this.arrowMode.set(other, 'both');
+      } else if (!wait || this.since(code) >= WAIT) this.arrowMode.set(code, 'attack');
+    }
+    const down = sides.filter(([c]) => this.live(c) && this.arrowMode.has(c));
+    for (const [c] of down) this.seen.add(c);
+    const both = down.some(([c]) => this.arrowMode.get(c) === 'both');
+    const newest = down.sort((a, b) => this.since(a[0]) - this.since(b[0]))[0];
+    return { attack: down.length > 0, special, shield, smash, grab: this.button('KeyE', false), aim: both || !newest ? 0 : newest[2], stick: true, arrows: down.length };
   }
 
   /**

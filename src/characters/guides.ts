@@ -22,7 +22,7 @@ export const GUIDES: Record<string, Guide> = {
     ],
     tips: [
       'Throw an opponent up, then jump and hit them again with up air.',
-      'Down air ({dair} in the air) spikes opponents near the ledge.',
+      'Forward air is slow, but the middle of the swing sends opponents straight down. Use it past the ledge.',
       'Use the fireball to make CPUs come to you.',
     ],
   },

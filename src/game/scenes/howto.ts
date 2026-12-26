@@ -22,6 +22,7 @@ function basePages(): Page[] {
   const k = labels();
   const aim = layout().id === 'aim';
   const direct = layout().id === 'direct';
+  const stick = layout().id === 'stick';
   return [
     {
       title: 'THE GOAL',
@@ -47,6 +48,8 @@ function basePages(): Page[] {
       title: 'ATTACKING',
       intro: direct
         ? 'Each arrow key attacks the way it points. Space is your special. Chain hits: an up attack lifts them, then jump and hit them again in the air.'
+        : stick
+        ? 'W, A, S and D aim every attack. The left and right arrows are tilts, the up arrow is a smash attack, and the down arrow is your special.'
         : aim
         ? 'The left and right arrows attack to that side, and the up arrow is your special. Hold W, A, S or D while you press them to get a different move.'
         : `${k.attack} is your normal attack and ${k.special} is your special. Hold W, A, S or D while you press them to get a different move.`,
@@ -57,6 +60,14 @@ function basePages(): Page[] {
             [['←', '↑', '↓', '→'], 'In the air: an attack that way. Press W and an arrow together for a low, fast jump attack.'],
             [k.smash, 'Smash attack: the strongest hits. Hold Shift, then press an arrow. Keep the arrow down to charge.'],
             [[k.special], 'Special move. Each fighter has four: the key alone, and with W, S, or A/D.'],
+          ]
+        : stick
+        ? [
+            [['←', '/', '→'], 'Tilt: a quick, medium hit to that side. Add W for an up tilt or S for a low one. Both arrows together are a jab.'],
+            [['↑'], 'Smash attack: the strongest hits. Add W, A, S or D to aim it. Hold the arrow to charge.'],
+            [['←', '/', '→'], 'In the air: an attack forward or back.'],
+            [['↑'], 'In the air: hits all around. Add W, A, S or D to aim it.'],
+            [['↓'], 'Special move. Each fighter has four: the key alone, and with W, S, or A/D.'],
           ]
         : aim
         ? [

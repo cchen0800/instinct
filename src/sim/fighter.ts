@@ -286,8 +286,8 @@ export class Fighter {
     this.prev = this.input;
     this.input = { ...inp };
     inp = this.input;
-    // "Arrows hit" layout: another arrow while one is held is a new press.
-    const newArrow = !!inp.direct && ((inp.aim ?? 0) !== (this.prev.aim ?? 0) || (inp.aimY ?? 0) !== (this.prev.aimY ?? 0)) && !!(inp.aim || inp.aimY);
+    // Another arrow while one is held is a new press. Letting one of two arrows go is not.
+    const newArrow = !!(inp.direct || inp.stick) && (inp.arrows ?? 1) >= (this.prev.arrows ?? 0) && ((inp.aim ?? 0) !== (this.prev.aim ?? 0) || (inp.aimY ?? 0) !== (this.prev.aimY ?? 0)) && !!(inp.aim || inp.aimY);
     for (const b of BUTTONS) {
       if (inp[b] && (!this.prev[b] || (b === 'attack' && newArrow))) {
         this.age[b] = 0;
@@ -296,7 +296,7 @@ export class Fighter {
     }
     const cm = Math.hypot(inp.cx, inp.cy);
     const pcm = Math.hypot(this.prev.cx, this.prev.cy);
-    if ((cm >= 0.6 && pcm < 0.6) || (inp.smash && (!this.prev.smash || newArrow))) {
+    if ((cm >= 0.6 && pcm < 0.6) || (inp.smash && (!this.prev.smash || (newArrow && !inp.stick)))) {
       this.age.smash = 0;
       this.used.smash = false;
       if (cm >= 0.6) {
@@ -652,10 +652,10 @@ export class Fighter {
       if (this.pressed('attack', 1)) {
         this.consume('attack');
         // Keyboard: the up key also jumps, so up and attack together mean an up tilt.
-        if (this.jumpByTap && inp.digital && !inp.aim && !inp.direct) return this.startMove('utilt', m);
+        if (this.jumpByTap && inp.digital && !inp.direct && (!inp.aim || inp.stick)) return this.upTilt(m);
         this.forceShortHop = true;
         this.queuedAerial = true;
-        this.queuedDir = inp.direct ? this.directDir() : null;
+        this.queuedDir = inp.direct || (inp.stick && inp.aim) ? this.aimedAir() : null;
       }
       this.go('jumpSquat');
       return true;
@@ -673,11 +673,16 @@ export class Fighter {
     if (this.pressed('attack')) {
       this.consume('attack');
       if (inp.direct) return this.doDirectAttack(m, ctx);
+      if (inp.stick) return this.doStickTilt(m, ctx);
       return inp.aim ? this.doAimedAttack(m, ctx) : this.doGroundAttack(m, ctx);
     }
     if (this.pressed('smash')) {
       this.consume('smash');
       if (inp.direct) return this.doDirectSmash(m);
+      if (inp.stick) {
+        if (ctx === 'dash' || ctx === 'run') this.vx *= 0.5;
+        return this.doSmash(m, this.cdx, this.cdy);
+      }
       return inp.aim ? this.doAimedSmash(m) : this.doSmash(m, this.cdx, this.cdy);
     }
     if (inp.shield && ctx !== 'brake') {
@@ -728,7 +733,7 @@ export class Fighter {
     const inp = this.input;
     const dir = this.facing;
     // Keyboard: attack in the first frames of a dash is a forward tilt, not a dash attack.
-    if (this.sf <= 4 && this.pressed('attack') && !inp.shield && !inp.direct) {
+    if (this.sf <= 4 && this.pressed('attack') && !inp.shield && !inp.direct && !inp.stick) {
       if (inp.digital) {
         this.consume('attack');
         this.vx *= 0.4;
@@ -809,7 +814,8 @@ export class Fighter {
     }
     this.dropHold++;
     const flick = !this.input.digital && this.flickAgeY <= 2 && this.flickDirY < 0;
-    if (flick || (this.input.digital && this.dropHold >= 3)) {
+    // "WASD aims": S also aims the down tilt and the down smash, so it waits longer before it drops you.
+    if (flick || (this.input.digital && this.dropHold >= (this.input.stick ? 9 : 3))) {
       this.dropThrough(m);
       return true;
     }
@@ -835,7 +841,7 @@ export class Fighter {
     }
     if (this.pressed('smash') && this.cdy > 0.5) {
       this.consume('smash');
-      if (this.input.aim) this.facing = sign(this.input.aim) as Facing;
+      if (this.input.aim && !this.input.stick) this.facing = sign(this.input.aim) as Facing;
       this.startMove('usmash', m);
       return;
     }
@@ -845,9 +851,9 @@ export class Fighter {
       return;
     }
     // Keyboard: the up key started this jump, and attack came right after. That is an up tilt.
-    if (this.pressed('attack', 1) && !this.queuedAerial && this.jumpByTap && this.input.digital && !this.input.aim && !this.input.direct && this.input.y > 0.5) {
+    if (this.pressed('attack', 1) && !this.queuedAerial && this.jumpByTap && this.input.digital && !this.input.direct && (!this.input.aim || this.input.stick) && this.input.y > 0.5) {
       this.consume('attack');
-      this.startMove('utilt', m);
+      this.upTilt(m);
       return;
     }
     if (this.pressed('attack', 1) && !this.queuedAerial) {
@@ -855,7 +861,7 @@ export class Fighter {
       this.consume('attack');
       this.queuedAerial = true;
       this.forceShortHop = true;
-      this.queuedDir = this.input.direct ? this.directDir() : null;
+      this.queuedDir = this.input.direct || (this.input.stick && this.input.aim) ? this.aimedAir() : null;
     }
     if (this.sf >= JUMPSQUAT) this.takeoff(m);
   }
@@ -994,9 +1000,32 @@ export class Fighter {
     return this.startMove('fsmash', m);
   }
 
+  /** An up tilt from the up key and an attack key together. A side arrow also turns the fighter. */
+  private upTilt(m: Match): boolean {
+    if (this.input.aim) this.facing = sign(this.input.aim) as Facing;
+    return this.startMove('utilt', m);
+  }
+
+  /**
+   * "WASD aims" layout on the ground: a side arrow is a tilt. W or S held makes it the up or down
+   * tilt, and otherwise it is the forward tilt to the arrow's side. Out of a run toward that side
+   * it is the dash attack. Both side arrows together are the jab.
+   */
+  private doStickTilt(m: Match, ctx: string): boolean {
+    const side = sign(this.input.aim ?? 0);
+    if (ctx === 'run' && (!side || side === this.facing)) return this.startMove('dashAttack', m);
+    if (ctx === 'dash' || ctx === 'run') this.vx *= 0.4;
+    if (side) this.facing = side as Facing;
+    if (this.input.y >= 0.5) return this.startMove('utilt', m);
+    if (this.input.y <= -0.5) return this.startMove('dtilt', m);
+    return this.startMove(side ? 'ftilt' : 'jab1', m);
+  }
+
   /** The aerial for an aimed press: up or down if held, or else toward the aimed side. */
   private aimedAir(): StickDir {
     if (this.input.direct) return this.directDir();
+    // "WASD aims": W is also the jump key, so it is often still down here. A side arrow keeps its side.
+    if (this.input.stick && this.input.y > 0.5) return (this.input.aim ?? 0) * this.facing > 0 ? 'fwd' : 'back';
     if (this.input.y > 0.5) return 'up';
     if (this.input.y < -0.5) return 'down';
     return (this.input.aim ?? 0) * this.facing > 0 ? 'fwd' : 'back';
@@ -1112,7 +1141,7 @@ export class Fighter {
     }
     if (this.pressed('smash')) {
       this.consume('smash');
-      return this.doAerial(m, aimed ? this.aimedAir() : this.stickDir(this.cdx, this.cdy, 0.2));
+      return this.doAerial(m, aimed && !this.input.stick ? this.aimedAir() : this.stickDir(this.cdx, this.cdy, 0.2));
     }
     if (this.pressed('special')) {
       this.consume('special');

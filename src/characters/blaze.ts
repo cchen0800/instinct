@@ -18,6 +18,8 @@ const R = (hip: P2, torso: number, ang: number, ext = 1.04, side: 'N' | 'F' = 'N
 const K = (hip: P2, ang: number, ext = 1.04, side: 'N' | 'F' = 'N') => kick(rig, hip, ang, ext, side);
 
 const AIR_HIP: P2 = [0, hs];
+/** The up air lifts the hips and tips the body back, so the kick passes over his head. */
+const UAIR_HIP: [number, number] = [0, hs + 3.4];
 
 const fireball = {
   id: 'ember',
@@ -330,11 +332,11 @@ const moves: Record<string, MoveDef> = {
     anim: {
       keys: [
         { f: 0, p: air },
-        { f: 3, p: { hip: AIR_HIP, torso: -6, head: 6, legN: [L * 0.35, hs + 0.2], legF: [-L * 0.1, L * 0.35], armN: [-A * 0.3, S - 0.6], armF: [A * 0.4, S - 0.8] }, e: 'out' },
-        { f: 4, p: { rot: -10, torso: -14, head: 12, legN: K(AIR_HIP, 70, 1.05), face: 'shout' }, e: 'out' },
-        { f: 6, p: { rot: -18, legN: K(AIR_HIP, 102, 1.05), face: 'shout' } },
-        { f: 8, p: { rot: -12, legN: K(AIR_HIP, 140, 1.03), legF: [L * 0.25, L * 0.3], face: 'shout' } },
-        { f: 16, p: { rot: 0, torso: 0, legN: [-L * 0.1, L * 0.3], legF: [L * 0.1, L * 0.2] }, e: 'inOut' },
+        { f: 3, p: { hip: [0, hs + 1.8], rot: -14, torso: -4, head: 6, legN: [L * 0.45, hs + 1.6], legF: [-L * 0.1, L * 0.5], armN: [-A * 0.3, S + 0.8], armF: [A * 0.4, S + 0.6] }, e: 'out' },
+        { f: 4, p: { hip: UAIR_HIP, rot: -34, torso: -8, head: 14, legN: K(UAIR_HIP, 38, 1.05), legF: [L * 0.1, L * 0.7], face: 'shout' }, e: 'out' },
+        { f: 6, p: { rot: -46, legN: K(UAIR_HIP, 56, 1.05), face: 'shout' } },
+        { f: 8, p: { rot: -40, legN: K(UAIR_HIP, 92, 1.03), legF: [L * 0.35, L * 0.75], face: 'shout' } },
+        { f: 16, p: { hip: AIR_HIP, rot: 0, torso: 0, head: 0, legN: [-L * 0.1, L * 0.3], legF: [L * 0.1, L * 0.2] }, e: 'inOut' },
         { f: 30, p: air, e: 'inOut' },
       ],
     },

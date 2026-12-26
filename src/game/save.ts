@@ -1,10 +1,10 @@
 // Settings and records, kept in this browser's local storage. Every read and write is guarded:
 // a private window or blocked storage just means nothing is remembered.
 
-import type { LayoutId } from './keys.ts';
+import { LAYOUT_IDS, type LayoutId } from './keys.ts';
 
 export interface Settings {
-  /** Settings format. 2 = W jumps on the keyboard and the arrow keys are the buttons. 3 = the "arrows hit" layout is the default. 4 = the Letters look is the default. */
+  /** Settings format. 2 = W jumps on the keyboard and the arrow keys are the buttons. 3 = the "arrows hit" layout is the default. 4 = the Letters look is the default. 6 = the "WASD aims" layout is the default. */
   v: number;
   /** What the arrow keys do (see keys.ts). */
   layout: LayoutId;
@@ -47,8 +47,8 @@ export interface Records {
 }
 
 const DEFAULT_SETTINGS: Settings = {
-  v: 5,
-  layout: 'direct',
+  v: 6,
+  layout: 'stick',
   stocks: 3,
   time: 0,
   sfx: 0.8,
@@ -104,7 +104,6 @@ export function loadSettings(): Settings {
     s.v = 3;
     s.layout = 'direct';
   }
-  if (s.layout !== 'direct' && s.layout !== 'buttons' && s.layout !== 'aim') s.layout = 'direct';
   // The Letters look arrived on 2026-12-21 as the new default: move every older save to it once.
   if ((s.v ?? 0) < 4) {
     s.v = 4;
@@ -116,6 +115,12 @@ export function loadSettings(): Settings {
     s.v = 5;
     s.look = 'real';
   }
+  // "WASD aims" arrived on 2026-12-25 as the new default: move every older save to it once.
+  if ((s.v ?? 0) < 6) {
+    s.v = 6;
+    s.layout = 'stick';
+  }
+  if (!LAYOUT_IDS.includes(s.layout)) s.layout = 'stick';
   if (s.look !== 'flat' && s.look !== 'ascii') s.look = 'real';
   if (![1, 0.95, 0.9, 0.85, 0.8].includes(s.speed)) s.speed = 1;
   return s as Settings;

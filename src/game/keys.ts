@@ -1,8 +1,9 @@
 // The keyboard layouts. W, A, S and D always move. A layout says what the four arrow keys do.
-// "Arrows hit" is the default: an arrow attacks the way it points, so no key means two things.
+// "WASD aims" is the default since 2026-12-25 (Chris: "WASD is the joy stick, up is smash attack, down
+// arrow is special, left right arrows are tilts, q is shield and e is grab").
 // Every screen that shows a key reads its label from here, so the text always matches the layout.
 
-export type LayoutId = 'direct' | 'buttons' | 'aim';
+export type LayoutId = 'stick' | 'direct' | 'buttons' | 'aim';
 
 /** What to print on a keycap for each action. */
 export interface KeyLabels {
@@ -41,6 +42,28 @@ const SHARED: [string, string][] = [
 ];
 
 export const LAYOUTS: Record<LayoutId, Layout> = {
+  stick: {
+    id: 'stick',
+    name: 'WASD AIMS',
+    blurb: 'W A S D is the stick and aims every attack. ↑ is smash, ↓ is special, ← and → are tilts. Q shields, E grabs.',
+    labels: { attack: '← →', special: '↓', shield: 'Q', smash: ['↑'], smashUp: ['W', '+', '↑'], grab: ['E'], dair: 'S + ↑' },
+    rows: [
+      ['Move', 'W A S D'],
+      ['Tilt', '← or →   (add W for up, S for low)'],
+      ['Smash attack', '↑   (add W, A, S or D to aim, hold ↑ to charge)'],
+      ['Special', '↓   (add W, A, S or D for the other three)'],
+      ['Air attack', '↑   (add W, A, S or D to aim)'],
+      ['Air attack, forward or back', '← or →'],
+      ['Jab', '← and → together'],
+      ['Running attack', 'run, then the arrow on that side'],
+      ['Shield / dodge', 'Q   (add A, D or S to roll or dodge)'],
+      ['Grab', 'E   (then W, A, S or D to throw)'],
+      ['Jump', 'W or Space   (tap for a short hop)'],
+      WALK,
+      ...SHARED.slice(1),
+    ],
+    catch: 'W also jumps. For an up tilt or an up smash, press W and the arrow at the same moment.',
+  },
   direct: {
     id: 'direct',
     name: 'ARROWS HIT',
@@ -101,10 +124,10 @@ export const LAYOUTS: Record<LayoutId, Layout> = {
   },
 };
 
-export const LAYOUT_IDS: LayoutId[] = ['direct', 'buttons', 'aim'];
+export const LAYOUT_IDS: LayoutId[] = ['stick', 'direct', 'buttons', 'aim'];
 
 /** The layout in use. The app sets it from the saved settings. */
-export const keys = { layout: 'direct' as LayoutId };
+export const keys = { layout: 'stick' as LayoutId };
 
 export function layout(): Layout {
   return LAYOUTS[keys.layout];
