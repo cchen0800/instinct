@@ -3,6 +3,7 @@
 // its lamp, and hits hardest when it has time to swing.
 // An original fighter: the moves, timings and numbers were made for this game and follow no other game's
 // character. They are tuned by playing CPU games (tools/cpu-test.ts).
+import { endings } from './endings.ts';
 import type { Fighter } from '../sim/fighter.ts';
 import type { Projectile } from '../sim/match.ts';
 import { approach, clamp } from '../sim/math.ts';
@@ -553,6 +554,7 @@ for (const [id, n, land] of [['ftilt', 2, 0], ['utilt', 2, 0], ['dtilt', 1, 0], 
 
 const loop = (len: number, a: Pose, b: Pose): AnimDef => ({ loop: len, keys: [{ f: 0, p: a, e: 'inOut' }, { f: len / 2, p: b, e: 'inOut' }, { f: len, p: a, e: 'inOut' }] });
 const anims: Partial<Record<AnimId, AnimDef>> = {
+  ...endings('vesper', rig, st),
   idle: loop(110, st, { ...st, ...P([0, hs + 0.45], 2, [-50, 0.74], [-66, 0.68]), head: -1 }),
   entrance: { keys: [{ f: 0, p: st }] },
   walk: loop(48, { ...P([0.2, hs], 9, [-58, 0.76], [-96, 0.74]), head: -7, ...HANG }, { ...P([0.2, hs + 0.35], 11, [-72, 0.76], [-82, 0.74]), head: -8, ...HANG }),

@@ -32,7 +32,7 @@ export type StateId =
   | 'hitstun' | 'tumble' | 'knockdown' | 'downWait' | 'getup' | 'getupRoll' | 'tech' | 'techRoll'
   | 'ledgeHang' | 'ledgeClimb' | 'ledgeRoll'
   | 'grabHold' | 'grabbed' | 'grabRelease' | 'buried'
-  | 'helpless' | 'dead' | 'respawn' | 'taunt' | 'victory';
+  | 'helpless' | 'dead' | 'respawn' | 'taunt' | 'victory' | 'defeat';
 
 type Btn = 'attack' | 'special' | 'jump' | 'shield' | 'grab' | 'taunt' | 'smash';
 /** Steps after an unaimed attack in which a direction key still aims it. */
@@ -468,6 +468,7 @@ export class Fighter {
       case 'respawn':
       case 'entrance':
       case 'victory':
+      case 'defeat':
         return true;
       case 'spotDodge':
         return f >= SPOT_DODGE.intan[0] && f <= SPOT_DODGE.intan[1];
@@ -627,6 +628,7 @@ export class Fighter {
     switch (this.state) {
       case 'entrance': return this.stEntrance(m);
       case 'victory':
+      case 'defeat':
         return;
       case 'idle': return this.stIdle(m);
       case 'walk': return this.stWalk(m);
@@ -1894,7 +1896,7 @@ export class Fighter {
     const st = this.state;
     this.disp = null;
 
-    if (st === 'ledgeHang' || st === 'grabbed' || st === 'buried' || st === 'respawn' || st === 'entrance' || st === 'victory') {
+    if (st === 'ledgeHang' || st === 'grabbed' || st === 'buried' || st === 'respawn' || st === 'entrance' || st === 'victory' || st === 'defeat') {
       this.decayKb(1);
       return;
     }
@@ -2502,7 +2504,9 @@ export class Fighter {
       case 'taunt':
         return { key: 'taunt', def: this.anim('taunt'), frame: this.sf, blend: 3 };
       case 'victory':
-        return { key: 'victory', def: this.anim('victory'), frame: this.sf, blend: 6 };
+        return { key: 'victory', def: this.anim('victory'), frame: this.sf, blend: 14 };
+      case 'defeat':
+        return { key: 'defeat', def: this.anim('defeat'), frame: this.sf, blend: 14 };
       default:
         return { key: 'idle', def: this.anim('idle'), frame: this.idleT, blend: 4 };
     }

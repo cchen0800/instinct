@@ -1123,6 +1123,7 @@ const anims: Partial<Record<AnimId, AnimDef>> = {
   ], 40),
   dizzy: reblade(DEF.dizzy, -20),
   respawn: reblade(DEF.respawn, -60),
+  defeat: reblade(DEF.defeat, -72),
   taunt: anim([
     { f: 0, p: GUARD },
     // She flicks the blade up, then plants its point at her feet and rests both hands on the pommel.

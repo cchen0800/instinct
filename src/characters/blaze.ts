@@ -1,6 +1,7 @@
 // BLAZE: the all-rounder. Middle weight, fire on his strong hits, a bouncing fireball,
 // a meteor punch in the air, and a multi-hit rising uppercut to recover.
 // Speeds, jumps and the timing of every normal move copy Mario in Ultimate (docs/smash-reference.md, section 3.1).
+import { endings } from './endings.ts';
 import type { CharacterDef, MoveDef, Pose, RigDef } from '../sim/types.ts';
 import { airPose, body, crouchPose, hb, kick, reach, stancePose, standardGetupAttack, standardGrabs, standardLedgeAttack, standardThrows } from './common.ts';
 
@@ -544,7 +545,7 @@ export const BLAZE: CharacterDef = {
     { name: 'Blossom', main: '#f2f0ea', accent: '#ff6fae', skin: '#f6cfb0', dark: '#3a2a35', light: '#ffffff', eye: '#3a1028', glow: '#ff7ac0' },
     { name: 'Dusk', main: '#7a3bd6', accent: '#ff9b3d', skin: '#a8724f', dark: '#1d1030', light: '#f5e9ff', eye: '#160a24', glow: '#c26bff' },
   ],
-  anims: {},
+  anims: endings('blaze', rig, st),
   moves,
   ai: { aggression: 0.6, range: 11, zoner: false, upBx: 14, upBy: 40, sideBRecovery: true },
 };

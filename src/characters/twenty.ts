@@ -454,6 +454,15 @@ const moves: Record<string, MoveDef> = {
 for (const [id, name] of [['pummel', 'Knee'], ['ledgeAttack', 'Ledge Sweep'], ['getupAttack', 'Floor Kick']] as const) moves[id] = { ...moves[id], name };
 
 /** He drops like a crate, cracks the ground, stands up, sweeps the stage with his light and lowers the rifle. */
+/** Won: the rifle goes up to the sky in one hand and comes down on his shoulder. Lost: he leans on it. */
+const ends = (() => {
+  const w = (hip: P2, torso: number, head: number, a: number, x: number, b: number, face: Pose['face']): Pose => aimed({ hip, torso, head, armN: R(hip, torso, a, x), armF: R(hip, torso, -70, 0.7, 'F'), ...WIDE, rot: 0, sx: 1, sy: 1, face }, B0, b);
+  const key = (f: number, p: Pose) => ({ f, p, e: 'inOut' as const });
+  const rest = w([0, hs], -2, -6, 6, 0.62, 118, 'normal'), high = w([0, hs], -8, -16, 74, 0.95, 84, 'shout');
+  const lean = w([-0.4, hs * 0.9], 26, 18, -34, 0.8, -88, 'closed');
+  return { victory: { loop: 150, keys: [key(0, rest), key(30, high), key(70, high), key(105, rest), key(150, rest)] }, defeat: { loop: 80, keys: [key(0, lean), key(40, { ...lean, hip: [-0.4, hs * 0.93], torso: 22 }), key(80, lean)] } };
+})();
+
 const enter = (): Entrance => {
   const fall: Pose = aimed({ hip: AH, torso: 4, head: 4, ...two(AH, 4, -50, 0.6), legN: { a: [6, 10] }, legF: { a: [-6, 14] }, rot: 0, sx: 1, sy: 1, face: 'focus' }, B0, -70);
   const down: Pose = aimed({ hip: [0.2, L * 0.42], torso: 34, head: -8, armN: R([0.2, L * 0.42], 34, -100, 0.8), armF: [L * 0.5, 0.7], bendF: 1, legN: [L * 0.42, 0], legF: [-L * 0.52, 0], rot: 0, sx: 1, sy: 1, face: 'focus' }, B0, 150);
@@ -484,7 +493,7 @@ export const TWENTY: CharacterDef = {
   },
   look: { head: 'block', chest: 4.0, waist: 2.6, limb: 1.9, hand: 1.7, foot: 1.9, parts: [{ kind: 'shoulders', size: 2.2 }, { kind: 'sword' }, { kind: 'boots' }, { kind: 'gloves' }, { kind: 'belt' }], eyes: 'glow' },
   palettes: [pal('Twenty', '#1f2326', '#d8383a', '#d8d5cc', '#ffb27a'), pal('Arctic', '#3a3d40', '#3a38d8', '#d8d5cc', '#7ab2ff'), pal('Dust', '#4a4335', '#d8383a', '#d8d5cc', '#ffcf9a'), pal('Moss', '#2c3528', '#d8a138', '#d8d5cc', '#d8ff9a')],
-  anims: { idle: { loop: 96, keys: [{ f: 0, p: st, e: 'inOut' }, { f: 48, p: st2, e: 'inOut' }, { f: 96, p: st, e: 'inOut' }] } },
+  anims: { ...ends, idle: { loop: 96, keys: [{ f: 0, p: st, e: 'inOut' }, { f: 48, p: st2, e: 'inOut' }, { f: 96, p: st, e: 'inOut' }] } },
   moves,
   enter,
   ai: { aggression: 0.55, range: 14, zoner: false, upBx: 14, upBy: 44, sideBRecovery: false },

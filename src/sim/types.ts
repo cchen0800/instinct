@@ -423,7 +423,7 @@ export type AnimId =
   | 'jumpSquat' | 'jump' | 'doubleJump' | 'fall' | 'land' | 'shield' | 'spotDodge' | 'roll' | 'rollBack' | 'airDodge'
   | 'hurt' | 'hurtAir' | 'tumble' | 'knockdown' | 'downWait' | 'getup' | 'tech' | 'techRoll'
   | 'ledgeHang' | 'ledgeClimb' | 'ledgeRoll' | 'ledgeJump' | 'grabHold' | 'grabbed'
-  | 'helpless' | 'dizzy' | 'respawn' | 'victory' | 'taunt' | 'teeter' | 'entrance';
+  | 'helpless' | 'dizzy' | 'respawn' | 'victory' | 'defeat' | 'taunt' | 'teeter' | 'entrance';
 
 /** What lights up or flies about while a fighter comes in. */
 export type EnterFx = 'slam' | 'step' | 'fire' | 'hands' | 'blue' | 'pool' | 'dark' | 'glint' | 'lamp' | 'jet' | 'smoke' | 'letters' | 'mist';

@@ -2,6 +2,7 @@
 // move set as ROB"). The inside name stays `talos`, so saved choices still work.
 // Every speed, jump, timing, damage and launch is R.O.B.'s in Ultimate (docs/smash-reference.md, sections 2 and
 // 3.5). His specials: Robo Beam, Arm Rotor, Robo Burner and Gyro. src/sim/tempo.ts shortens the wind-ups.
+import { endings } from './endings.ts';
 import type { Fighter } from '../sim/fighter.ts';
 import type { Match } from '../sim/match.ts';
 import { approach, clamp } from '../sim/math.ts';
@@ -905,7 +906,7 @@ export const TALOS: CharacterDef = {
     { name: 'Mustard', main: '#c9963a', accent: '#3a3a3e', skin: '#4a443a', dark: '#26221a', light: '#e2b862', eye: '#9ae8ff', glow: '#4ad8ff' },
     { name: 'Rose', main: '#c98a92', accent: '#f0e6dc', skin: '#4c4244', dark: '#261e20', light: '#e6b4b8', eye: '#ffe0b0', glow: '#ff5a8a' },
   ],
-  anims: { idle },
+  anims: { idle, ...endings('talos', rig, st) },
   moves,
   ai: { aggression: 0.75, range: 14, zoner: false, upBx: 80, upBy: 100, sideBRecovery: false },
 };

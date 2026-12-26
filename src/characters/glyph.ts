@@ -408,6 +408,13 @@ const moves: Record<string, MoveDef> = {
 for (const [id, name] of [['pummel', 'Knee'], ['ledgeAttack', 'Ledge Line'], ['getupAttack', 'Floor Line']] as const) moves[id] = { ...moves[id], name };
 
 /** Letters blow in from the side and gather into a man. He walks two steps, stops, and moves his hand to the grip. */
+/** Won: he bows, the hat hides him, and he stands up again. Lost: he stays down. */
+const ends = (() => {
+  const w = (h: number, torso: number, head: number): Pose => { const at: P2 = [0, hs * h]; return aimed({ hip: at, torso, head, ...hip(at), legN: [L * 0.2, 0], legF: [-L * 0.24, 0], rot: 0, sx: 1, sy: 1, face: 'closed' }, B0, 238); };
+  const key = (f: number, p: Pose) => ({ f, p, e: 'inOut' as const });
+  return { victory: { loop: 190, keys: [key(0, w(1, 2, 0)), key(50, w(0.96, 38, 16)), key(100, w(0.96, 40, 18)), key(150, w(1, 2, 0)), key(190, w(1, 2, 0))] }, defeat: { loop: 90, keys: [key(0, w(0.7, 40, 22)), key(45, w(0.72, 36, 20)), key(90, w(0.7, 40, 22))] } };
+})();
+
 const enter = (): Entrance => {
   const still: Pose = aimed({ hip: [0, hs], torso: 0, head: 8, ...hip([0, hs]), legN: [L * 0.10, 0], legF: [-L * 0.10, 0], rot: 0, sx: 1, sy: 1 }, B0, 256);
   const step = (a: number): Pose => ({ ...still, hip: [0, hs * 0.975], torso: 3, legN: [L * 0.30 * a, 0], legF: [-L * 0.30 * a, 0] });
@@ -440,7 +447,7 @@ export const GLYPH: CharacterDef = {
   },
   look: { head: 'wide', chest: 2.9, waist: 2.5, limb: 1.3, hand: 1.2, foot: 1.3, parts: [{ kind: 'sword' }, { kind: 'belt' }], eyes: 'glow' },
   palettes: [pal('Glyph', '#f2f3f0', '#e6bfa6', '#f2f3f0'), pal('Amber', '#f2c99c', '#f0b294', '#ffd9a0'), pal('Green', '#b8f2b0', '#e6d9a6', '#b8f2b0'), pal('Blue', '#a8d4ff', '#e6bfa6', '#a8d4ff')],
-  anims: { idle: { loop: 110, keys: [{ f: 0, p: st, e: 'inOut' }, { f: 55, p: st2, e: 'inOut' }, { f: 110, p: st, e: 'inOut' }] } },
+  anims: { ...ends, idle: { loop: 110, keys: [{ f: 0, p: st, e: 'inOut' }, { f: 55, p: st2, e: 'inOut' }, { f: 110, p: st, e: 'inOut' }] } },
   moves,
   enter,
   ai: { aggression: 0.42, range: 13, zoner: false, upBx: 26, upBy: 44, sideBRecovery: true },

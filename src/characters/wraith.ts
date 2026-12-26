@@ -18,6 +18,7 @@
 //   another. It lies on thin platforms and rides the moving ones.
 // - Down throw: Ultimate lays the foe flat on the floor. This engine cannot, so it pops them up a little.
 // - Dash attack: Ultimate makes his head and arms intangible on frames 5 to 12. Left out.
+import { endings } from './endings.ts';
 import type { Fighter } from '../sim/fighter.ts';
 import type { Match, Projectile } from '../sim/match.ts';
 import { approach, clamp, sign } from '../sim/math.ts';
@@ -1256,7 +1257,7 @@ export const WRAITH: CharacterDef = {
     { name: 'Frost', main: '#9aa2aa', accent: '#4e5862', skin: '#d0aa8c', dark: '#30363c', light: '#eef2f4', eye: '#141a20', glow: '#9fd0e0' },
     { name: 'Ash', main: '#3a3634', accent: '#8a4a32', skin: '#b08466', dark: '#141210', light: '#d8ccc4', eye: '#140806', glow: '#c0603a' },
   ],
-  anims: { idle },
+  anims: { idle, ...endings('wraith', rig, st) },
   moves,
   ai: { aggression: 0.65, range: 13, zoner: true, upBx: 50, upBy: 90, sideBRecovery: false, tactic },
 };

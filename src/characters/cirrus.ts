@@ -1,6 +1,7 @@
 // CIRRUS: the cloud-headed fighter from Chris's picture. His body was ROB's (TALOS's) until 2026-12-26.
 // His moves are VOLT's finished ones (Fox's numbers, docs/smash-reference.md 3.2) under new names, as Chris decided:
 // very fast on his feet, light, and quick to fall. What was lightning on VOLT is wind and cloud on him.
+import { endings } from './endings.ts';
 import type { Entrance } from '../sim/entrances.ts';
 import type { CharacterDef, HitboxDef, MoveDef, Pose, ProjectileDef } from '../sim/types.ts';
 import { body, crouchPose, reach, stancePose } from './common.ts';
@@ -58,6 +59,7 @@ export const CIRRUS: CharacterDef = {
   tagline: 'A cloud with a pair of legs. The fastest runner here, and the lightest.',
   look: { ...VOLT.look, parts: [{ kind: 'belt' }], eyes: 'glow' },
   palettes: [pal('Cirrus', '#efe4d2', '#ff5fa8', '#fff8ee', '#ffc4dd'), pal('Overcast', '#7b8ea6', '#5f9cff', '#eef4ff', '#bcd6ff'), pal('Dawn', '#e8b89a', '#ff8a4a', '#fff0e2', '#ffd2a8'), pal('Dusk', '#8d7ba6', '#b06aff', '#f3ecff', '#dcc2ff')],
+  anims: endings('cirrus', rig, stancePose(rig)),
   moves,
   enter,
 };

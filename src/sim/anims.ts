@@ -332,6 +332,10 @@ function build(c: CharacterDef): Record<AnimId, AnimDef> {
         { f: 60, p: { armN: [A * 0.35, sh(hs) + A * 0.9], face: 'shout' }, e: 'inOut' },
       ],
     },
+    defeat: {
+      loop: 70,
+      keys: [0, 35, 70].map((f) => ({ f, p: { hip: [-0.5, hs * (f === 35 ? 0.93 : 0.9)] as [number, number], torso: f === 35 ? 32 : 38, head: 24, armN: [L * 0.42, L * 0.95] as [number, number], armF: [-L * 0.05, L * 0.95] as [number, number], legN: [L * 0.36, 0] as [number, number], legF: [-L * 0.4, 0] as [number, number], face: 'closed' as const }, e: 'inOut' as const })),
+    },
     teeter: { keys: [{ f: 0, p: stance() }] },
   };
   return anims;

@@ -3,6 +3,7 @@
 // to recover, and a ground pound that cracks the floor on both sides.
 // Speeds, jumps and the timing, damage and launch of every normal move copy Bowser in Ultimate
 // (docs/smash-reference.md, sections 2 and 3.3).
+import { endings } from './endings.ts';
 import type { Fighter } from '../sim/fighter.ts';
 import type { Match } from '../sim/match.ts';
 import { approach, clamp } from '../sim/math.ts';
@@ -1046,6 +1047,7 @@ export const GRANITE: CharacterDef = {
     { name: 'Geode', main: '#694a8c', accent: '#ffc2ff', skin: '#8565a8', dark: '#22143a', light: '#f7ecff', eye: '#150820', glow: '#e57bff' },
   ],
   anims: {
+    ...endings('granite', rig, st),
     idle: {
       loop: 90,
       keys: [

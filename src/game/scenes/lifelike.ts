@@ -144,7 +144,7 @@ export class LifelikeScene implements Scene {
     b.skipIntro();
     b.m.fighters.forEach((f, i) => {
       f.x = i ? 9 : -9;
-      if (i === winner) f.go('victory');
+      if (winner >= 0) f.go(i === winner ? 'victory' : 'defeat');
     });
     this.lobby = b;
   }

@@ -3,6 +3,7 @@
 // glass face can flash. ROB is tall, slow and shoots; POCKET stays close, hits often and pulls people in.
 // The timing follows Kirby, a small quick fighter in Smash Ultimate, and the jet follows Diddy Kong's
 // (ultimateframedata.com/kirby and /diddy_kong, ssbwiki.com/Kirby_(SSBU), read 2026-12-26). "approx" means no source.
+import { endings } from './endings.ts';
 import type { Entrance } from '../sim/entrances.ts';
 import type { AnimDef, AnimKey, CharacterDef, HitboxDef, MoveDef, Pose, ProjectileDef, RigDef } from '../sim/types.ts';
 import { body, hb, kick, reach, stancePose, standardGetupAttack, standardGrabs, standardLedgeAttack, standardThrows } from './common.ts';
@@ -274,7 +275,7 @@ export const POCKET: CharacterDef = {
   },
   look: { head: 'block', chest: 4.0, waist: 3.8, limb: 1.3, hand: 1.1, foot: 1.4, parts: [{ kind: 'boots' }], eyes: 'glow' },
   palettes: [pal('Orange', '#ea7a18', '#c83f1a', '#f8983a'), pal('Mint', '#3fa98c', '#2f5f9e', '#6fd0b4'), pal('Cherry', '#c93a34', '#f0b03a', '#ea6a5e'), pal('Cloud', '#c6cacd', '#e07a34', '#eceeee')],
-  anims: { idle: { loop: 64, keys: [{ f: 0, p: st, e: 'inOut' }, { f: 32, p: st2, e: 'inOut' }, { f: 64, p: st, e: 'inOut' }] } },
+  anims: { ...endings('pocket', rig, st), idle: { loop: 64, keys: [{ f: 0, p: st, e: 'inOut' }, { f: 32, p: st2, e: 'inOut' }, { f: 64, p: st, e: 'inOut' }] } },
   moves,
   enter,
   ai: { aggression: 0.62, range: 8, zoner: false, upBx: 34, upBy: 40, sideBRecovery: false },
