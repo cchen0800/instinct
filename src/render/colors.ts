@@ -63,3 +63,6 @@ export const TEAM_COLORS = ['#ff3b4e', '#3b8bff', '#33d17a'];
 export function fighterColor(m: { cfg: { teams: boolean } }, f: { id: number; team: number }): string {
   return m.cfg.teams ? TEAM_COLORS[f.team % TEAM_COLORS.length] : PORT_COLORS[f.id % PORT_COLORS.length];
 }
+
+/** Each fighter's own light: the streak when they send someone flying, their burst, their way back in. */
+export const LIGHT: Record<string, string> = { blaze: '#ff8038', wraith: '#4a9cff', vesper: '#ffc25a', talos: '#ff6a4a', granite: '#a45cff', nova: '#8fd0ff', twenty: '#ffb050', glyph: '#e4ecff', pocket: '#4fe0ae', cirrus: '#ff9ccb' };

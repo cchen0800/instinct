@@ -6,15 +6,22 @@ import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import type { Match } from '../sim/match.ts';
 import type { SimEvent } from '../sim/types.ts';
 import { rgba } from '../render/colors.ts';
+import { CLEAR, FALL } from './glass.ts';
 import type { Backdrop } from './lens.ts';
 
 /** Steps: how long the body flies away, the twinkle after it, when it meets the glass, and when it is gone from it. */
 export const AWAY = 46, SMACK = 13;
-const TWINKLE = 24, SLID = 64;
+const TWINKLE = 24, SLID = SMACK + CLEAR;
 
 interface Item { i: number; way: 'sky' | 'screen'; age: number; from: number; side: number; seed: number; color: string }
-/** Where to draw a body: its middle as a share of the screen, its size in screen heights, its turn, and how solid it is. */
-export interface FarBody { i: number; x: number; y: number; size: number; turn: number; flat: number; k: number }
+/**
+ * Where to draw a body: its middle as a share of the screen, its size in screen heights, and how solid it is.
+ * roll, pitch, yaw: how the camera stands round it. far: how far off that camera is; close by, hands and face look large.
+ */
+export interface FarBody { i: number; x: number; y: number; size: number; roll: number; pitch: number; yaw: number; far: number; k: number; /** thrown at the screen, arms and legs wide */ sprawl: boolean }
+
+export interface Pane { n: number; x: number; y: number; color: string }
+const GLASS_Y = 0.5, GLASS_X = (f: Item): number => 0.5 - f.side * 0.08;
 
 export type KoEvent = Extract<SimEvent, { t: 'ko' }>;
 /** Which of the two it will be, or null for the burst at the edge. The sound asks too, so both always agree. */
@@ -43,10 +50,10 @@ export class Flung {
     return hit;
   }
 
-  private sky(f: Item, n: number): { x: number; y: number; size: number; turn: number } {
+  private sky(f: Item, n: number): { x: number; y: number; size: number } {
     // As a thing thrown far away looks: quick at first, then hardly moving, close to the line of the sky.
     const u = Math.min(1, n / AWAY), far = 1 / (1 + 9 * u ** 1.7);
-    return { x: f.from + f.side * 0.2 * (1 - far), y: 0.13 - 0.38 * far + 0.02 * Math.sin(u * Math.PI), size: 0.7 * far, turn: f.side * (0.42 * n - 0.0022 * n * n) };
+    return { x: f.from + f.side * 0.2 * (1 - far), y: 0.13 - 0.38 * far + 0.02 * Math.sin(u * Math.PI), size: 0.7 * far };
   }
 
   places(part: number): FarBody[] {
@@ -54,20 +61,27 @@ export class Flung {
     for (const f of this.list) {
       const n = f.age + part - 1;
       if (f.way === 'sky') {
-        if (n < AWAY) out.push({ i: f.i, ...this.sky(f, n), flat: 0, k: Math.min(1, n / 2) });
+        const spin = 0.4 * n - 0.0022 * n * n;
+        if (n < AWAY) out.push({ i: f.i, ...this.sky(f, n), roll: f.side * spin, pitch: spin * 0.55, yaw: spin * 0.3, far: 72, k: Math.min(1, n / 2), sprawl: false });
       } else if (n < SMACK) {
-        const u = n / SMACK, near = 1 / (1 + 7 * (1 - u) ** 1.2);
-        out.push({ i: f.i, x: f.from + (0.5 + f.side * -0.08 - f.from) * near, y: -0.08 + 0.54 * near, size: 1.42 * near, turn: f.side * (1 - u) * 5.5, flat: 0, k: 1 });
+        const u = n / SMACK, near = 1 / (1 + 7 * (1 - u) ** 1.2), left = 1 - u;
+        out.push({ i: f.i, x: f.from + (GLASS_X(f) - f.from) * near, y: -0.08 + (GLASS_Y + 0.08) * near, size: 1.2 * near, roll: f.side * left * 4.6, pitch: -left * 3.4, yaw: 0.62 + left * 2.2, far: 72 - 44 * u * u, k: 1, sprawl: true });
       } else {
-        // Flat against it, a moment of rest, then down.
-        const q = n - SMACK, slip = Math.max(0, q - 9), give = Math.exp(-q / 3) * Math.cos(q * 0.9);
-        out.push({ i: f.i, x: 0.5 - f.side * 0.08, y: 0.46 + 0.0011 * slip ** 2 * (1 + slip / 60), size: 1.42 + 0.12 * give, turn: f.side * -0.006 * slip, flat: 0.14 * give, k: 1 });
+        // Flat against it, a moment of rest, a slow slide, and then it drops away with the pane.
+        const q = n - SMACK, slip = Math.max(0, q - 8), drop = Math.max(0, q - FALL + 2), give = Math.exp(-q / 3) * Math.cos(q * 0.9);
+        out.push({ i: f.i, x: GLASS_X(f), y: GLASS_Y + 0.0012 * slip + 0.0021 * drop * drop, size: 1.2 + 0.12 * give - 0.004 * drop, roll: f.side * (-0.006 * slip - 0.016 * drop), pitch: 0.10 * give + 0.02 * drop, yaw: 0.62, far: 28 + 6 * (1 - give) * 0.4, k: 1, sprawl: true });
       }
     }
     return out;
   }
 
-  /** The light around them: a trail and a twinkle in the sky, or cracks in the glass. */
+  /** The pane of glass while it is broken: steps since the blow, where it landed, and its color. */
+  pane(part: number): Pane | null {
+    const f = this.list.find((q) => q.way === 'screen' && q.age >= SMACK);
+    return f ? { n: f.age - SMACK + part, x: GLASS_X(f), y: GLASS_Y, color: f.color } : null;
+  }
+
+  /** The light around them: a trail and a twinkle in the sky, or the flash of the blow against the glass. */
   draw(ctx: CanvasRenderingContext2D, W: number, H: number, dpr: number, part: number): void {
     for (const f of this.list) {
       const n = f.age + part - 1;
@@ -111,43 +125,16 @@ export class Flung {
             ctx.fill();
           }
         }
-      } else if (n >= SMACK) {
-        const q = n - SMACK, x = (0.5 - f.side * 0.08) * W, y = 0.46 * H, rnd = (i: number) => { const v = Math.sin(i * 91.7 + f.seed) * 4375.5; return v - Math.floor(v); };
-        if (q < 7) {
-          ctx.fillStyle = rgba('#ffffff', 0.4 * (1 - q / 7));
-          ctx.fillRect(0, 0, W, H);
-        }
-        // Cracks: a dark line and a bright one beside it, so they read on any map.
-        const grow = Math.min(1, (q + 1) / 3), a = 0.85 * (1 - Math.max(0, q - 26) / (SLID - SMACK - 26));
-        const pts: [number, number][][] = [];
-        for (let i = 0; i < 13; i++) {
-          let ang = (i / 13) * Math.PI * 2 + rnd(i) * 0.35, r = H * 0.1;
-          const line: [number, number][] = [[x + Math.cos(ang) * r, y + Math.sin(ang) * r]], end = H * (0.3 + 0.42 * rnd(i + 20)) * grow;
-          for (let k = 0; r < end && k < 9; k++) {
-            r += H * (0.035 + 0.05 * rnd(i * 9 + k));
-            ang += (rnd(i * 7 + k * 3) - 0.5) * 0.3;
-            line.push([x + Math.cos(ang) * r, y + Math.sin(ang) * r]);
-          }
-          pts.push(line);
-        }
-        for (const [at, off] of [[2, 0], [4, 1]]) for (let i = 0; i < 13; i++) if (rnd(i + 50 + off) > 0.3) {
-          const p = pts[i][at], o = pts[(i + 1) % 13][at];
-          if (p && o) pts.push([p, o]);
-        }
-        for (const [c, w, d] of [['#000000', 1.7, 1.2], ['#ffffff', 1.1, 0]] as const) {
-          ctx.strokeStyle = rgba(c, a * (d ? 0.4 : 1));
-          ctx.lineWidth = w * (H / 720);
-          ctx.beginPath();
-          for (const l of pts) l.forEach(([px, py], i) => (i ? ctx.lineTo(px + d, py + d) : ctx.moveTo(px + d, py + d)));
-          ctx.stroke();
-        }
+      } else if (n >= SMACK && n < SMACK + 6) {
+        ctx.fillStyle = rgba('#ffffff', 0.45 * (1 - (n - SMACK) / 6));
+        ctx.fillRect(0, 0, W, H);
       }
       ctx.restore();
     }
   }
 }
 
-const SIZE = 768, LAYER = 1;
+const SIZE = 1024, LAYER = 1;
 
 /** Draws one body by itself, cut out, and lays it over the finished picture at any place, size and turn. */
 export class FarView {
@@ -155,23 +142,21 @@ export class FarView {
   private cam = new THREE.PerspectiveCamera(20, 1, 10, 200);
   private mat: THREE.ShaderMaterial;
   private quad: FullScreenQuad;
+  private turn = new THREE.Euler();
 
   constructor(look: Backdrop) {
     this.cam.layers.set(LAYER);
     this.mat = new THREE.ShaderMaterial({
-      uniforms: { t: { value: this.target.texture }, uAt: { value: new THREE.Vector4() }, uTurn: { value: new THREE.Vector4() } },
-      vertexShader: `uniform vec4 uAt, uTurn; varying vec2 v;
-        void main(){ v = uv; vec2 q = position.xy * vec2(1.0 + uTurn.z, 1.0 - uTurn.z);
-          q = vec2(q.x * uTurn.x - q.y * uTurn.y, q.x * uTurn.y + q.y * uTurn.x);
-          gl_Position = vec4(uAt.xy + q * uAt.zw, 0.0, 1.0); }`,
-      fragmentShader: /* glsl */ `uniform sampler2D t; uniform vec4 uTurn; varying vec2 v;
+      uniforms: { t: { value: this.target.texture }, uAt: { value: new THREE.Vector4() }, uK: { value: 1 } },
+      vertexShader: 'uniform vec4 uAt; varying vec2 v; void main(){ v = uv; gl_Position = vec4(uAt.xy + position.xy * uAt.zw, 0.0, 1.0); }',
+      fragmentShader: /* glsl */ `uniform sampler2D t; uniform float uK; varying vec2 v;
         vec3 aces(vec3 c) { return clamp(c * (2.51 * c + 0.03) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0); }
         void main(){
           vec4 o = texture2D(t, v);
           float a = clamp(o.a, 0.0, 1.0);
           if (a < 0.004) discard;
-          vec3 c = pow(aces(o.rgb / a * ${look.exposure.toFixed(3)} * 0.62), vec3(1.0 / 2.2));
-          gl_FragColor = vec4(c, a * uTurn.w);
+          vec3 c = pow(aces(o.rgb / a * ${look.exposure.toFixed(3)} * 0.85), vec3(1.0 / 2.2));
+          gl_FragColor = vec4(c, a * uK);
         }`,
       transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
     });
@@ -180,8 +165,15 @@ export class FarView {
 
   draw(gl: THREE.WebGLRenderer, scene: THREE.Scene, body: THREE.Object3D, x: number, y: number, at: FarBody, aspect: number): void {
     body.traverse((o) => o.layers.enable(LAYER));
-    this.cam.position.set(x, y + 1, 72);
-    this.cam.lookAt(x, y, 0);
+    // The camera goes round the body, which itself stays where it was: that is how it tumbles.
+    this.cam.quaternion.setFromEuler(this.turn.set(at.pitch, at.yaw, at.roll, 'YXZ'));
+    this.cam.position.set(0, 0, at.far).applyQuaternion(this.cam.quaternion);
+    this.cam.position.x += x;
+    this.cam.position.y += y;
+    this.cam.fov = (2 * Math.atan(12.7 / at.far) * 180) / Math.PI;
+    this.cam.near = Math.max(1, at.far - 26);
+    this.cam.far = at.far + 40;
+    this.cam.updateProjectionMatrix();
     this.cam.updateMatrixWorld();
     const { background } = scene, shadows = gl.shadowMap.autoUpdate, auto = gl.autoClear, alpha = gl.getClearAlpha();
     const color = gl.getClearColor(new THREE.Color());
@@ -197,8 +189,7 @@ export class FarView {
     gl.shadowMap.autoUpdate = shadows;
     gl.setRenderTarget(null);
     this.mat.uniforms.uAt.value.set(at.x * 2 - 1, 1 - at.y * 2, at.size / aspect, at.size);
-    // The turn is made in square units, before the picture is fitted to the shape of the screen.
-    this.mat.uniforms.uTurn.value.set(Math.cos(at.turn), Math.sin(at.turn), at.flat, at.k);
+    this.mat.uniforms.uK.value = at.k;
     this.quad.render(gl);
     gl.autoClear = auto;
   }

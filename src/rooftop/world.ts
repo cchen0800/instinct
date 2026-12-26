@@ -1,6 +1,10 @@
 // Draws a match on the roof. It has the same job and the same place on the page as the original 3D
 // view (render3d/world.ts) and reads the same match and camera. It never writes to either.
-import { type FarBody, FarView } from './flung.ts';
+import { type FarBody, FarView, type Pane } from './flung.ts';
+import { Glass } from './glass.ts';
+import { Shields } from './shield.ts';
+import { Slams } from './slam.ts';
+import { LIGHT } from '../render/colors.ts';
 import { type Backdrop, type Lens, LensView } from './lens.ts';
 import { pace } from '../game/pace.ts';
 import * as THREE from 'three';
@@ -12,7 +16,7 @@ import { RobBody } from '../render3d/rob-body.ts';
 import { VesperBody } from '../render3d/vesper-body.ts';
 import type { Fighter } from '../sim/fighter.ts';
 import type { Match } from '../sim/match.ts';
-import { type Joints, computeJoints } from '../sim/rig.ts';
+import { type Joints, armLen, basePose, compileAnim, computeJoints, legLen, sampleAnim } from '../sim/rig.ts';
 import type { SimEvent } from '../sim/types.ts';
 import { type City, buildCity, buildSky } from './city.ts';
 import { HumanBody, humanState, loadHuman, modelIds } from './human.ts';
@@ -160,6 +164,15 @@ class Actor {
     }
   }
 
+  /** One step of a body thrown at the screen: arms and legs wide, though the fight has let go of it. */
+  sprawl(t: number): void {
+    const r = this.f.char.rig, L = legLen(r), A = armLen(r), hip = L * 0.9, sh = hip + r.torso * 0.85;
+    const p = sampleAnim(compileAnim(r, { keys: [{ f: 0, p: { hip: [0, hip], torso: -6, head: -10, armN: [A * 0.72, sh + A * 0.58], armF: [-A * 0.78, sh + A * 0.42], legN: [L * 0.52, L * 0.16], legF: [-L * 0.5, L * 0.08], rot: 0, sx: 1, sy: 1, face: 'hurt' } }] }, basePose(r)), 0);
+    this.human?.update(p, null, t);
+    this.human?.drape();
+    this.lamp?.update(computeJoints(r, p), null, t);
+  }
+
   /** The body of a fighter who is out, in its last pose, shown only while `draw` runs. */
   ghost(draw: () => void): void {
     const b = this.human?.root ?? this.lamp?.root ?? this.old?.root;
@@ -204,7 +217,7 @@ export class RooftopWorld {
     under.parentElement?.insertBefore(this.canvas, under);
     this.gl = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: rooftop.city === 'la', powerPreference: 'high-performance' });
     this.fx.amount = this.preset.particles;
-    this.scene.add(this.fx.mesh, this.fx.light);
+    this.scene.add(this.fx.mesh, this.fx.light, this.shields.root, this.slams.root);
     if (rooftop.city === 'neon') this.neon = new Neon(this.gl, this.scene, this.preset, stageById('skyline'));
     else if (rooftop.city === 'fantasy') this.neon = new Fantasy(this.gl, this.scene, this.preset, stageById('skyline'));
     else {
@@ -349,10 +362,19 @@ export class RooftopWorld {
 
   consume(m: Match, ev: readonly SimEvent[]): void {
     this.fx.consume(m, ev);
+    if (this.match !== m) this.setMatch(m);
+    this.shields.consume(m, ev);
+    for (const e of ev) {
+      const heavy = e.t === 'enter' || e.t === 'land' ? m.fighters[e.v].attrs.weight : 0;
+      if (e.t === 'enter' && e.fx === 'slam') this.slams.add(e.x, e.y, heavy > 115 ? 1.35 : 1, LIGHT[m.fighters[e.v].char.id] ?? '#ffffff');
+      else if (e.t === 'land' && e.hard) this.slams.add(e.x, e.y, heavy > 115 ? 0.55 : 0.32, '#000000');
+    }
   }
 
   tick(m: Match): void {
     this.fx.tick(m);
+    this.shields.tick(m);
+    this.slams.tick();
   }
 
   private setMatch(m: Match): void {
@@ -363,6 +385,8 @@ export class RooftopWorld {
     }
     this.actors = m.fighters.map((f) => new Actor(f, this.blobTex));
     for (const a of this.actors) this.scene.add(a.root);
+    this.shields.setMatch(m, (id) => LIGHT[id] ?? '#9fd0ff');
+    this.slams.clear();
     this.fx.clear();
     this.warm = false;
   }
@@ -384,7 +408,8 @@ export class RooftopWorld {
     if (this.neon) this.neon.render(this.cam, 100, 0, true);
     else this.gl.render(this.scene, this.cam);
     if (this.actors[0]) this.lens.draw(this.gl, this.scene, this.actors[0].root, 0, 0, { i: 0, x: -9, y: -9, r: 0.01, k: 0 }, 1);
-    if (this.actors[0]) this.far.draw(this.gl, this.scene, this.actors[0].root, 0, 0, { i: 0, x: -9, y: -9, size: 0.01, turn: 0, flat: 0, k: 0 }, 1);
+    if (this.actors[0]) this.far.draw(this.gl, this.scene, this.actors[0].root, 0, 0, { i: 0, x: -9, y: -9, size: 0.01, roll: 0, pitch: 0, yaw: 0, far: 72, k: 0, sprawl: false }, 1);
+    this.glass.draw(this.gl, 2, 0.5, 0.5, '#ffffff');
     for (const o of hidden) o.visible = false;
     for (const o of cut) o.frustumCulled = true;
     this.settle = 3;
@@ -410,6 +435,10 @@ export class RooftopWorld {
   private lens!: LensView;
   /** Bodies knocked out over the top, far off in the sky or against the screen. Set by the 2D renderer too. */
   flung: FarBody[] = [];
+  pane: Pane | null = null;
+  private glass = new Glass();
+  private shields = new Shields();
+  private slams = new Slams();
   private far!: FarView;
   /** The same for the bodies, which creep on while a finishing blow holds everything else still. */
   bodyPart = 1;
@@ -423,6 +452,7 @@ export class RooftopWorld {
       a.update(m, t);
       a.keep();
     }
+    for (const b of this.flung) if (b.sprawl && this.actors[b.i]?.f.state === 'dead') this.actors[b.i].sprawl(t);
     this.limbs(t);
   }
 
@@ -533,7 +563,10 @@ export class RooftopWorld {
     if (k === null) this.limbs(t);
     this.smear(vh, cam.sx / cam.zoom, cam.sy / cam.zoom);
     this.warmUp();
-    this.fx.draw(k === null ? 0 : 1 - k);
+    const ago = k === null ? 0 : 1 - k;
+    this.fx.draw(ago);
+    this.shields.show(m, t, ago);
+    this.slams.show(ago);
     if (this.neon) this.neon.render(c, dist, t);
     else this.gl.render(this.scene, c);
     for (const l of this.lenses) {
@@ -543,7 +576,8 @@ export class RooftopWorld {
     for (const b of this.flung) {
       const a = this.actors[b.i];
       // Once the fighter is back, the body belongs to the fight again.
-      if (a?.f.state === 'dead') a.ghost(() => this.far.draw(this.gl, this.scene, a.root, a.f.x, a.f.centerY(), b, w / h));
+      if (a?.f.state === 'dead') a.ghost(() => this.far.draw(this.gl, this.scene, a.root, a.f.x, a.f.centerY(), { ...b, yaw: b.yaw * a.f.facing }, w / h)); // seen from the front, whichever way it faced
     }
+    if (this.pane) this.glass.draw(this.gl, this.pane.n, this.pane.x, this.pane.y, this.pane.color);
   }
 }

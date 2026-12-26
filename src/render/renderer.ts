@@ -10,6 +10,7 @@ import { fighterColor, rgba } from './colors.ts';
 import { Effects } from './effects.ts';
 import { drawBoxes, drawFighter, drawShield } from './fighter-draw.ts';
 import { Hud, bigText } from './hud.ts';
+import { LIGHT } from './colors.ts';
 import { KoBeams } from './ko-beam.ts';
 import { Flight } from '../rooftop/flight.ts';
 import { Flung } from '../rooftop/flung.ts';
@@ -87,9 +88,6 @@ class Between {
 }
 
 /** Shield colors for the three fighters whose lifelike bodies do not wear their original colors. */
-/** Each fighter's own light: the streak when they send someone flying, their burst, their way back in. */
-const LIGHT: Record<string, string> = { blaze: '#ff8038', wraith: '#4a9cff', vesper: '#ffc25a', talos: '#ff6a4a', granite: '#a45cff', nova: '#8fd0ff', twenty: '#ffb050', glyph: '#e4ecff', pocket: '#4fe0ae', cirrus: '#ff9ccb' };
-const ROOF_GLOW: Record<string, string> = { wraith: '#4a9cff', cirrus: '#ff9ccb', talos: '#ff6a4a', granite: '#a45cff' };
 
 export class Renderer {
   readonly canvas: HTMLCanvasElement;
@@ -196,14 +194,14 @@ export class Renderer {
           break;
         }
         case 'shieldHit':
-          this.fx.shieldHit(e.x, e.y, m.fighters[e.v].palette.glow);
+          if (!roof) this.fx.shieldHit(e.x, e.y, m.fighters[e.v].palette.glow);
           break;
         case 'parry':
           this.fx.parry(e.x, e.y);
           this.flash = Math.max(this.flash, 3);
           break;
         case 'shieldBreak':
-          this.fx.shieldBreak(e.x, e.y, m.fighters[e.v].palette.glow);
+          if (!roof) this.fx.shieldBreak(e.x, e.y, m.fighters[e.v].palette.glow);
           this.cam.shake(6, 16);
           break;
         case 'ko': {
@@ -346,6 +344,7 @@ export class Renderer {
     if (roof) {
       roof.lenses = this.watchOut(m, t, roof.ready);
       roof.flung = this.flung.places(this.seen.part);
+      roof.pane = this.flung.pane(this.seen.part);
     }
     const w3 = roof ?? this.world;
     const letters = !roof && !!w3 && isAscii();
@@ -426,7 +425,8 @@ export class Renderer {
     else for (const f of m.fighters) if (f.state === 'respawn') drawRespawnPlatform(ctx, f.x, f.y, fighterColor(m, f), t);
     if (roof) drawAttackOverlays(ctx, m, t);
     else this.drawTrails(m);
-    for (const f of m.fighters) if (f.isShielding()) drawShield(ctx, f, t, roof ? ROOF_GLOW[f.char.id] : undefined);
+    // The lifelike maps have a shield of their own, in 3D (rooftop/shield.ts).
+    if (!roof) for (const f of m.fighters) if (f.isShielding()) drawShield(ctx, f, t);
     for (const p of m.projectiles) {
       if (roof && drawCustomShot(ctx, p, t)) continue;
       this.drawProjectile(p, t);

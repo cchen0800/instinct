@@ -1,5 +1,5 @@
 // Light and air around a body that moves fast, on the lifelike maps: the streak behind a fighter who was hit hard,
-// the streak and the shock ring of an entrance, and the light that brings a fighter back. It only draws.
+// the streak and the ring of light of an entrance, and the light that brings a fighter back. It only draws.
 import { clamp } from '../sim/math.ts';
 import type { Match } from '../sim/match.ts';
 import type { SimEvent } from '../sim/types.ts';
@@ -29,11 +29,8 @@ export class Flight {
   consume(m: Match, events: readonly SimEvent[], colorOf: (i: number) => string): void {
     for (const e of events) {
       if (e.t !== 'enter') continue;
-      const c = colorOf(e.v), heavy = m.fighters[e.v].attrs.weight > 115;
-      if (e.fx === 'slam') {
-        this.rings.push({ kind: 'floor', x: e.x, y: e.y, ang: 0, age: 0, max: 24, size: heavy ? 40 : 30, color: '#ffffff' });
-        this.rings.push({ kind: 'floor', x: e.x, y: e.y, ang: 0, age: -4, max: 30, size: heavy ? 32 : 23, color: c });
-      } else if (/^(hands|blue|lamp)$/.test(e.fx)) this.rings.push({ kind: 'floor', x: e.x, y: Math.max(e.y, m.groundYBelow(e.x, e.y + 1) ?? e.y), ang: 0, age: 0, max: 26, size: 24, color: c });
+      const c = colorOf(e.v);
+      if (/^(hands|blue|lamp)$/.test(e.fx)) this.rings.push({ kind: 'floor', x: e.x, y: Math.max(e.y, m.groundYBelow(e.x, e.y + 1) ?? e.y), ang: 0, age: 0, max: 26, size: 24, color: c });
     }
   }
 

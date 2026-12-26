@@ -17,6 +17,12 @@ A local platform fighter in the style of Smash Ultimate. Chris plays against CPU
 - Chris: "hits have too much of a delay", and Granite "moves too much". So the fight is quicker than Smash Ultimate. The character files keep Ultimate's numbers. **`src/sim/tempo.ts` is the one place that shortens them**: the freeze on a hit (45% kept), wind-ups (about half), ground speed for each fighter (`FEET`), damage for even fights (`POWER`) and how keys step, stop and turn (`KEY_STEP`). `freeze` and `windup` at 1 give Ultimate's timing back.
 - `node tools/feel.ts --check` scores every fighter by pressing real keys (280 of 282 marks met; WRAITH's slow forward air and HARRIER's special are the two misses, on purpose). `bash night/check.sh` runs types, tests, a random match and that score. Never loosen a mark to raise the score.
 - Entrances: `src/sim/entrances.ts`, or `enter` in the character's file. Win and loss poses: `src/characters/endings.ts`, or `ends` in the character's file. The light on a knock-out: `src/render/ko-beam.ts`.
+- **Entrances, knock-outs, slams and shields on the lifelike maps (2026-12-26, Chris: "make the slam more 3d and intricate as well as the shield").** All of it only draws; the fight is the same without it.
+  - `src/rooftop/flight.ts`: the streak behind a body that was hit hard, the streak of an entrance, and the light and plate that bring a fighter back.
+  - `src/rooftop/flung.ts`: a knock-out over the top. The body tumbles into the sky and ends as a twinkle (3 in 5), or slams into the screen (2 in 5). `src/rooftop/glass.ts` is the pane it breaks: 3D pieces that bend the picture behind them. The last knock-out of a match gets the plain burst.
+  - `src/rooftop/slam.ts`: the ground slam. Glowing cracks, slabs, flying stones and a wall of dust. A hard landing uses a small one.
+  - `src/rooftop/shield.ts`: the ball of six-sided plates. Plates go dark as it wears down, and it bursts into pieces when it breaks. The classic game keeps `drawShield`.
+  - Each fighter's own light color is `LIGHT` in `src/render/colors.ts`.
 - On the lifelike maps the camera hurries when someone nears the edge of the picture (`guard` in `src/render/camera.ts`), and the percent boxes turn half clear when a fighter stands behind them.
 - How Smash does all this, with sources: `docs/smooth.md`.
 
