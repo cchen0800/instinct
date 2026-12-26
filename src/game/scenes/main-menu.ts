@@ -4,6 +4,7 @@ import { ROSTER } from '../../characters/index.ts';
 import { cell, foot, head, lab, lines, num, page, row } from '../../render/menu.ts';
 import { BODY, Puppet, UI, backdrop, hints, label, outCubic, setScreen, text } from '../../render/ui.ts';
 import type { App, Scene } from '../app.ts';
+import { exitGame, exitLabel } from '../exit.ts';
 import { keyBasics, keyCombo } from '../../render/guide-draw.ts';
 import { layout } from '../keys.ts';
 import { ControlsScene } from './controls.ts';
@@ -13,7 +14,7 @@ import { CharacterSelect } from './select.ts';
 import { TitleScene } from './title.ts';
 
 interface Item {
-  id: 'battle' | 'gauntlet' | 'training' | 'howto' | 'controls' | 'options' | 'lifelike';
+  id: 'battle' | 'gauntlet' | 'training' | 'howto' | 'controls' | 'options' | 'lifelike' | 'exit';
   label: string;
   blurb: string;
 }
@@ -26,6 +27,7 @@ const ITEMS: Item[] = [
   { id: 'controls', label: 'CONTROLS', blurb: 'Pick what the arrow keys do. Keyboard and PS5 controller layouts.' },
   { id: 'options', label: 'OPTIONS', blurb: 'Stocks, time limit, sound, rumble, tap jump, screen shake.' },
   { id: 'lifelike', label: 'LIFELIKE GAME', blurb: 'BLAZE against a CPU on the lifelike maps.' },
+  { id: 'exit', label: 'EXIT GAME', blurb: 'Close the game. Settings and records are saved.' },
 ];
 
 export class MainMenu implements Scene {
@@ -61,7 +63,8 @@ export class MainMenu implements Scene {
     if (m.ok || m.start) {
       audio.sfx('menuSelect');
       const id = ITEMS[this.sel].id;
-      if (id === 'lifelike') location.assign(location.pathname);
+      if (id === 'lifelike') location.replace(location.pathname);
+      else if (id === 'exit') exitGame();
       else if (id === 'battle') app.go(new CharacterSelect('battle'));
       else if (id === 'gauntlet') app.go(new CharacterSelect('gauntlet'));
       else if (id === 'training') app.go(new CharacterSelect('training'));
@@ -96,7 +99,7 @@ export class MainMenu implements Scene {
     ITEMS.forEach((it, i) => {
       ctx.save();
       ctx.globalAlpha = outCubic(Math.min(1, (this.t - i * 2) / 12));
-      row(ctx, it.label, m, top + i * rowH, lw, rowH, i === this.sel, s, { index: num(i + 1), size: Math.max(13, 16 * s) });
+      row(ctx, it.id === 'exit' ? exitLabel().toUpperCase() : it.label, m, top + i * rowH, lw, rowH, i === this.sel, s, { index: num(i + 1), size: Math.max(13, 16 * s) });
       ctx.restore();
     });
 

@@ -97,7 +97,7 @@ const lives = await p.eval<string>(`[...document.querySelectorAll('#menu tr')].f
   say('the result shows, with the lives of the winner', (await title()) === 'You win' && Number(lives) >= 1, `${await title()}, ${lives} left, before: ${await p.eval('__before')}`);
   await tap('Enter'); await wait(200);
   say('Enter plays again', (await at()) === 'fight' && (await p.eval<number>('app.scene.battle.m.frame')) < 60);
-  await p.until(`app.scene.battle.m.phase === 'play'`); await tap('Escape'); await tap('ArrowUp'); await tap('Enter'); await wait(200);
+  await p.until(`app.scene.battle.m.phase === 'play'`); await tap('Escape'); await tap('ArrowUp', 2); await tap('Enter'); await wait(200);
   say('main menu from pause', (await at()) === 'start');
   await click(`document.querySelectorAll('#menu .card')[1]`); await pic('map');
   await click(row('Fight')); await p.until(`window.app && window.__rooftop && __rooftop.ready && app.scene.at === 'fight' && app.scene.battle.m.frame > 5`);
@@ -195,7 +195,7 @@ if (what === 'training') {
   // A spinning strike must never turn the body upside down.
   const low = await p.eval<number>(`(() => { const b = app.scene.battle, V = __rooftop.fx.light.position.constructor, [f] = b.m.fighters, h = __rooftop.actors[0].human; b.speed = 1; app.tick(); let low = 99, spins = 0; for (let j = 0; j < 6; j++) { f.x = 0; f.y = 45; f.vy = 0; f.go('air'); f.grounded = false; f.startMove('dair', b.m); for (let i = 0; i < 30; i++) { app.tick(); app.draw(); if (f.state === 'attack') { spins++; low = Math.min(low, h.bone.head.getWorldPosition(new V()).y - h.bone.pelvis.getWorldPosition(new V()).y); } } } return spins ? low : -99; })()`);
   say('a spinning strike stays upright', low > 2, `head at least ${low.toFixed(1)} above the hips`);
-  await tap('Escape'); await tap('ArrowUp'); await tap('Enter'); await wait(300);
+  await tap('Escape'); await tap('ArrowUp', 2); await tap('Enter'); await wait(300);
   say('back to the main menu, with the panel gone', (await p.eval(`app.scene.at === 'start' && !document.querySelector('#drill').classList.contains('on') && !app.r.showBoxes`)) === true);
   await tap('Enter'); await wait(300);
   say('a normal fight still has a countdown and lives', (await p.eval(`!app.scene.training && app.scene.battle.m.phase === 'countdown' && app.scene.battle.m.fighters[0].stocks === 3`)) === true);
@@ -284,12 +284,15 @@ if (what === 'normal') {
   await ready();
   await new Promise((r) => setTimeout(r, 500));
   say('the game opens on the lifelike start menu in the garden', (await p.eval(`app.scene.at === 'start' && app.scene.picks.city === 'fantasy'`)) === true);
-  await tap('ArrowUp'); await tap('Enter');
+  const pages = await p.eval<number>('history.length');
+  await tap('ArrowUp'); await tap('ArrowUp'); await tap('Enter');
   await p.until(`location.search === '?classic' && window.app && !window.__rooftop`);
   await new Promise((r) => setTimeout(r, 900));
-  await tap('Enter'); await tap('ArrowUp'); await p.shot('out/check-classic-menu.jpg'); await tap('Enter');
+  await tap('Enter'); await tap('ArrowUp'); await tap('ArrowUp'); await p.shot('out/check-classic-menu.jpg'); await tap('Enter');
   await p.until(`location.search === '' && window.app && window.__rooftop && __rooftop.ready`);
   say('classic and back again', (await p.eval(`app.scene.at`)) === 'start' && errs().length === 0, errs().join(' | '));
+  // With an earlier page to go back to, the browser would refuse to close the window.
+  say('Exit game can still close the window after that', (await p.eval<number>('history.length')) === pages);
 }
 p.close();
 process.exit(ok ? 0 : 1);

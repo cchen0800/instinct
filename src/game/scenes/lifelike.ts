@@ -8,6 +8,7 @@ import { MAPS, Menu, type City, type Page, type Pair, type Readout, type Row, ty
 import { stageById } from '../../sim/stage.ts';
 import type { App, Scene } from '../app.ts';
 import { Battle } from '../battle.ts';
+import { exitGame, exitLabel } from '../exit.ts';
 import { LAYOUTS, LAYOUT_IDS, fillKeys, type LayoutId } from '../keys.ts';
 import { BattleScene } from './battle-scene.ts';
 import { PAD } from './controls.ts';
@@ -248,13 +249,14 @@ export class LifelikeScene implements Scene {
     }
     const controls: Row = { label: 'Controls', act: () => (this.sub = 'controls') };
     const settings: Row = { label: 'Settings', act: () => (this.sub = 'settings') };
+    const exit: Row = { label: exitLabel(), act: exitGame };
     if (this.at === 'pause' && this.training) {
       const names: Record<string, string> = { CPU: 'Opponent', 'CPU DAMAGE': 'Opponent damage', SPEED: 'Speed', HITBOXES: 'Hit circles' };
       const own = this.fight.menuRows(app).filter((r) => names[r.label]).map((r): Row => ({ label: names[r.label], value: r.value && sentence(r.value), step: r.step }));
       return {
         name: 'training',
         title: 'Training',
-        rows: [{ label: 'Resume', main: true, act: () => this.resume(app) }, { label: 'Reset', act: () => this.reset(app) }, ...own, controls, settings, { label: 'Main menu', act: () => this.home(app) }],
+        rows: [{ label: 'Resume', main: true, act: () => this.resume(app) }, { label: 'Reset', act: () => this.reset(app) }, ...own, controls, settings, { label: 'Main menu', act: () => this.home(app) }, exit],
         table: { title: 'Special moves', rows: this.guide.specials.map(([k, n, what]) => [fillKeys(k), n, fillKeys(what)]) },
         hints: [...hints, back],
       };
@@ -263,7 +265,7 @@ export class LifelikeScene implements Scene {
       return {
         name: 'pause',
         title: 'Paused',
-        rows: [{ label: 'Resume', main: true, act: () => this.resume(app) }, { label: 'Restart', act: () => this.begin(app) }, controls, settings, { label: 'Main menu', act: () => this.home(app) }],
+        rows: [{ label: 'Resume', main: true, act: () => this.resume(app) }, { label: 'Restart', act: () => this.begin(app) }, controls, settings, { label: 'Main menu', act: () => this.home(app) }, exit],
         table: { title: 'Special moves', rows: this.guide.specials.map(([k, n, what]) => [fillKeys(k), n, fillKeys(what)]) },
         hints: [...hints, back],
       };
@@ -273,7 +275,7 @@ export class LifelikeScene implements Scene {
       return {
         name: 'over',
         title: this.title,
-        rows: [{ label: 'Rematch', main: true, act: () => this.begin(app) }, level, { label: 'Main menu', act: () => this.home(app) }],
+        rows: [{ label: 'Rematch', main: true, act: () => this.begin(app) }, level, { label: 'Main menu', act: () => this.home(app) }, exit],
         table: this.result ?? undefined,
         inside: true,
         hints: [...hints, back],
@@ -296,7 +298,8 @@ export class LifelikeScene implements Scene {
         { label: 'Lives', value: `${p.stocks}`, step: (d) => change(() => (p.stocks = limit(p.stocks + d, 1, 5))) },
         controls,
         settings,
-        { label: 'Classic game', act: () => location.assign(`${location.pathname}?classic`) },
+        { label: 'Classic game', act: () => location.replace(`${location.pathname}?classic`) },
+        exit,
       ],
       hints,
     };

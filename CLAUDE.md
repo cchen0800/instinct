@@ -40,6 +40,7 @@ A local platform fighter in the style of Smash Ultimate. Chris plays against CPU
 - `node tools/ko-causes.ts wraith kestrel 6 final` prints how every KO in CPU games happened (percent, move, side, frames since the last hit, and whether the hit landed off the stage). Add `TRACE=1` to see the last moves before a failed return to the stage (`TRACE=90` shows 90 lines).
 - `tools/round-robin.sh 12` plays every pair of fighters on every stage at CPU level 9 and prints total wins. 12 games per pair per stage gives 144 games per fighter in about 20 seconds. Use 12, not 3: at 3 the totals swing by 4 or more by luck.
 - `npm run app` builds the game and installs `~/Applications/Instinct.app`. The app opens the game full screen in its own Chrome window. Run it again after any change.
+- **Exit game** is the last row of the start, pause and result menus in both games (`src/game/exit.ts`). It closes the window, and the app's launcher then quits its copy of Chrome. A browser refuses to close a window that has an earlier page to go back to, so move between pages with `location.replace`, never `location.assign`.
 
 ## Rules for changes
 - `docs/smash-reference.md` holds Ultimate's formulas and frame data, with sources. `src/sim/constants.ts` uses those values. Change a number there only with a source.

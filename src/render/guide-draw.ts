@@ -124,7 +124,7 @@ export function keyBasics(): [string[], string][] {
   const k = labels();
   if (layout().id === 'stick') {
     return [
-      [['W', 'A', 'S', 'D'], 'Move, jump and aim'],
+      [['W', 'A', 'S', 'D'], 'Move and aim'],
       [['←', '→'], 'Tilts'],
       [['↑'], 'Smash'],
       [['↓'], 'Special'],

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Build Instinct into one HTML file and install a launcher at ~/Applications/Instinct.app.
-# The launcher opens the game full screen in its own Chrome window (Cmd+Q quits).
+# The launcher opens the game full screen in its own Chrome window (Exit game in the menus, or Cmd+Q, quits).
 # Run again after any change to update the installed game.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -50,19 +50,47 @@ cat > "$APP/Contents/MacOS/instinct" <<'SH'
 HERE="$(cd "$(dirname "$0")/../Resources" && pwd)"
 PROFILE="$HOME/Library/Application Support/Instinct/chrome"
 mkdir -p "$PROFILE"
-exec open -na "Google Chrome" --args \
+open -na "Google Chrome" --args \
   --app="file://$HERE/index.html" \
   --user-data-dir="$PROFILE" \
   --no-first-run --no-default-browser-check \
   --autoplay-policy=no-user-gesture-required \
   --start-fullscreen
+
+# On a Mac, Chrome goes on running after its last window closes. So wait for this copy of Chrome to
+# have no window left, then quit it. Its menu bar strips also count as windows, so skip the thin ones.
+export PROFILE
+/bin/bash -c '
+for _ in $(seq 40); do
+  game="$(pgrep -o -f "^/Applications/Google Chrome.app/Contents/MacOS/Google Chrome .*--user-data-dir=$PROFILE( |$)")" && break
+  sleep 0.5
+done
+[ -n "$game" ] && exec osascript -l JavaScript - "$game" <<"JS"
+ObjC.import("AppKit");
+ObjC.import("CoreGraphics");
+function run([pid]) {
+  const game = $.NSRunningApplication.runningApplicationWithProcessIdentifier(+pid);
+  let seen = false;
+  for (let gone = 0; !game.terminated; delay(1)) {
+    const list = ObjC.castRefToObject($.CGWindowListCopyWindowInfo(0, 0));
+    const open = ObjC.deepUnwrap(list).some((w) => w.kCGWindowOwnerPID === +pid && w.kCGWindowBounds.Height > 100);
+    list.release; // Without this the list stays in memory: 250 MB after an hour.
+    seen = seen || open;
+    gone = open ? 0 : gone + 1;
+    if (seen && gone >= 2) return void game.terminate;
+  }
+}
+JS
+' >/dev/null 2>&1 &
+disown
 SH
 chmod +x "$APP/Contents/MacOS/instinct"
 
 # An older copy also sits in /Applications (the one Spotlight and the Dock open). Keep its game
-# file the same, or it goes on showing the old game.
+# file and launcher the same, or it goes on opening the old game.
 if [ -d "/Applications/Instinct.app/Contents/Resources" ]; then
   cp dist/index.html "/Applications/Instinct.app/Contents/Resources/index.html"
+  cp "$APP/Contents/MacOS/instinct" "/Applications/Instinct.app/Contents/MacOS/instinct"
   echo "Updated /Applications/Instinct.app"
 fi
 

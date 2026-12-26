@@ -10,6 +10,7 @@ import { STAGES, TRAINING_STAGE, type StageDef } from '../../sim/stage.ts';
 import { NEUTRAL_INPUT, type InputFrame } from '../../sim/types.ts';
 import { rooftop } from '../../rooftop/mode.ts';
 import type { App, Scene } from '../app.ts';
+import { exitGame, exitLabel } from '../exit.ts';
 import { Battle } from '../battle.ts';
 import { LAYOUTS, LAYOUT_IDS } from '../keys.ts';
 import { MainMenu } from './main-menu.ts';
@@ -173,6 +174,7 @@ export class BattleScene implements Scene {
   menuRows(app: App): MenuRow[] {
     const fighters: MenuRow = { label: 'CHANGE FIGHTERS', act: () => this.quit(app, 'fighters') };
     const main: MenuRow = { label: 'MAIN MENU', act: () => this.quit(app, 'menu') };
+    const exit: MenuRow = { label: exitLabel().toUpperCase(), act: exitGame };
     if (!this.training) {
       return [
         { label: 'CONTINUE' },
@@ -185,6 +187,7 @@ export class BattleScene implements Scene {
         },
         fighters,
         main,
+        exit,
       ];
     }
     const cycle = (n: number, i: number, d: number) => (i + d + n) % n;
@@ -239,6 +242,7 @@ export class BattleScene implements Scene {
       },
       fighters,
       main,
+      exit,
     ];
   }
 
