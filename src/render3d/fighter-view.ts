@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import type { Fighter } from '../sim/fighter.ts';
 import { type Joints, computeJoints } from '../sim/rig.ts';
+import { freezeShake } from '../render/shake.ts';
 import { HarrierBody } from './harrier-body.ts';
 import { RobotBody } from './robot-body.ts';
 import { ShapeBody } from './shape-body.ts';
@@ -50,6 +51,8 @@ export class FighterView {
     const f = this.f;
     const blink = f.isIntangible() && (f.invincible > 0 || f.state === 'respawn') && t % 8 < 4;
     this.root.visible = f.state !== 'dead' && !blink;
+    const [sx, sy] = freezeShake(f);
+    this.root.position.set(sx, sy, 0);
     if (!this.root.visible) return;
     let tint: THREE.Color | null = null;
     if (f.hitlag > 0 && f.pending && f.hitlag % 4 < 2) tint = WHITE;

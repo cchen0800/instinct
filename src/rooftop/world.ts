@@ -4,6 +4,7 @@ import { type Backdrop, type Lens, LensView } from './lens.ts';
 import { pace } from '../game/pace.ts';
 import * as THREE from 'three';
 import type { Camera } from '../render/camera.ts';
+import { freezeShake } from '../render/shake.ts';
 import { FighterView } from '../render3d/fighter-view.ts';
 import { VesperBody } from '../render3d/vesper-body.ts';
 import type { Fighter } from '../sim/fighter.ts';
@@ -130,7 +131,14 @@ class Actor {
   show(m: Match, k: number): void {
     if (this.human?.root.visible) this.human.show(k);
     if (this.lamp?.root.visible) this.lamp.show(k);
+    this.shiver(k);
     this.ground(m);
+  }
+
+  /** The shake of a hit. The shadow stays where it is. */
+  private shiver(k: number): void {
+    const [x, y] = freezeShake(this.f, k);
+    this.root.position.set(x, y, 0);
   }
 
   /** The soft dark patch where feet meet concrete. It shrinks and fades as he rises. */
@@ -142,7 +150,7 @@ class Actor {
     const k = 1 - (f.y - ground) / 46;
     this.blob.visible = f.state !== 'dead' && k > 0;
     if (this.blob.visible) {
-      this.blob.position.set(f.x, ground + 0.07, 0);
+      this.blob.position.set(f.x - this.root.position.x, ground + 0.07 - this.root.position.y, 0);
       this.blob.scale.set(11 + (1 - k) * 5, 1, 7);
       (this.blob.material as THREE.MeshBasicMaterial).opacity = 0.85 * k ** 1.5;
     }
@@ -442,10 +450,11 @@ export class RooftopWorld {
   }
 
   /** Every picture: tells the finish where the fast limbs are, and how far the camera has moved. */
-  private smear(vh: number): void {
+  private smear(vh: number, shakeX: number, shakeY: number): void {
     const post = this.neon?.post;
     if (!post) return;
-    const c = this.cam.position;
+    // A shake must read as a jolt. Blurred, it only made the picture muddy, so it does not count as movement.
+    const c = new THREE.Vector3(this.cam.position.x + shakeX, this.cam.position.y - shakeY, 0);
     // Pictures come faster than steps on a quick screen, so each one's camera move is scaled up to a step's.
     const per = this.between === null ? 1 : pace.perStep;
     const dx = ((c.x - this.wasCam.x) / (vh * this.cam.aspect)) * per, dy = ((c.y - this.wasCam.y) / vh) * per;
@@ -503,7 +512,7 @@ export class RooftopWorld {
       a.detail(vh < 26);
     }
     if (k === null) this.limbs(t);
-    this.smear(vh);
+    this.smear(vh, cam.sx / cam.zoom, cam.sy / cam.zoom);
     this.warmUp();
     this.fx.draw(k === null ? 0 : 1 - k);
     if (this.neon) this.neon.render(c, dist, t);

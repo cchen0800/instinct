@@ -7,6 +7,7 @@ import {
 import { type ActiveHitbox, type Capsule, Fighter, type PendingLaunch } from './fighter.ts';
 import { clamp, pointSegDist2, segSegDist2, sign } from './math.ts';
 import { Rng } from './rng.ts';
+import { freezeSteps } from './tempo.ts';
 import { Stage, type StageDef } from './stage.ts';
 import {
   type BlastDef, type CharacterDef, type Facing, type HitboxDef, type InputFrame, NEUTRAL_INPUT, type ProjectileDef, type SimEvent,
@@ -423,7 +424,7 @@ export class Match {
     if (!proj && a.shAerial) staled *= SHORT_HOP_DAMAGE;
     const dealt = Math.round(staled * this.dmgMult * 10) / 10;
     const elec = h.fx === 'elec' ? 1.5 : 1;
-    const hl = hitlagFrames(staled, (h.hitlag ?? 1) * elec);
+    const hl = freezeSteps(hitlagFrames(staled, (h.hitlag ?? 1) * elec));
 
     // Counters.
     const ctr = v.state === 'attack' ? v.move?.counter : undefined;
@@ -432,7 +433,7 @@ export class Match {
       v.counterMult = Math.max(1, (staled * ctr.mult) / 10);
       v.facing = (sign(a.x - v.x) || v.facing) as Facing;
       v.intan = 20;
-      if (!proj) a.hitlag = 18;
+      if (!proj) a.hitlag = freezeSteps(18);
       this.emit({ t: 'sfx', v: v.id, x: v.x, y: v.centerY(), name: 'counter' });
       return;
     }
@@ -589,7 +590,7 @@ export class Match {
     v.percent = Math.min(MAX_PERCENT, v.percent + d);
     v.stats.dmgTaken += d;
     a.stats.dmgDealt += d;
-    a.hitlag = v.hitlag = Math.floor(hitlagFrames(d) * 0.5);
+    a.hitlag = v.hitlag = freezeSteps(hitlagFrames(d) * 0.5);
     v.lastHitBy = a.id;
     v.lastHitFrame = this.frame;
     this.emit({ t: 'hit', a: a.id, v: v.id, x: v.x, y: v.centerY(), dmg: d, kb: 0, fx: 'normal', ang: 0, sound: 0, sweet: false, ko: false });

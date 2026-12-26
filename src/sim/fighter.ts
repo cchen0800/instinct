@@ -20,6 +20,7 @@ import {
   type MoveDef, type Palette, NEUTRAL_INPUT,
 } from './types.ts';
 import { defaultAnims } from './anims.ts';
+import { clockOf } from './tempo.ts';
 import type { Match } from './match.ts';
 
 export type StateId =
@@ -536,7 +537,11 @@ export class Fighter {
         this.x += under.dx;
         this.y += under.dy;
       }
-      if (this.pending) this.smashDI(m);
+      if (this.pending) {
+        this.smashDI(m);
+        // The flinch comes in during the freeze, so the launch starts from it and not from the old pose.
+        this.updateAnim();
+      }
       if (this.hitlag === 0 && this.pending) this.applyLaunch();
       return;
     }
@@ -1177,15 +1182,18 @@ export class Fighter {
       }
       this.charging = false;
     }
-    this.mf++;
-    if (mv.charge && this.mf === mv.charge.f && !this.chargeDone) {
-      this.chargeDone = true;
-      this.charging = true;
-      this.chargeFrames = 0;
+    // A wind-up plays two frames of the move on some steps (tempo.ts).
+    for (let n = clockOf(mv).next[this.mf] ?? 1; n > 0 && !this.charging; n--) {
+      this.mf++;
+      if (mv.charge && this.mf === mv.charge.f && !this.chargeDone) {
+        this.chargeDone = true;
+        this.charging = true;
+        this.chargeFrames = 0;
+      }
+      if (mv.rehit && this.mf % mv.rehit === 0) this.hitList.clear();
+      this.runMoveFrame(m, mv);
+      if (this.state !== 'attack' || this.move !== mv) return;
     }
-    if (mv.rehit && this.mf % mv.rehit === 0) this.hitList.clear();
-    this.runMoveFrame(m, mv);
-    if (this.state !== 'attack' || this.move !== mv) return;
 
     if (mv.chain) {
       for (const c of mv.chain) {
@@ -2307,8 +2315,8 @@ export class Fighter {
       case 'airDodge':
         return { key: 'airDodge', def: this.anim('airDodge'), frame: this.sf * (49 / (this.adDir ? AIR_DODGE_DIR.len : AIR_DODGE_NEUTRAL.len)), blend: 1 };
       case 'hitstun':
-        if (this.tumbling) return { key: 'tumble', def: this.anim('tumble'), frame: this.sf, blend: 1 };
-        return { key: this.grounded ? 'hurt' : 'hurtAir', def: this.anim(this.grounded ? 'hurt' : 'hurtAir'), frame: this.sf, blend: 1 };
+        if (this.tumbling && !this.pending) return { key: 'tumble', def: this.anim('tumble'), frame: this.sf, blend: 3 };
+        return { key: this.grounded ? 'hurt' : 'hurtAir', def: this.anim(this.grounded ? 'hurt' : 'hurtAir'), frame: this.sf, blend: 4 };
       case 'knockdown':
         return { key: 'knockdown', def: this.anim('knockdown'), frame: this.sf, blend: 2 };
       case 'downWait':

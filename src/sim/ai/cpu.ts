@@ -18,6 +18,7 @@ import { Match } from '../match.ts';
 import { Rng } from '../rng.ts';
 import type { HitboxDef, InputFrame } from '../types.ts';
 import { type Box, type CharKnowledge, type MoveInfo, firstHitFrame, knowledgeOf } from './knowledge.ts';
+import { stepOf } from '../tempo.ts';
 
 const DEG = Math.PI / 180;
 
@@ -373,7 +374,7 @@ export class Cpu {
       case 'attack': {
         if (!o.move) return 0;
         const faf = o.move.faf ?? o.move.len + 1;
-        let left = Math.max(0, faf - o.mf) + o.hitlag;
+        let left = Math.max(0, stepOf(o.move, faf) - stepOf(o.move, o.mf)) + o.hitlag;
         if (o.charging) left += 4;
         const gy = m.groundYBelow(o.x, o.y);
         if (o.move.air && !o.grounded && gy !== null && o.y - gy < 6 && o.vy <= 0) left += o.move.landLag ?? 0;
@@ -836,7 +837,7 @@ export class Cpu {
           const turn = d !== face && !TURNS.has(id);
           if (turn && !freeGround) continue;
           const s = turn ? 2 : 1;
-          if (mi.slides && !this.onMyFloor(m, f.x + d * (mi.dx[mi.def.len] ?? 0), 0)) continue;
+          if (mi.slides && !this.onMyFloor(m, f.x + d * (mi.dx[mi.len] ?? 0), 0)) continue;
           const hit = this.scan(mi, s, d, (fr) => f.x + d * (mi.dx[fr] ?? 0), () => f.y, tr);
           if (!hit) continue;
           const v = this.value(m, o, mi, hit, d, f.x, tr, mode, 0) - (turn ? 0.5 : 0);
@@ -849,7 +850,7 @@ export class Cpu {
           const mi = k.moves.get(id);
           if (!mi) continue;
           // An up special that carries the fighter past the edge leaves it helpless over the pit.
-          if (!this.onMyFloor(m, f.x + face * (mi.dx[mi.def.len] ?? 0), 2)) continue;
+          if (!this.onMyFloor(m, f.x + face * (mi.dx[mi.len] ?? 0), 2)) continue;
           const hit = this.scan(mi, 1, face, (fr) => f.x + face * (mi.dx[fr] ?? 0), (fr) => f.y + (mi.dy[fr] ?? 0), tr);
           if (!hit) continue;
           const v = this.value(m, o, mi, hit, face, f.x, tr, mode, id === 'uspecial' ? 25 : 0);
@@ -884,7 +885,7 @@ export class Cpu {
           const startX = x;
           const hit = this.scan(mi, s, dir, (fr) => startX + dir * (dx[fr] ?? 0), () => f.y, tr);
           if (!hit) continue;
-          if (!this.onMyFloor(m, startX + dir * (dx[Math.min(mi.end + 2, mi.def.len)] ?? 0), mi.slides ? 0 : -6)) continue;
+          if (!this.onMyFloor(m, startX + dir * (dx[Math.min(mi.end + 2, mi.len)] ?? 0), mi.slides ? 0 : -6)) continue;
           const v = this.value(m, o, mi, hit, dir, startX, tr, mode, 0) - kk * 0.04;
           push({
             value: v,
@@ -914,9 +915,9 @@ export class Cpu {
                 const hit = this.scan(mi, ta, face, (_fr, t) => arc.x[t], (_fr, t) => arc.y[t], tr, arc.land);
                 if (!hit) continue;
                 if (!this.safeAfter(m, arc, ta + mi.faf, mode === 'edge' ? 1 : 0)) continue;
-                const landsDuring = arc.land < ta + mi.def.len;
+                const landsDuring = arc.land < ta + mi.len;
                 const ac = mi.def.autoCancel;
-                const lagAfter = landsDuring ? (ac && (arc.land - ta + 1 < ac[0] || arc.land - ta + 1 > ac[1]) ? 2 : mi.landLag) : 2;
+                const lagAfter = landsDuring ? (ac && (arc.land - ta + 1 < stepOf(mi.def, ac[0]) || arc.land - ta + 1 > stepOf(mi.def, ac[1])) ? 2 : mi.landLag) : 2;
                 const v = this.value(m, o, mi, hit, face, arc.x[hit.t], tr, mode, lagAfter) - (full ? 0.6 : 0);
                 push({ value: v, t: hit.t, name: (full ? 'fh-' : 'sh-') + id, build: () => this.jumpSteps(full, drift, ta, id, face, mi, shielding) });
               }
@@ -939,7 +940,7 @@ export class Cpu {
               const hit = this.scan(mi, ta, face, (_fr, t) => arc.x[t], (_fr, t) => arc.y[t], tr, arc.land);
               if (!hit) continue;
               if (!this.safeAfter(m, arc, ta + mi.faf, (mode === 'edge' ? 1 : 0) + (dj ? 0 : f.jumpsLeft))) continue;
-              const v = this.value(m, o, mi, hit, face, arc.x[hit.t], tr, mode, arc.land < ta + mi.def.len ? mi.landLag : 2) - (dj ? 2 : 0);
+              const v = this.value(m, o, mi, hit, face, arc.x[hit.t], tr, mode, arc.land < ta + mi.len ? mi.landLag : 2) - (dj ? 2 : 0);
               push({ value: v, t: hit.t, name: (dj ? 'dj-' : 'air-') + id, build: () => this.airSteps(dj, drift, ta, id, face, mi) });
             }
           }
@@ -1128,7 +1129,7 @@ export class Cpu {
       if (o.state !== 'attack' || !o.move || !this.sees(o)) continue;
       const mi = knowledgeOf(o.char).moves.get(o.moveId);
       if (!mi) continue;
-      const mf = o.charging ? Math.max(0, (o.move.charge?.f ?? o.mf) - 1) : o.mf;
+      const mf = stepOf(o.move, o.charging ? Math.max(0, (o.move.charge?.f ?? o.mf) - 1) : o.mf);
       if (mf >= mi.end) continue;
       const tx = (f.x - o.x) * o.facing;
       const ty = f.y - o.y;
@@ -1466,7 +1467,7 @@ export class Cpu {
         out.x = Math.abs(dx) > 4 ? sign(dx) * 0.7 : 0;
         if (!this.onStageX(m, f.x + f.vx * 10, 2)) out.x = sign(m.stage.centerX() - f.x);
       }
-      if (mv.air && f.mf > (this.k.moves.get(f.moveId)?.end ?? 99)) this.fastFall(m, out);
+      if (mv.air && stepOf(mv, f.mf) > (this.k.moves.get(f.moveId)?.end ?? 99)) this.fastFall(m, out);
     }
     return out;
   }

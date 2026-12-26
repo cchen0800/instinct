@@ -110,10 +110,10 @@ export class Battle {
             // Ultimate-style dramatic zoom on a blow that will KO.
             const v = m.fighters[e.v];
             const lastStock = v.stocks <= 1 && m.fighters.filter((f) => f.stocks > 0).length <= 2;
-            this.freeze = lastStock ? 34 : 22;
+            this.freeze = lastStock ? 18 : 9;
             r.koZoom = this.freeze + 4;
             r.koColor = fighterColor(m, m.fighters[e.a]);
-            r.cam.focus = { x: e.x, y: e.y, zoom: 2.3, t: this.freeze };
+            r.cam.focus = { x: e.x, y: e.y, zoom: lastStock ? 2.2 : 1.7, t: this.freeze };
             r.flash = 3;
             audio.sfx(lastStock ? 'koHitFinal' : 'koHit', { pan: pan(e.x) });
           }

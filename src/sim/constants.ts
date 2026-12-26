@@ -24,7 +24,7 @@ export const SHORT_HOP_DAMAGE = 0.85;
 export const RAGE_MAX = 1.1;
 export const HITLAG_MAX = 30;
 
-/** Hitlag: floor((d * 0.65 + 6) * multipliers), capped at 30. */
+/** Hitlag as in Ultimate: floor((d * 0.65 + 6) * multipliers), capped at 30. tempo.ts shortens it. */
 export function hitlagFrames(dmg: number, mult = 1): number {
   if (dmg <= 0) return 0;
   return Math.min(HITLAG_MAX, Math.floor((dmg * 0.65 + 6) * mult));

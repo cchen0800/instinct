@@ -5,6 +5,7 @@ import { approach } from '../math.ts';
 import { Match } from '../match.ts';
 import { basePose, compileAnim, computeJoints, sampleAnim, type Joints } from '../rig.ts';
 import type { StageDef } from '../stage.ts';
+import { clockOf, stepOf } from '../tempo.ts';
 import { type CharacterDef, type HitboxDef, type MoveDef, NEUTRAL_INPUT, type ProjectileDef } from '../types.ts';
 
 export type MoveKind = 'jab' | 'tilt' | 'smash' | 'dash' | 'aerial' | 'special' | 'grab' | 'throw' | 'other';
@@ -21,12 +22,16 @@ export interface MoveInfo {
   id: string;
   def: MoveDef;
   kind: MoveKind;
-  /** First and last frame with a hitbox (or the frame a projectile appears). */
+  /**
+   * First and last step with a hitbox (or the step a projectile appears). Every time here counts steps of
+   * the fight, not frames of the move: a wind-up plays some frames two at a time (tempo.ts).
+   */
   start: number;
   end: number;
-  /** First frame the fighter can act again. */
+  /** First step the fighter can act again, and the length in steps. */
   faf: number;
-  /** Hitboxes by frame (index = move frame). */
+  len: number;
+  /** Hitboxes by frame (index = step of the move). */
   frames: Box[][];
   /** Area covered by every hitbox over the whole move, body frame, radius included. */
   minX: number;
@@ -42,7 +47,7 @@ export interface MoveInfo {
   ang: number;
   air: boolean;
   landLag: number;
-  /** Fighter's own movement by frame (body frame). Ground moves are played in a private match, so scripted motion counts. */
+  /** Fighter's own movement by step (body frame). Ground moves are played in a private match, so scripted motion counts. */
   dx: number[];
   dy: number[];
   proj?: { def: ProjectileDef; frame: number; range: number };
@@ -121,7 +126,7 @@ function playMotion(c: CharacterDef, id: string, def: MoveDef): { dx: number[]; 
     const dy = [0];
     const inputs = [NEUTRAL_INPUT, NEUTRAL_INPUT];
     let on = true;
-    for (let fr = 1; fr <= def.len; fr++) {
+    for (let fr = 1; fr <= stepOf(def, def.len); fr++) {
       m.step(inputs);
       if (fr === 1 && f.move !== def) return null;
       on = on && f.state === 'attack' && f.move === def;
@@ -177,7 +182,10 @@ function build(c: CharacterDef): CharKnowledge {
     let kb100 = 0;
     let ang = 361;
     const groups = new Map<number, number>();
-    for (let f = 1; f <= def.len; f++) {
+    const clock = clockOf(def);
+    const len = stepOf(def, def.len);
+    for (let s = 1; s <= len; s++) {
+      const f = Math.min(def.len, clock.frame[s]);
       const list: Box[] = [];
       const active = def.hit.filter((h) => f >= h.f[0] && f <= h.f[1]);
       if (active.length) {
@@ -185,8 +193,8 @@ function build(c: CharacterDef): CharKnowledge {
         for (const h of active) {
           const p = bonePos(j, h, c.rig.weapon);
           list.push({ x: p.x, y: p.y, r: h.r, h });
-          start = Math.min(start, f);
-          end = Math.max(end, f);
+          start = Math.min(start, s);
+          end = Math.max(end, s);
           minX = Math.min(minX, p.x - h.r);
           maxX = Math.max(maxX, p.x + h.r);
           minY = Math.min(minY, p.y - h.r);
@@ -201,11 +209,12 @@ function build(c: CharacterDef): CharKnowledge {
           groups.set(g, Math.max(groups.get(g) ?? 0, h.dmg));
         }
       }
-      frames[f] = list;
+      frames[s] = list;
     }
     let proj: MoveInfo['proj'];
     if (def.shoot?.length) {
-      const [pf, pd] = def.shoot[0];
+      const [shot, pd] = def.shoot[0];
+      const pf = stepOf(def, shot);
       start = Math.min(start, pf);
       end = Math.max(end, pf);
       proj = { def: pd, frame: pf, range: pd.speed * pd.life };
@@ -227,8 +236,8 @@ function build(c: CharacterDef): CharKnowledge {
     let vy = 0;
     let x = 0;
     let y = 0;
-    for (let f = 1; f <= def.len && !played; f++) {
-      if (def.vel) {
+    for (let s = 1; s <= len && !played; s++) {
+      for (let f = s > 1 ? clock.frame[s - 1] + 1 : 1; def.vel && f <= Math.min(def.len, clock.frame[s]); f++) {
         for (const k of def.vel) {
           if (f < k.f || f > (k.until ?? k.f)) continue;
           if (k.vx !== undefined) vx = k.set ? k.vx : vx + k.vx;
@@ -239,16 +248,17 @@ function build(c: CharacterDef): CharKnowledge {
       y = Math.max(0, y + vy);
       if (!def.air) vx = approach(vx, 0, c.attrs.traction * (def.traction ?? 1));
       vy = y > 0 ? Math.max(vy - c.attrs.gravity * (def.gravity ?? 1), -c.attrs.fall) : 0;
-      dx[f] = x;
-      dy[f] = y;
+      dx[s] = x;
+      dy[s] = y;
     }
     moves.set(id, {
       id,
       def,
       kind: isGrab ? 'grab' : kindOf(id, def),
-      start: start === 999 ? def.throw?.f ?? 1 : start,
+      start: start === 999 ? stepOf(def, def.throw?.f ?? 1) : start,
       end,
-      faf: def.faf ?? def.len + 1,
+      faf: stepOf(def, def.faf ?? def.len + 1),
+      len,
       frames,
       minX,
       maxX,
@@ -282,8 +292,8 @@ function build(c: CharacterDef): CharKnowledge {
 
 /**
  * Does this move hit a target at (tx, ty) relative to the attacker's feet (body frame, x forward)?
- * `t0` is the move frame right now (0 = not started yet), so frames t0+1 .. t0+horizon are checked.
- * The target moves at (tvx, tvy) per frame relative to the attacker. Returns the first move frame
+ * `t0` is the step of the move right now (0 = not started yet), so frames t0+1 .. t0+horizon are checked.
+ * The target moves at (tvx, tvy) per frame relative to the attacker. Returns the first step
  * that hits, or 0. `half` and `tall` describe the target's body as a box standing on its feet.
  */
 export function firstHitFrame(mi: MoveInfo, tx: number, ty: number, half: number, tall: number, t0 = 0, horizon = 999, tvx = 0, tvy = 0): number {

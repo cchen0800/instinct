@@ -51,7 +51,7 @@ function quickness(s: Fighter['state'], style: Style, since: number): number {
   const quick = PROMPT.has(s) ? 2.6 * Math.max(0, 1 - (since - 1) / 5) : 0;
   return Math.max(quick, weight(s, style));
 }
-const PROMPT = new Set<Fighter['state']>(['attack', 'jumpSquat', 'dash', 'shield', 'spotDodge', 'roll', 'airDodge']);
+const PROMPT = new Set<Fighter['state']>(['attack', 'hitstun', 'jumpSquat', 'dash', 'shield', 'spotDodge', 'roll', 'airDodge']);
 function weight(s: Fighter['state'], style: Style): number {
   const snappiness = style === 'flare' ? 1.06 : style === 'cirrus' ? 0.90 : style === 'veil' ? 0.84 : 1.0;
   switch (s) {
