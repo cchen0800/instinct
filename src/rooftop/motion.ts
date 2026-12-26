@@ -229,6 +229,8 @@ export class Motion {
     this.w = f.entering && f.animKey !== 'idle' ? 0.7 : quickness(f.state, this.style, this.since);
     // A blow must be where the game has it: from just before the first hit to the last one, no trailing behind.
     if (f.state === 'attack' && f.move) for (const h of f.move.hit) if (f.mf <= h.f[1]) this.w = Math.max(this.w, f.mf >= h.f[0] - 1 ? 6 : f.mf >= h.f[0] - 4 ? 2.4 : 0);
+    // Struck: the body is thrown into the flinch at once and shakes there. The freeze then shows the pain, not the old stance.
+    if (f.hitlag > 0 && f.pending) this.w = Math.max(this.w, 6);
     // After the last hit of a strike the body is let go, and comes back at its own pace.
     this.strike = 0;
     this.windup = 0;

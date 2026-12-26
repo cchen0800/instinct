@@ -38,6 +38,9 @@ export class Camera {
   /** A fixed view, `high` units tall, for the menu of the lifelike maps. */
   hold: { x: number; y: number; high: number } | null = null;
 
+  /** On the lifelike maps nobody may leave the picture while they are still near the stage. */
+  guard = false;
+
   update(m: Match, w: number, h: number, snap = false): void {
     if (this.hold) {
       this.x = this.hold.x;
@@ -146,6 +149,30 @@ export class Camera {
       this.x = lerp(this.x, cx, k);
       this.y = lerp(this.y, cy, k);
       this.zoom = Math.exp(lerp(Math.log(this.zoom), Math.log(zoom), snap ? 1 : this.focus && this.focus.t > 0 ? 0.25 : 0.06));
+    }
+
+    // Nobody may slip out of the picture, or behind the percent boxes at its foot, because the camera is still on its way:
+    // near the edge it hurries, first by drawing back at once and then by moving over. It only ever eases back in.
+    if (this.guard && !snap && !this.portrait && m.phase === 'play' && !(this.focus && this.focus.t > 0)) {
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (const f of m.fighters) {
+        if (f.state === 'dead') continue;
+        const x = clamp(f.x, cam.left + 14, cam.right - 14), foot = clamp(f.y, cam.bottom + 8, cam.top - 24);
+        x0 = Math.min(x0, x - 7);
+        x1 = Math.max(x1, x + 7);
+        y0 = Math.min(y0, foot - 1.5);
+        y1 = Math.max(y1, foot + f.attrs.height + 2);
+      }
+      const foot = 88 * Math.min(1.25, Math.max(0.7, Math.min(w / 1280, h / 720)));
+      const fit = Math.max(minZoom, Math.min(w / (x1 - x0), (h - foot) / (y1 - y0)));
+      const q = 0.3;
+      if (x0 < Infinity) {
+        if (this.zoom > fit) this.zoom = Math.exp(lerp(Math.log(this.zoom), Math.log(fit), q));
+        const hw = w / this.zoom / 2, hh = h / this.zoom / 2, low = foot / this.zoom;
+        const over = (a: number, b: number): number => (a > 0 && b > 0 ? 0 : a > 0 ? a : b > 0 ? -b : 0);
+        this.x -= over(this.x - hw - x0, x1 - this.x - hw) * q;
+        this.y -= over(this.y - hh + low - y0, y1 - this.y - hh) * q;
+      }
     }
 
     if (this.shakeT > 0) {

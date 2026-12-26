@@ -2470,7 +2470,7 @@ export class Fighter {
         return { key: 'airDodge', def: this.anim('airDodge'), frame: this.sf * (49 / (this.adDir ? AIR_DODGE_DIR.len : AIR_DODGE_NEUTRAL.len)), blend: 3 };
       case 'hitstun':
         if (this.tumbling && !this.pending) return { key: 'tumble', def: this.anim('tumble'), frame: this.spinT, blend: 3 };
-        return { key: this.grounded ? 'hurt' : 'hurtAir', def: this.anim(this.grounded ? 'hurt' : 'hurtAir'), frame: this.sf, blend: 4 };
+        return { key: this.grounded ? 'hurt' : 'hurtAir', def: this.anim(this.grounded ? 'hurt' : 'hurtAir'), frame: this.sf, blend: 2 };
       case 'knockdown':
         return { key: 'knockdown', def: this.anim('knockdown'), frame: this.sf, blend: 6 };
       case 'downWait':

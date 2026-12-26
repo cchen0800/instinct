@@ -464,7 +464,7 @@ export class RooftopWorld {
     this.wasCam.copy(c);
     // Half a frame's worth of open shutter, a little more in slow pans. A cut to a new view does not streak.
     if (Math.hypot(dx, dy) > 0.12) post.pan.set(0, 0);
-    else post.pan.set(dx, dy).multiplyScalar(this.match?.phase === 'countdown' ? 0.45 : 0.9);
+    else post.pan.set(dx, dy).multiplyScalar(this.match?.phase === 'countdown' ? 0.4 : 0.5);
     post.wide = 1.25 / vh;
     const p = new THREE.Vector3();
     for (let i = 0; i < 8; i++) {

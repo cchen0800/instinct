@@ -154,7 +154,7 @@ export class RooftopAttackFx {
       } else if (e.t === 'hit' && (e.dmg >= 7 || e.kb >= 70 || e.sweet)) {
         const atk = m.fighters[e.a]?.char.id;
         if (atk === 'wraith') this.items.push({ kind: 'flareHit', x: e.x, y: e.y, r: 4.5 + e.dmg * 0.42, ang: e.ang, age: 0, max: 14 });
-        else if (atk === 'cirrus') this.items.push({ kind: 'cirrusHit', x: e.x, y: e.y, r: 5.0 + e.dmg * 0.45, ang: e.ang, age: 0, max: 16 });
+        else if (atk === 'cirrus') this.items.push({ kind: 'cirrusHit', x: e.x, y: e.y, r: 2.4 + e.dmg * 0.2, ang: e.ang, age: 0, max: 10 });
         else if (atk === 'granite') this.items.push({ kind: 'veilHit', x: e.x, y: e.y, r: 5.5 + e.dmg * 0.48, ang: e.ang, age: 0, max: 17 });
       }
     }
@@ -575,7 +575,7 @@ export function drawAttackOverlays(ctx: Ctx, m: Match, t: number): void {
         ctx.save();
         ctx.translate(foot.x - face * 1.5, foot.y);
         ctx.scale(face, 1);
-        const R = 4.5 + 4.5 * u;
+        const R = 3.4 + 3.2 * u;
 
         // Feathery sunlit-cream & rose-pink cumulus shock-plume erupting forward
         softPuff(ctx, R * 0.28, 0, R * 1.25, R * 0.85, 0, `rgba(255,250,246,${fade * 0.55})`, `rgba(255,216,230,${fade * 0.28})`, 'rgba(255,200,220,0)');
@@ -584,7 +584,7 @@ export function drawAttackOverlays(ctx: Ctx, m: Match, t: number): void {
           const ang = -0.58 + k * 1.16;
           const d = R * (0.25 + 0.55 * Math.sin(i * 2.3 + 0.6));
           softPuff(
-            ctx, Math.cos(ang) * d, Math.sin(ang) * d * 0.72, 2.8 + k * 2.2, 2.0 + Math.sin(i) * 0.6, ang,
+            ctx, Math.cos(ang) * d, Math.sin(ang) * d * 0.72, 1.7 + k * 1.3, 1.3 + Math.sin(i) * 0.4, ang,
             i % 2 === 0 ? `rgba(255,248,238,${fade * 0.52})` : `rgba(255,190,216,${fade * 0.36})`,
             `rgba(255,206,224,${fade * 0.2})`,
             'rgba(255,200,220,0)',

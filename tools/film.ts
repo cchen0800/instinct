@@ -1,5 +1,6 @@
 // A sheet of pictures of one motion, for checking it by eye. Needs the dev server: npx vite --port 4233
 //   node tools/film.ts <out.jpg> <address part, like char=blaze&foe=granite> <setup> <from> <steps> <every> [x,y,high] [columns]
+// CPU=1 with &auto=7&level=7 in the address films a real fight between two computer players.
 // setup: JavaScript that runs once the fight is live. It can use f and foe (the fighters), b (the battle), m (the match),
 // key('KeyD', true) for a key, and run(n) to play n steps. x,y,high: hold the camera there (or "f,high" to follow you).
 import { execFileSync } from 'node:child_process';
@@ -21,7 +22,7 @@ await p.eval(`(() => {
   window.run = (n) => { for (let i = 0; i < n; i++) { app.tick(); hold(); app.draw(); } };
   Object.assign(window, { b, m, f, foe });
   ${process.env.HUD ? '' : 'app.r.hud.draw = () => {};'}
-  b.cpus.fill(null); b.devices[0] = 'kb';
+  ${process.env.CPU ? '' : `b.cpus.fill(null); b.devices[0] = 'kb';`}
   ${process.env.INTRO ? '' : `b.skipIntro(); f.x = -8; foe.x = 40; hold(); run(30);`}
   ${setup}
   run(${from});

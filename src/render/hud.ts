@@ -40,7 +40,12 @@ export class Hud {
     });
   }
 
-  draw(ctx: Ctx, m: Match, W: number, H: number, dpr: number, t: number): void {
+  /** 1: solid. Lower while a fighter stands behind the boxes. */
+  private solid = 1;
+  private sheet: HTMLCanvasElement | null = null;
+
+  /** `at` turns a place in the world into one on the screen. */
+  draw(ctx: Ctx, m: Match, W: number, H: number, dpr: number, t: number, at?: (x: number, y: number) => readonly [number, number]): void {
     if (this.matchRef !== m) this.setup(m);
     const n = m.fighters.length;
     const scale = Math.min(1.25, Math.max(0.7, Math.min(W / 1280, H / 720)));
@@ -49,8 +54,30 @@ export class Hud {
     const ch = Math.round(66 * scale);
     const x0 = Math.round((W - cw * n) / 2);
     const y0 = Math.round(H - ch - 16 * scale);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    m.fighters.forEach((f, i) => this.drawPanel(ctx, m, f, i, x0 + cw * i, y0, cw + (i < n - 1 ? 1 : 0), ch, scale, t));
+    const behind = !!at && m.fighters.some((f) => {
+      if (f.state === 'dead') return false;
+      const [x, foot] = at(f.x, f.y), [, head] = at(f.x, f.y + f.attrs.height), half = (foot - head) * 0.3;
+      return x + half > x0 && x - half < x0 + cw * n && foot > y0 + 2 && head < y0 + ch;
+    });
+    this.solid += ((behind ? 0.42 : 1) - this.solid) * 0.18;
+    const paint = (c: Ctx): void => {
+      c.setTransform(dpr, 0, 0, dpr, 0, 0);
+      m.fighters.forEach((f, i) => this.drawPanel(c, m, f, i, x0 + cw * i, y0, cw + (i < n - 1 ? 1 : 0), ch, scale, t));
+    };
+    if (this.solid > 0.97) return paint(ctx);
+    // See-through: painted on a sheet of its own first, so the boxes and their numbers fade as one.
+    const c = (this.sheet ??= document.createElement('canvas'));
+    if (c.width !== ctx.canvas.width || c.height !== ctx.canvas.height) Object.assign(c, { width: ctx.canvas.width, height: ctx.canvas.height });
+    const s = c.getContext('2d') as Ctx;
+    s.setTransform(1, 0, 0, 1, 0, 0);
+    s.clearRect(0, 0, c.width, c.height);
+    paint(s);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = this.solid;
+    const top = Math.max(0, Math.floor((y0 - 30) * dpr)), tall = c.height - top;
+    ctx.drawImage(c, 0, top, c.width, tall, 0, top, c.width, tall);
+    ctx.restore();
   }
 
   private drawPanel(ctx: Ctx, m: Match, f: Fighter, i: number, x: number, y: number, w: number, h: number, s: number, t: number): void {

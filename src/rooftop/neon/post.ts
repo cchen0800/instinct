@@ -13,8 +13,8 @@ float dist(vec2 uv) { float z = texture2D(tDepth, uv).x * 2.0 - 1.0; return 2.0 
 float coc(vec2 uv) { float d = dist(uv); float a = d - uLens.z - min(26.0, uLens.z * 0.22); return clamp(a / (a + uLens.z * 1.5), 0.0, 1.0) * step(0.0, a); }`;
 const LEVELS = 6;
 /** How a place is graded. The numbers below are the neon city's. */
-export interface Look { exposure: number; bloom: number; vignette: number; color: number; blur: number; /** how much fine edges are lifted */ edge: number }
-const NIGHT: Look = { exposure: 1.5, bloom: 0.075, vignette: 0.55, color: 0.94, blur: 1, edge: 0.3 };
+export interface Look { exposure: number; bloom: number; vignette: number; color: number; blur: number; /** how much fine edges are lifted */ edge: number; /** light along the edge of a fighter, so a dark one shows on a dark map */ rim?: number }
+const NIGHT: Look = { exposure: 1.5, bloom: 0.075, vignette: 0.55, color: 0.94, blur: 1, edge: 0.3, rim: 0.85 };
 
 export class Post {
   readonly main: THREE.WebGLRenderTarget;
@@ -81,7 +81,15 @@ export class Post {
     this.blur = mat(`uniform sampler2D t; uniform vec2 px; void main(){ vec4 s = texture2D(t, v) ; float r0 = s.a; s *= 0.6;
       for (int i = 1; i < 16; i++) { float k = float(i); float r = sqrt(k / 16.0); float a = k * 2.399963; vec4 c = texture2D(t, v + vec2(cos(a), sin(a)) * r * px); s += c * smoothstep(r - 0.35, r, max(c.a, 0.08)); }
       gl_FragColor = vec4(s.rgb / max(s.a, 1e-4), 1.0); }`, { t: { value: this.half.texture }, px: { value: new THREE.Vector2() } });
-    this.mixDof = mat(`uniform sampler2D t, b, a; ${COC} void main(){ vec3 c = texture2D(t, v).rgb; float oc = texture2D(a, v).x; c *= mix(oc, 1.0, smoothstep(0.7, 2.2, max(c.r, max(c.g, c.b)))); gl_FragColor = vec4(mix(c, texture2D(b, v).rgb, smoothstep(0.03, 0.30, coc(v)) ), 1.0); }`, { t: { value: this.main.texture }, b: { value: this.soft.texture }, a: { value: this.ao2.texture }, tDepth, uLens: this.lens });
+    // The light along an edge: where the picture drops far back beside something that stands in the fight.
+    const rim = look.rim ? `
+      float d0 = dist(v), here = 1.0 - smoothstep(5.0, 10.0, abs(d0 - uLens.z));
+      if (here > 0.0) {
+        #define FAR(o) smoothstep(12.0, 40.0, dist(v + (o) * uPx) - d0)
+        float left = FAR(vec2(-1.6, 0.4)) * 0.6 + FAR(vec2(-3.4, 0.8)) * 0.4, right = FAR(vec2(1.6, 0.4)) * 0.6 + FAR(vec2(3.4, 0.8)) * 0.4, top = FAR(vec2(0.0, 2.2));
+        c += (vec3(0.10, 0.62, 0.85) * left + vec3(0.95, 0.20, 0.48) * right + vec3(0.30, 0.42, 0.55) * top) * here * ${look.rim.toFixed(2)};
+      }` : '';
+    this.mixDof = mat(`uniform sampler2D t, b, a; uniform vec2 uPx; ${COC} void main(){ vec3 c = texture2D(t, v).rgb; float oc = texture2D(a, v).x; c *= mix(oc, 1.0, smoothstep(0.7, 2.2, max(c.r, max(c.g, c.b)))); ${rim} gl_FragColor = vec4(mix(c, texture2D(b, v).rgb, smoothstep(0.03, 0.30, coc(v)) ), 1.0); }`, { t: { value: this.main.texture }, b: { value: this.soft.texture }, a: { value: this.ao2.texture }, uPx: { value: new THREE.Vector2() }, tDepth, uLens: this.lens });
     this.downM = mat(`uniform sampler2D t; uniform vec2 px; uniform float first; vec3 g(vec2 o){ vec3 c = texture2D(t, v + o * px).rgb; if (first > 0.5) { c = min(c, vec3(12.0)); float l = max(c.r, max(c.g, c.b)); c *= smoothstep(0.55, 1.6, l); } return c; }
       void main(){ vec3 s = g(vec2(0.0)) * 0.25; s += (g(vec2(-1.0,-1.0)) + g(vec2(1.0,-1.0)) + g(vec2(-1.0,1.0)) + g(vec2(1.0,1.0))) * 0.125; s += (g(vec2(-2.0,0.0)) + g(vec2(2.0,0.0)) + g(vec2(0.0,2.0)) + g(vec2(0.0,-2.0))) * 0.0625; gl_FragColor = vec4(s, 1.0); }`, { t: { value: null }, px: { value: new THREE.Vector2() }, first: { value: 0 } });
     this.upM = mat(`uniform sampler2D t, b; uniform vec2 px; void main(){ vec3 s = texture2D(b, v).rgb * 4.0;
@@ -165,6 +173,8 @@ export class Post {
     const wide = this.look.blur * 0.0024 * Math.min(6, Math.max(1, 90 / focus));
     this.blur.uniforms.px.value.set((h * wide) / w, wide);
     this.pass(gl, this.blur, this.soft);
+    // As wide on every screen: measured for a picture 1080 lines high.
+    this.mixDof.uniforms.uPx.value.set(h / 1080 / w, 1 / 1080);
     this.pass(gl, this.mixDof, this.sharp);
     let from = this.sharp;
     for (let i = 0; i < LEVELS; i++) {

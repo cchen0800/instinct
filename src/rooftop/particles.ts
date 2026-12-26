@@ -212,13 +212,13 @@ export class Particles {
           }
           if (atk === 'cirrus') {
             // Cirrus: rose-white flash, vivid magenta sparks, sunlit-cream & blush-pink cloud puffs
-            this.add(3, e.x, e.y, { z: 6, life: heavy ? 10 : mid ? 8 : 5, size: heavy ? 10.2 : mid ? 7.0 : 4.4, grow: heavy ? 0.75 : 0.4, r: 1.5, g: 1.35, b: 1.38, a: heavy ? 0.7 : 0.55, drag: 1 });
+            this.add(3, e.x, e.y, { z: 6, life: heavy ? 10 : mid ? 8 : 5, size: heavy ? 6.4 : mid ? 4.8 : 3.4, grow: 0.2, r: 1.5, g: 1.35, b: 1.38, a: heavy ? 0.7 : 0.55, drag: 1 });
             this.sparks(e.x, e.y, a, heavy ? 1.6 : 2.1, heavy ? 12 : mid ? 7 : 4, heavy ? 2.5 : mid ? 1.6 : 1.0, floor, [2.2, 1.5, 1.8]);
-            for (let i = 0; i < (heavy ? 12 : mid ? 7 : 4) * this.amount; i++) {
+            for (let i = 0; i < (heavy ? 9 : mid ? 5 : 3) * this.amount; i++) {
               const q = this.rnd() * 6.28;
-              const s = 0.35 + this.rnd() * 0.95;
+              const s = 0.6 + this.rnd() * 1.3;
               const cream = i % 2 === 0;
-              this.add(0, e.x, e.y, { z: 4 - this.rnd() * 4, vx: Math.cos(q) * s, vy: Math.sin(q) * s + 0.15, life: 18 + this.rnd() * 18, size: 2.2 + this.rnd() * 2.0, grow: 0.16, r: cream ? 0.98 : 0.95, g: cream ? 0.92 : 0.74, b: cream ? 0.84 : 0.82, a: 0.56, drag: 0.9, fall: -0.008 });
+              this.add(0, e.x, e.y, { z: 4 - this.rnd() * 4, vx: Math.cos(q) * s, vy: Math.sin(q) * s + 0.15, life: 10 + this.rnd() * 10, size: 1.5 + this.rnd() * 1.4, grow: 0.12, r: cream ? 0.98 : 0.95, g: cream ? 0.92 : 0.74, b: cream ? 0.84 : 0.82, a: 0.56, drag: 0.9, fall: -0.008 });
             }
             this.flash(e.x, e.y, heavy ? 260 : mid ? 140 : 80, 1.0, 0.82, 0.88);
             break;
@@ -311,7 +311,7 @@ export class Particles {
         const oy = f.y + 9;
         for (let i = 0; i < 3; i++) {
           const cream = i % 2 === 0;
-          this.add(0, ox + (this.rnd() - 0.5) * 2, oy + (this.rnd() - 0.5) * 2, { z: 3, vx: f.facing * (0.4 + this.rnd() * 0.7), vy: (this.rnd() - 0.5) * 0.4, life: 16, size: 2.4 + this.rnd() * 1.4, grow: 0.14, r: cream ? 0.98 : 0.95, g: cream ? 0.92 : 0.78, b: cream ? 0.86 : 0.84, a: 0.52, drag: 0.9 });
+          this.add(0, ox + (this.rnd() - 0.5) * 2, oy + (this.rnd() - 0.5) * 2, { z: 3, vx: f.facing * (0.4 + this.rnd() * 0.7), vy: (this.rnd() - 0.5) * 0.4, life: 10, size: 1.6 + this.rnd() * 1.0, grow: 0.12, r: cream ? 0.98 : 0.95, g: cream ? 0.92 : 0.78, b: cream ? 0.86 : 0.84, a: 0.52, drag: 0.9 });
         }
         this.flash(ox + f.facing * 3, oy, 110, 1.0, 0.80, 0.86);
       } else if (cid === 'granite' && f.state === 'attack' && ((f.moveId === 'fsmash' && f.mf >= 22 && f.mf <= 28) || (f.moveId === 'usmash' && f.mf >= 16 && f.mf <= 22) || ((f.moveId === 'dspecialLand' || f.moveId === 'dspecialAirLand') && f.mf >= 1 && f.mf <= 6))) {

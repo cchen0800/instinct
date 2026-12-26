@@ -283,7 +283,8 @@ export class PocketBody {
     const near = Math.cos(this.turn), toward = -TURN * near, spin = turns(f);
 
     // ---------------------------------------------------------------- the shell stands on the hips and leans with the back
-    const lean = -Math.atan2(j.neck.x - j.hip.x, j.neck.y - j.hip.y);
+    // Struck, the whole shell rocks back farther than a back would.
+    const lean = -Math.atan2(j.neck.x - j.hip.x, j.neck.y - j.hip.y) * (/^(hitstun|tumble)$/.test(st) ? 1.5 : 1);
     const walk = /^(walk|run|dash)$/.test(st) ? (j.footN.x - j.footF.x) * 0.035 : 0;
     const sy = THREE.MathUtils.clamp(f.display.sy, 0.7, 1.25);
     const up = new V(0, (H / 2) * sy, 0).applyAxisAngle(new V(0, 0, 1), lean * 0.8);

@@ -320,6 +320,7 @@ export class Renderer {
     const { ctx, W, H, dpr } = this;
     const roof = this.roofFor(m);
     this.cam.close = roof && rooftop.city !== 'la' ? (rooftop.city === 'fantasy' ? 1.5 : 1) : 0;
+    this.cam.guard = !!roof;
     if (!held) this.cam.update(m, W, H);
     if (roof) roof.lenses = this.watchOut(m, t, roof.ready);
     const w3 = roof ?? this.world;
@@ -377,7 +378,7 @@ export class Renderer {
     if (roof?.ready) this.drawRings(m, roof.lenses);
     else if (!this.cam.portrait) this.drawOffscreen(m, t);
     if (this.koZoom > 0 && !letters && !roof) this.speedLines(t);
-    if (!this.hudOff && !this.cam.portrait) this.hud.draw(ctx, m, W, H, dpr, t);
+    if (!this.hudOff && !this.cam.portrait) this.hud.draw(ctx, m, W, H, dpr, t, roof ? (x, y) => this.cam.toScreen(x, y, W, H) : undefined);
     this.drawCountdown(m);
 
     if (this.flash > 0 && !roof) {
