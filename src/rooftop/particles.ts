@@ -1,9 +1,13 @@
 // Dust, sparks, chips and embers for the rooftop. One pool of flat squares drawn in one call and used
 // again and again. They only decorate: every one starts from an event the game already sent.
 import { shotStyle } from './attack-fx.ts';
+import { rooftop } from './mode.ts';
 import * as THREE from 'three';
 import type { Match } from '../sim/match.ts';
 import type { EnterFx, SimEvent } from '../sim/types.ts';
+
+/** What the floor gives off when feet hit it: pale earth in the garden, grey spray on wet metal, warm grit on the roof. */
+const DUST = { fantasy: [0.62, 0.53, 0.40], neon: [0.40, 0.45, 0.52], la: [0.56, 0.45, 0.40] }[rooftop.city];
 
 /** 0 soft puff, 1 bright streak, 2 hard chip, 3 flash. */
 type Kind = 0 | 1 | 2 | 3;
@@ -100,7 +104,7 @@ export class Particles {
       const k = 0.4 + this.rnd() * 0.8;
       this.add(0, x + d * this.rnd() * 1.6, y + 0.3 + this.rnd() * 0.5, {
         z: 3 - this.rnd() * 9, vx: d * speed * k, vy: 0.03 + this.rnd() * 0.07 * speed * 2, life: 20 + this.rnd() * 22, size: size * (0.6 + this.rnd() * 0.7), grow: 0.10 + speed * 0.07,
-        r: 0.24, g: 0.18, b: 0.165, a: a * (0.6 + this.rnd() * 0.5), drag: 0.90, fall: -0.002,
+        r: DUST[0], g: DUST[1], b: DUST[2], a: a * (0.6 + this.rnd() * 0.5), drag: 0.90, fall: -0.002,
       });
     }
   }
@@ -135,7 +139,7 @@ export class Particles {
     switch (fx) {
       case 'slam':
         this.dust(x, y, 26, 1.4, 3.1, 0.62);
-        for (const d of [-1, 1]) this.add(0, x + d * 2, y + 0.6, { z: 3, vx: d, life: 18, size: 5.5, grow: 0.38, r: 0.26, g: 0.2, b: 0.18, a: 0.55, drag: 0.88 });
+        for (const d of [-1, 1]) this.add(0, x + d * 2, y + 0.6, { z: 3, vx: d, life: 18, size: 5.5, grow: 0.38, r: DUST[0], g: DUST[1], b: DUST[2], a: 0.55, drag: 0.88 });
         this.chips(x, y + 0.3, 9, 0.8, floor);
         break;
       case 'step': this.dust(x, y, 8, 0.6, 1.9, 0.42); break;
@@ -259,14 +263,16 @@ export class Particles {
         }
         case 'land': {
           const f = m.fighters[e.v];
-          this.dust(e.x, e.y, e.hard ? 22 : 9, e.hard ? 1.25 : 0.6, e.hard ? 2.9 : 1.9, e.hard ? 0.62 : 0.4);
+          // A heavy body raises more of it.
+          const big = Math.min(1.5, Math.max(0.8, f.attrs.weight / 95));
+          this.dust(e.x, e.y, (e.hard ? 22 : 10) * big, (e.hard ? 1.25 : 0.7) * big, (e.hard ? 2.9 : 2.1) * big, e.hard ? 0.62 : 0.46);
           // The dust sheet under a hard landing: low, wide, quick.
-          if (e.hard) for (const d of [-1, 1]) this.add(0, e.x + d * 2, e.y + 0.6, { z: 3, vx: d * 0.9, life: 16, size: 5, grow: 0.35, r: 0.26, g: 0.2, b: 0.18, a: 0.55, drag: 0.88 });
+          if (e.hard) for (const d of [-1, 1]) this.add(0, e.x + d * 2, e.y + 0.6, { z: 3, vx: d * 0.9, life: 16, size: 5, grow: 0.35, r: DUST[0], g: DUST[1], b: DUST[2], a: 0.55, drag: 0.88 });
           if (e.hard && f.y === e.y) this.chips(e.x, e.y + 0.3, 4, 0.55, e.y);
           break;
         }
         case 'enter': this.enter(e.x, e.y, e.fx, m.groundYBelow(e.x, e.y + 0.1) ?? e.y, m.fighters[e.v].attrs.height); break;
-        case 'dash': this.dust(e.x, e.y, 6, 0.6, 1.9, 0.38, -e.dir); break;
+        case 'dash': this.dust(e.x, e.y, 8, 0.8, 2.1, 0.46, -e.dir); break;
         case 'jump': if (!e.air) this.dust(e.x, e.y, 6, 0.42, 1.7, 0.34); else this.dust(e.x, e.y, 4, 0.3, 1.5, 0.16); break;
         case 'blast':
           if (m.fighters.some((f) => f.char.id === 'wraith')) {

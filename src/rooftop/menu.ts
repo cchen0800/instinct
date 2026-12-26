@@ -135,7 +135,24 @@ const halves = (): HTMLImageElement[] => ['', 'right'].map((c) => {
   i.className = c;
   return i;
 });
-const dress = (sides: HTMLImageElement[], map: City, who: Pair): void => sides.forEach((i, k) => (i.src = picture(map, who[k])));
+/** The picture each place showed last. It stays until the next one is ready, so changing fighters never leaves an empty box. */
+const shown = new Map<string, string>();
+const dress = (sides: HTMLImageElement[], map: City, who: Pair): void =>
+  sides.forEach((i, k) => {
+    const place = map + k, to = picture(map, who[k]), last = shown.get(place);
+    i.dataset.to = to;
+    i.src = last ?? to;
+    if (last === to) return;
+    if (!last) return void shown.set(place, to);
+    const next = new Image();
+    next.src = to;
+    const swap = (): void => {
+      if (i.dataset.to !== to) return;
+      i.src = to;
+      shown.set(place, to);
+    };
+    next.decode().then(swap, swap);
+  });
 const ARROW = (d: number) => `<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d < 0 ? 'M9 2 4 7l5 5' : 'M5 2l5 5-5 5'}"/></svg>`;
 
 export class Menu {
