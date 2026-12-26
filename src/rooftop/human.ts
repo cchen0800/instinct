@@ -1,4 +1,4 @@
-// Blaze as a real person: one skinned 3D body in street clothes, posed every frame from the game's
+// Human fighters in their own clothes, posed every frame from the game's
 // own 2D skeleton. Nothing here changes the fight.
 //
 // The game's skeleton is short: its legs are about a third of its height, a person's are half. So
@@ -15,10 +15,25 @@ import type { Fighter } from '../sim/fighter.ts';
 import { type Joints, type PoseN, type Pt, armLen, computeJoints, legLen } from '../sim/rig.ts';
 import denimN from '../assets/neon/denim_fabric_04-normal.webp?url';
 import denimC from '../assets/neon/denim_fabric_04-color.webp?url';
+import denimR from '../assets/neon/denim_fabric_04-rough.webp?url';
 import hideN from '../assets/neon/leather_white-normal.webp?url';
+import hideR from '../assets/neon/leather_white-rough.webp?url';
 import { rooftop } from './mode.ts';
 import { Cloth, loadCloth } from './cloth.ts';
-import { Motion } from './motion.ts';
+import { Motion, type Style } from './motion.ts';
+import { cirrusMaterials, veilMaterials, veilEdges } from './portraits.ts';
+import cirrusUrl from '../assets/rooftop/cirrus.glb?url';
+import veilUrl from '../assets/rooftop/veil.glb?url';
+import cirrusSkin from '../assets/rooftop/cirrus-skin.webp?url';
+import cirrusSkinN from '../assets/rooftop/cirrus-skin-normal.webp?url';
+import flareCoatN from '../assets/rooftop/flare-coat-normal.webp?url';
+import flareCoatOrm from '../assets/rooftop/flare-coat-orm.webp?url';
+import cirrusClothN from '../assets/rooftop/cirrus-cloth-normal.webp?url';
+import cirrusClothOrm from '../assets/rooftop/cirrus-cloth-orm.webp?url';
+import veilClothN from '../assets/rooftop/veil-cloth-normal.webp?url';
+import veilClothOrm from '../assets/rooftop/veil-cloth-orm.webp?url';
+import flareUrl from '../assets/rooftop/flare.glb?url';
+import { addFire, flareMaterials } from './flare.ts';
 import glbUrl from '../assets/rooftop/blaze.glb?url';
 import browsUrl from '../assets/rooftop/brows.webp?url';
 import eyeUrl from '../assets/rooftop/eye.webp?url';
@@ -59,10 +74,17 @@ const LAYER_ORDER = [...Array.from({ length: 10 }, (_, i) => (i + 1) / 10), ...A
 // ---------------------------------------------------------------- loading
 
 interface Kit { scene: THREE.Group; tex: Record<string, THREE.Texture> }
-let kit: Kit | null = null;
-/** 'failed' keeps the game playable: the original body is drawn instead. */
-export let humanState: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
-let waiting: Promise<void> | null = null;
+interface Model {
+  url: string;
+  materials: (t: Kit['tex'], o: 'A' | 'B') => Record<string, THREE.MeshStandardMaterial>;
+  textures: [string, string, boolean][];
+  kit?: Kit;
+  waiting?: Promise<void>;
+}
+export function humanState(id: string) {
+  const model = models.get(id);
+  return model?.kit ? 'ready' : model?.waiting ? 'loading' : 'fallback';
+}
 
 const TEX: [string, string, boolean][] = [
   ['suitA', suitAUrl, true], ['suitB', suitBUrl, true], ['suitN', suitNUrl, false], ['suitOrm', suitOrmUrl, false],
@@ -71,21 +93,45 @@ const TEX: [string, string, boolean][] = [
   ['lashes', lashUrl, true], ['teeth', teethUrl, true], ['eyeA', eyeUrl, true], ['eyeB', eyeBUrl, true], ['brows', browsUrl, true],
 ];
 
-export function loadHuman(): Promise<void> {
-  if (waiting) return waiting;
-  humanState = 'loading';
+const models = new Map<string, Model>([
+  ['blaze', { url: glbUrl, textures: TEX, materials: (_, o) => materials(o) }],
+  ['wraith', {
+    url: flareUrl,
+    materials: flareMaterials,
+    textures: [['coatN', flareCoatN, false], ['coatOrm', flareCoatOrm, false], ['grain', hideN, false], ['grainR', hideR, false], ['weave', denimN, false], ['weaveC', denimC, true], ['weaveR', denimR, false]],
+  }],
+  ['talos', {
+    url: cirrusUrl,
+    materials: cirrusMaterials,
+    textures: [['skin', cirrusSkin, true], ['skinN', cirrusSkinN, false], ['clothN', cirrusClothN, false], ['clothOrm', cirrusClothOrm, false], ['grain', hideN, false], ['grainR', hideR, false], ['weave', denimN, false], ['weaveC', denimC, true], ['weaveR', denimR, false]],
+  }],
+  ['granite', {
+    url: veilUrl,
+    materials: veilMaterials,
+    textures: [['clothN', veilClothN, false], ['clothOrm', veilClothOrm, false], ['weave', denimN, false], ['weaveC', denimC, true], ['weaveR', denimR, false]],
+  }],
+]);
+
+export const modelIds = [...models.keys()];
+
+export function loadHuman(id = 'blaze'): Promise<void> {
+  const model = models.get(id);
+  if (!model) return Promise.resolve();
+  if (model.waiting) return model.waiting;
+  const { textures } = model;
   const tl = new THREE.TextureLoader();
   // ?breakmodel tests the fallback: the model "fails" and the original body must appear.
   const broken = new URLSearchParams(location.search).has('breakmodel');
-  const glb = broken ? Promise.reject(new Error('breakmodel')) : new GLTFLoader().loadAsync(glbUrl);
+  const glb = broken ? Promise.reject(new Error('breakmodel')) : new GLTFLoader().loadAsync(model.url);
   // Without the cloth pattern the clothes simply follow the body, as they did before.
-  const cloth = loadCloth().catch((e) => console.warn('Cloth pattern did not load', e));
-  waiting = Promise.all([glb, ...TEX.map(([, u]) => tl.loadAsync(u))])
+  const cloth = id === 'blaze' ? loadCloth().catch((e) => console.warn('Cloth pattern did not load', e)) : Promise.resolve();
+  model.waiting = Promise.all([glb, ...textures.map(([, u]) => tl.loadAsync(u))])
     .then(async ([g, ...ts]) => {
       await cloth;
       const tex: Record<string, THREE.Texture> = {};
-      TEX.forEach(([k, , srgb], i) => {
+      textures.forEach(([k, , srgb], i) => {
         const t = ts[i] as THREE.Texture;
+        if (/^(weave|grain|coat|cloth)/.test(k)) t.wrapS = t.wrapT = THREE.RepeatWrapping;
         t.flipY = false;
         t.anisotropy = 8;
         if (srgb) t.colorSpace = THREE.SRGBColorSpace;
@@ -101,14 +147,13 @@ export function loadHuman(): Promise<void> {
         ig.setAttribute('aLayer', new THREE.InstancedBufferAttribute(Float32Array.from(LAYER_ORDER), 1));
         m.geometry = ig;
       });
-      kit = { scene, tex };
-      humanState = 'ready';
+      model.kit = { scene, tex };
     })
     .catch((e) => {
-      humanState = 'failed';
+      models.delete(id);
       console.warn('Rooftop fighter did not load. The original body is used instead.', e);
     });
-  return waiting;
+  return model.waiting;
 }
 
 /** How a passer-by stands or sits: turns in degrees for each bone, [x, y, z]. */
@@ -119,6 +164,7 @@ export type Stance = Partial<Record<string, [number, number, number]>>;
  */
 export function bystander(stance: Stance, o: 'A' | 'B', cloth: number, skin: number, hairColor: number, face = 0): THREE.Group {
   const out = new THREE.Group();
+  const kit = models.get('blaze')?.kit;
   if (!kit) return out;
   const model = cloneSkinned(kit.scene) as THREE.Group;
   model.traverse((b) => {
@@ -168,7 +214,7 @@ export function bystander(stance: Stance, o: 'A' | 'B', cloth: number, skin: num
 /** The resting body's shapes, for the city's hologram. Empty if the body did not load. */
 export function bodyParts(): THREE.BufferGeometry[] {
   const out: THREE.BufferGeometry[] = [];
-  kit?.scene.traverse((o) => { if ((o as THREE.Mesh).isMesh && /^(skin|suit|hairA|gloves)$/.test(o.name)) out.push((o as THREE.Mesh).geometry); });
+  models.get('blaze')?.kit?.scene.traverse((o) => { if ((o as THREE.Mesh).isMesh && /^(skin|suit|hairA|gloves)$/.test(o.name)) out.push((o as THREE.Mesh).geometry); });
   return out;
 }
 
@@ -189,7 +235,7 @@ function fabric(url: string): THREE.Texture {
 }
 
 function materials(o: 'A' | 'B', plain = false): Record<string, THREE.MeshStandardMaterial> {
-  const t = (kit as Kit).tex;
+  const t = models.get('blaze')!.kit!.tex;
   const M = (p: THREE.MeshStandardMaterialParameters, kind: 'plain' | 'cloth' | 'skin' | 'eye' = 'plain') => {
     const m = new THREE.MeshStandardMaterial({ envMapIntensity: 1, ...p });
     // A thin edge of evening sky around the body, so he stands out against a dark tower.
@@ -333,7 +379,7 @@ interface Rest {
   /** From the wrist to the middle of the fist. */
   fist: number;
 }
-let rest: Rest | null = null;
+
 
 function readRest(model: THREE.Object3D): Rest {
   model.updateMatrixWorld(true);
@@ -352,6 +398,7 @@ export class HumanBody {
   /** Tilts and flips the whole body around the game's own pivot. */
   private spin = new THREE.Group();
   private model: THREE.Group;
+  private rest: Rest;
   private bone: Record<string, THREE.Bone> = {};
   private mats: Record<string, THREE.MeshStandardMaterial>;
   f: Fighter;
@@ -384,14 +431,31 @@ export class HumanBody {
   readonly tips = { handN: new V(), handF: new V(), footN: new V(), footF: new V(), head: new V() };
 
   constructor(f: Fighter) {
-    if (!kit) throw new Error('model not loaded');
+    const model = models.get(f.char.id);
+    const kit = model?.kit;
+    if (!model || !kit) throw new Error('model not loaded');
     this.f = f;
     this.outfit = outfitOf(f);
     this.lastFacing = f.facing;
-    this.motion = new Motion(f);
+    const style: Style = f.char.id === 'wraith' ? 'flare' : f.char.id === 'talos' ? 'cirrus' : f.char.id === 'granite' ? 'veil' : 'blaze';
+    this.motion = new Motion(f, style);
     this.model = cloneSkinned(kit.scene) as THREE.Group;
-    rest ??= readRest(kit.scene);
-    this.mats = materials(this.outfit);
+    // Change only Flare's drawing proportions, before solving where the feet and fists land.
+    if (f.char.id === 'wraith') {
+      const ankle = this.model.getObjectByName('footR')!;
+      const floor = ankle.getWorldPosition(new V()).y;
+      this.model.traverse(o => {
+        if (!(o as THREE.Bone).isBone) return;
+        if (/^arm[RL]$/.test(o.name)) o.position.x *= .78;
+        if (/^(shin|foot)[RL]$/.test(o.name)) o.position.y *= 1.16;
+        if (/^(spine1|spine2|chest)$/.test(o.name)) o.position.y *= 1.29;
+      });
+      const pelvis = this.model.getObjectByName('pelvis')!;
+      pelvis.position.y += floor - ankle.getWorldPosition(new V()).y;
+    }
+    this.rest = readRest(this.model);
+    this.mats = model.materials(kit.tex, this.outfit);
+    const other = this.outfit === 'A' ? 'hairB' : 'hairA';
     this.model.traverse((o) => {
       if ((o as THREE.Bone).isBone) this.bone[o.name] = o as THREE.Bone;
       const m = o as THREE.SkinnedMesh;
@@ -400,17 +464,23 @@ export class HumanBody {
       m.castShadow = m.name !== 'brows' && m.name !== 'eyes';
       m.receiveShadow = true;
       m.frustumCulled = false;
-      m.visible = !m.name.startsWith('far_') && !m.name.startsWith('hair');
-      if (/^(scalp|lashes|teeth)$/.test(m.name)) m.castShadow = false;
+      m.visible = !m.name.startsWith('hidden') && m.name !== other && !m.name.startsWith('far_') && !(this.outfit === 'A' && m.name === 'hairA');
+      if (/^(scalp|lashes|teeth|flameShell|cloudMist|mist)/.test(m.name)) m.castShadow = false;
+      if (/^(flameShell|cloudMist|mist)/.test(m.name)) {
+        m.receiveShadow = false;
+        m.renderOrder = 4;
+      }
       if (m.name === 'scalp') this.scalp = m;
-      if (m.visible && m.morphTargetInfluences) this.faces.push(m);
+      if (m.morphTargetInfluences && (m.visible || m.name.startsWith('hidden'))) this.faces.push(m);
     });
+    if (this.mats.mask) veilEdges(this.model);
+    if (this.mats.flame) addFire(this.bone, this.mats.flame);
     this.model.scale.setScalar(SIZE);
     this.spin.add(this.model);
     this.root.add(this.spin);
     const suit = this.model.getObjectByName('suit') as THREE.SkinnedMesh | undefined;
     // ?nocloth: clothes that only follow the body, to compare speed.
-    if (suit?.isSkinnedMesh && Cloth.ready() && !/[?&]nocloth/.test(location.search)) {
+    if (f.char.id === 'blaze' && suit?.isSkinnedMesh && Cloth.ready() && !/[?&]nocloth/.test(location.search)) {
       this.cloth = new Cloth(suit, SIZE);
       suit.visible = false;
       this.root.add(this.cloth.mesh);
@@ -676,8 +746,20 @@ export class HumanBody {
     // Tired or not, the chest moves less in the middle of a strike.
     const breath = mo.breath * (f.state === 'attack' || f.state === 'hitstun' ? 0.35 : 1);
     this.express(t, foe, foeOut);
-    this.hands(calm, run * go, air, limp, stepped);
-    const R = rest as Rest;
+    if (f.char.id === 'blaze') this.hands(calm, run * go, air, limp, stepped);
+    if (this.mats.cloud) {
+      this.mats.cloud.userData.clock.value = this.mats.mist.userData.clock.value = t / 60;
+      if (this.mats.cloudMist?.userData.clock) this.mats.cloudMist.userData.clock.value = t / 60;
+      if (this.mats.skin?.userData.clock) this.mats.skin.userData.clock.value = t / 60;
+    }
+    if (this.mats.mask) this.mats.linen.userData.clock.value = t / 60;
+    if (this.mats.flame) {
+      const fire = this.mats.flame.userData;
+      fire.clock.value = t / 60;
+      const castBoost = /^(nspecial|sspecial|dspecial|usmash)$/.test(mo.moveId) ? 0.55 : 0;
+      fire.effort.value = clamp(Math.max(this.mood.effort, this.mood.shout, this.mood.pain, mo.windup * 0.45 + mo.active * 0.8 + castBoost), 0, 1.25);
+    }
+    const R = this.rest;
     const r0 = R.pos;
     const rig = f.char.rig;
     // The pose with no flip and no squash: those are put back on the whole body at the end.
@@ -694,6 +776,21 @@ export class HumanBody {
     const planted = f.grounded && !down;
     const g = smooth(this.onFeet);
     const flatOut = smooth(this.lying);
+    const st = mo.style;
+    const isFlare = st === 'flare';
+    const isCirrus = st === 'cirrus';
+    const isVeil = st === 'veil';
+    const isCustom = st !== 'blaze';
+    // Cirrus levitates gracefully even while walking AND wire-fu wind-gliding during sprints!
+    const float = isCirrus ? Math.max(calm * (1 - mo.ready * 0.45), go * mix(0.65, 0.42, run)) * g : 0;
+    // Suppress goofy arm-wheeling during normal jumps for the three martial-arts fighters.
+    const wheelAir = isCustom ? air * smooth((mo.drop - 0.32) / 0.45) : air;
+    const poiseAir = isCustom ? air * (1 - smooth((mo.drop - 0.32) / 0.45)) * (1 - limp) : 0;
+    // Kinetic chain signals (coil on windup, whip forward on active impact, carry through on recovery).
+    const coil = isCustom ? mo.windup * (0.45 + 0.55 * mo.heavy) * (isVeil ? 1.35 : isFlare ? 1.15 : 0.9) : 0;
+    const snap = isCustom ? mo.active * (0.5 + 0.5 * mo.heavy) * (isVeil ? 1.3 : isFlare ? 1.15 : 0.85) : 0;
+    const follow = isCustom ? mo.recover * (0.4 + 0.6 * mo.heavy) * (isVeil ? 1.2 : 1.0) : 0;
+    const casting = isFlare && /^(nspecial|sspecial|dspecial|usmash)$/.test(mo.moveId);
 
     // Halfway through a turn the body is square to the camera with both sides alike. The picture is
     // mirrored at that moment, and because both sides match, the change cannot be seen.
@@ -706,34 +803,48 @@ export class HumanBody {
     const lowFoot = Math.min(j.footN.y, j.footF.y);
     const ext = clamp((j.hip.y - lowFoot) / L, 0, 1);
     // Standing at ease: taller, feet under the body, weight drifting from one leg to the other.
-    const side = mo.drift(410, 1);
+    const side = mo.drift(isVeil ? 540 : 410, 1);
+    const readyBounce = isFlare ? 0.14 * mo.ready * mo.bounce : isCirrus ? 0.04 * mo.bounce : isVeil ? 0.015 * mo.bounce : 0.07 * mo.ready * mo.bounce;
+    const stanceY = isFlare ? mix(1.015, 0.96, mo.ready) : isCirrus ? mix(1.0, 0.98, mo.ready) : isVeil ? mix(0.955, 0.92, mo.ready) : mix(0.985, 0.955, mo.ready);
     const pelvis = new V(
-      mo.to('px', mix(mix(j.hip.x, 0.35 * run, go), 0.05 + 0.24 * mo.drift(530, 2), calm), loose ? 0.8 : 1, loose),
-      mo.to('py', mix(mix(j.hip.y + (legV - L) * ext, legV * mix(0.955, 0.93, run) + mix(0.12, 0.42, run) * mo.gait.bob, go), legV * mix(0.985, 0.955, mo.ready) - 0.05 * Math.abs(side) + 0.07 * mo.ready * mo.bounce, calm), 1),
-      mo.to('pz', 0.34 * side * calm) * (1 - even),
+      mo.to('px', mix(mix(j.hip.x, 0.35 * run, go), 0.05 + (isVeil ? 0.08 : 0.24) * mo.drift(530, 2), calm), loose ? 0.8 : 1, loose) - coil * 0.35 + snap * 0.42,
+      mo.to('py', mix(mix(j.hip.y + (legV - L) * ext, legV * mix(isVeil ? 0.935 : 0.955, isVeil ? 0.90 : 0.93, run) + mix(0.12, 0.42, run) * mo.gait.bob, go), legV * stanceY - 0.05 * Math.abs(side) + readyBounce, calm), 1) - coil * 0.45 * g,
+      mo.to('pz', (isVeil ? 0.14 : 0.34) * side * calm) * (1 - even),
     );
     pelvis.y -= this.dip * g;
     const stride = (j.footN.x - j.footF.x) / L;
-    const hipYaw = mo.to('hipYaw', mix(mix(clamp(-24 + 26 * stride, -52, 22), -8 + 9 * swing, go), -14 + 4 * mo.drift(610, 3), calm), loose ? 0.75 : 1, loose) * (1 - even);
+    const baseHipYaw = isFlare ? mix(-18, -26, mo.ready) : isCirrus ? mix(-14, -22, mo.ready) : isVeil ? mix(-16, -24, mo.ready) : -14;
+    const hipYaw = (mo.to('hipYaw', mix(mix(clamp(-24 + 26 * stride, -52, 22), -8 + 9 * swing, go), baseHipYaw + (isVeil ? 1.5 : 4) * mo.drift(610, 3), calm), loose ? 0.75 : 1, loose)
+      - coil * 14 + snap * 18) * (1 - even);
 
     // ---- chest: turns into the reach of whichever hand is ahead
     const pinN = this.pin('handN');
     const pinF = this.pin('handF');
     const lead = (j.handN.x - j.handF.x) / A;
     let chestYaw = clamp(-32 + 62 * lead, -66, 40);
+    const baseChestYaw = isFlare ? mix(-30, -38, mo.ready) : isCirrus ? mix(-20, -28, mo.ready) : isVeil ? mix(-22, -30, mo.ready) : -27;
     // The chest follows the hips a moment later, and the head after that, as in any real movement.
-    chestYaw = mo.to('chestYaw', mix(mix(chestYaw, -10 - mix(8, 17, run) * swing, go), -27 + 4 * mo.drift(470, 4), calm), loose ? 0.65 : 0.85, loose) * (1 - even);
-    chestYaw += drop * 20 * Math.sin(wheel) + limp * 14 * Math.sin(wheel * 0.9 + 1);
+    chestYaw = mo.to('chestYaw', mix(mix(chestYaw, -10 - mix(8, 17, run) * swing, go), baseChestYaw + (isVeil ? 1.5 : 4) * mo.drift(470, 4), calm), loose ? 0.65 : 0.85, loose) * (1 - even);
+    chestYaw += (-coil * 18 + snap * 14 + follow * 8) * (1 - even);
+    chestYaw += drop * 20 * Math.sin(wheel) * (isCustom ? 0.45 : 1) + limp * 14 * Math.sin(wheel * 0.9 + 1);
     chestYaw = clamp(chestYaw, hipYaw - 48, hipYaw + 48);
-    const lean = mo.to('lean', mix(mix(flat.t, mix(3, 17, run) * (mo.gait.speed < 0 ? -0.3 : 1), go), mix(1, 7, mo.ready) + 1.2 * mo.drift(390, 5), calm), loose ? 0.7 : 0.9, loose) + this.sway * mix(0.4, 1, g)
-      + air * (6 + clamp(f.vx * f.facing, -1, 1) * 7) + drop * (4 + 11 * Math.sin(wheel * 0.62)) + limp * 9 * Math.sin(wheel * 1.3) + this.blow;
+    // Cascading spine whip lag across hip -> spine1 -> spine2 -> chest -> head
+    const spineYaw1 = isCustom ? mo.to('sYaw1', hipYaw + (chestYaw - hipYaw) * 0.34, 0.72) : hipYaw + (chestYaw - hipYaw) * 0.33;
+    const spineYaw2 = isCustom ? mo.to('sYaw2', hipYaw + (chestYaw - hipYaw) * 0.70, 0.62) : hipYaw + (chestYaw - hipYaw) * 0.68;
+    const runLean = isFlare ? 20 : isCirrus ? 14 : isVeil ? 9 : 17;
+    const attackLean = isVeil ? flat.t * 0.45 + snap * 6 : isCirrus ? flat.t * 0.55 + snap * 3 : flat.t;
+    const calmLean = isVeil ? mix(2, 4, mo.ready) : isCirrus ? mix(0, 3, mo.ready) : isFlare ? mix(1, 8, mo.ready) : mix(1, 7, mo.ready);
+    const lean = mo.to('lean', mix(mix(attackLean, mix(isVeil ? 2 : 3, runLean, run) * (mo.gait.speed < 0 ? -0.3 : 1), go), calmLean + (isVeil ? 0.5 : 1.2) * mo.drift(390, 5), calm), loose ? 0.7 : 0.9, loose)
+      + this.sway * mix(0.4, 1, g) - coil * 4 + snap * 5 + follow * 3
+      + (isCustom ? poiseAir * 5 + wheelAir * (6 + clamp(f.vx * f.facing, -1, 1) * 6) : air * (6 + clamp(f.vx * f.facing, -1, 1) * 7))
+      + drop * (4 + 11 * Math.sin(wheel * 0.62)) * (isCustom ? 0.45 : 1) + limp * 9 * Math.sin(wheel * 1.3) + this.blow;
 
     const place = (yaw: number, tilt: number) => qAxis(0, 0, 1, -tilt).multiply(qAxis(0, 1, 0, yaw)).multiply(FACE);
     const qp = place(hipYaw, lean * 0.35);
     // The hips tip a little toward the lifted leg.
     qp.premultiply(qAxis(1, 0, 0, mo.to('hipRoll', mix(clamp((j.footN.y - j.footF.y) * -1.6, -9, 9) * (1 - go), 3.2 * side, calm)) * (1 - even)));
-    const q1 = place(hipYaw + (chestYaw - hipYaw) * 0.33, lean * 0.6);
-    const q2 = place(hipYaw + (chestYaw - hipYaw) * 0.68, lean * 0.85 - breath * 0.9);
+    const q1 = place(spineYaw1, lean * 0.6);
+    const q2 = place(spineYaw2, lean * 0.85 - breath * 0.9);
     // The model's chest bends forward at rest less than a fighter's guard does.
     const crunch = mix(2, 5, g);
     const qc = place(chestYaw, lean + mo.to('crunch', mix(crunch, 2, calm)) - breath * 2.3);
@@ -759,9 +870,17 @@ export class HumanBody {
       const raw = clamp(hang * off, -88, 150);
       let pitch = mix(mo.to('pitch' + s, raw * (1 - calm)), raw, kickPin);
       // The two feet settle one after the other, and a foot that has to travel along the floor is picked up.
+      pitch -= 39 * float * (1 - kickPin);
       const fw = calm > 0 && s === 'L' ? 0.7 : 1;
-      let fx = mix(mo.to('fx' + s, mix(pt.x * wide, s === 'R' ? 1.3 : -1.4, calm), fw), pt.x * wide, kickPin);
+      const stance = f.char.id !== 'blaze' ? (s === 'R' ? -0.64 : 0.86) : (s === 'R' ? 1.3 : -1.4);
+      let fx = mix(mo.to('fx' + s, mix(pt.x * wide, stance, calm), fw), pt.x * wide, kickPin);
       let fy = mix(mo.to('fy' + s, planted ? Math.max(0, pt.y) : pt.y), pt.y, kickPin);
+      // Roll the rear boot onto its toe in a kneeling pose, keeping the sole above the floor.
+      if (this.mats.flame && planted && !kick && !down && f.state === 'attack') {
+        const bend = clamp(sh + 28, -62, 0) * (1 - kickPin);
+        pitch += bend;
+        fy -= 1.83 * S * Math.sin(bend * DEG);
+      }
       if (go > 0) {
         const w = mo.gait.foot(s === 'R');
         const k = smooth(go);
@@ -779,13 +898,29 @@ export class HumanBody {
         mo.put('fy' + s, fy);
         mo.put('pitch' + s, pitch);
       }
-      if (air > 0 || limp > 0) {
+      if (wheelAir > 0 || limp > 0) {
         // The legs pedal, one against the other, wider and higher the longer the fall.
         const a = wheel * 0.9 + (s === 'R' ? 0 : Math.PI);
-        const amp = air * mix(0.35, 1, drop) * (1 - kickPin);
+        const amp = wheelAir * mix(0.35, 1, drop) * (1 - kickPin);
         fx += amp * (2.6 * Math.sin(a) + 0.5) + limp * 1.1 * Math.sin(a * 1.2);
         fy += amp * (0.8 + 1.9 * Math.max(0, Math.cos(a)) + 0.7 * drop) + limp * 0.7 * Math.cos(a * 1.1);
         pitch += amp * 20 * Math.cos(a) + limp * 16 * Math.sin(a);
+      } else if (poiseAir > 0) {
+        // Poised martial-arts aerial form: one knee lightly tucked, trailing leg graceful.
+        const isLead = s === 'R';
+        if (isCirrus) {
+          fx += poiseAir * (isLead ? 1.4 : -1.2) * (1 - kickPin);
+          fy += poiseAir * (isLead ? 1.6 : 0.2) * (1 - kickPin);
+          pitch -= poiseAir * 32 * (1 - kickPin);
+        } else if (isFlare) {
+          fx += poiseAir * (isLead ? 1.3 : -1.1) * (1 - kickPin);
+          fy += poiseAir * (isLead ? 1.4 : 0.5) * (1 - kickPin);
+          pitch -= poiseAir * 18 * (1 - kickPin);
+        } else if (isVeil) {
+          fx += poiseAir * (isLead ? 0.8 : -0.9) * (1 - kickPin);
+          fy += poiseAir * (isLead ? 0.9 : 0.2) * (1 - kickPin);
+          pitch -= poiseAir * 22 * (1 - kickPin);
+        }
       }
       if (stepped) {
         const fast = planted && f.state !== 'attack' && go < 1 ? clamp((Math.abs(fx - this.lastFoot[s]) - 0.04) * 3.2, 0, 0.75) : 0;
@@ -796,8 +931,11 @@ export class HumanBody {
     }
     for (const q of ['x', 'y', 'pitch'] as const) [step.R[q], step.L[q]] = pair(step.R[q], step.L[q]);
     const [outR, outL] = [mix(-mix(8, mix(26, 7, go), g), -13, even), mix(mix(8, 5 * go, g), 13, even)];
+    // Rear-foot martial pivot outward as the hips whip into forward strikes
+    const rearPivot = isCustom ? snap * g * (isVeil ? 34 : isFlare ? 30 : 24) : 0;
     for (const s of SIDES) {
-      footQ[s] = qAxis(0, 0, 1, step[s].pitch).multiply(qAxis(0, 1, 0, s === 'R' ? outR : outL)).multiply(FACE);
+      const pivot = s === 'L' ? rearPivot : -rearPivot * 0.25;
+      footQ[s] = qAxis(0, 0, 1, step[s].pitch).multiply(qAxis(0, 1, 0, (s === 'R' ? outR : outL) + pivot)).multiply(FACE);
       const z = SGN[s] * (mix(1, 1.25, g) + 0.3 * calm) * mix(1, mix(0.7, 0.42, run), go) * S;
       ankles[s] = new V(step[s].x, step[s].y, z).add(new V(0, sole, 0).applyQuaternion(footQ[s]).setZ(0));
     }
@@ -842,45 +980,169 @@ export class HumanBody {
       const push = mo.to('push' + s, clamp(mix(mix((a.hand.x - a.sh.x) / A, (near ? -0.5 : 0.5) * swing, go), 0.25 * mo.ready, calm), -0.7, 1));
       clavQ[s].premultiply(qAxis(1, 0, 0, -SGN[s] * (Math.max(0, rise) * 22 + breath * 3.4))).premultiply(qAxis(0, 1, 0, SGN[s] * push * 14));
       const free = new V(base.x + (a.hand.x - a.sh.x) * 0.96, base.y + (a.hand.y - a.sh.y) * 0.96, 0);
-      // The arm that is not striking pulls back to the ribs, elbow behind, as a boxer's does. The
-      // game's own pose lifts it behind the shoulder, which no real shoulder can do.
-      if (f.state === 'attack' && g > 0) {
-        const back = smooth((-(a.hand.x - a.sh.x) / A + 0.05) / 0.3) * (1 - a.pin) * g;
+      // The arm that is not striking pulls back to the ribs, elbow behind, as a boxer's does.
+      // Custom fighters skip this on two-handed blasts/spins so both arms drive signature moves together.
+      const twoHanded = isCustom && /^(fsmash|usmash|sspecial|nspecial|dsmash)$/.test(mo.moveId);
+      if (f.state === 'attack' && g > 0 && !twoHanded) {
+        const back = smooth((-(a.hand.x - a.sh.x) / A + (isCustom ? 0.08 : 0.05)) / 0.3) * (1 - a.pin) * g;
         const high = smooth(((a.hand.y - a.sh.y) / A + 0.75) / 0.4);
-        const rx = base.x + A * 0.12;
-        const ry = base.y - A * 0.42;
+        let rx = base.x + A * 0.12;
+        let ry = base.y - A * 0.42;
+        if (isFlare && !casting) {
+          rx = base.x + A * 0.26;
+          ry = base.y + A * 0.16;
+        } else if (isFlare && casting) {
+          rx = base.x + A * 0.34;
+          ry = base.y - A * 0.14;
+        } else if (isCirrus) {
+          rx = base.x - A * 0.42;
+          ry = base.y - A * 0.18;
+        } else if (isVeil) {
+          rx = base.x + A * 0.06;
+          ry = base.y - A * 0.38;
+        }
         free.x += (rx - free.x) * back * high;
         free.y += (ry - free.y) * back * high;
       }
-      // Walking arms swing nearly straight. Running arms are bent: the fist comes up in front and passes the hip behind.
+      // Signature 3D martial-arts choreography for custom fighters' headline attacks (never overrides active pin()).
+      if (f.state === 'attack' && isCustom && a.pin < 0.15) {
+        const mv = mo.moveId;
+        if (isFlare) {
+          if (mv === 'fsmash') {
+            if (mo.windup > 0) {
+              free.x = base.x - A * 0.18;
+              free.y = base.y - A * 0.18;
+            } else {
+              // Double-palm explosive pyrokinetic blast thrust
+              free.x = base.x + A * 0.92;
+              free.y = base.y + A * (near ? 0.06 : -0.02);
+            }
+          } else if (mv === 'usmash') {
+            free.x = base.x + A * 0.35;
+            free.y = base.y + A * 0.85;
+          } else if (mv === 'dspecial') {
+            free.x = base.x + A * 0.35;
+            free.y = base.y - A * 0.65;
+          } else if (mv === 'uspecial') {
+            free.x = base.x - A * 0.28;
+            free.y = base.y - A * 0.68;
+          } else if (/^(nspecial|grenadeFwd|grenadeBack|sspecial)$/.test(mv) && !near) {
+            free.x = base.x + A * 0.38;
+            free.y = base.y - A * 0.14;
+          }
+        } else if (isCirrus) {
+          if (mv === 'fsmash') {
+            if (mo.windup > 0) {
+              free.x = base.x - A * 0.12;
+              free.y = base.y - A * 0.10;
+            } else {
+              // Bagua double-palm force thrust
+              free.x = base.x + A * 0.88;
+              free.y = base.y + A * (near ? 0.08 : -0.02);
+            }
+          } else if (mv === 'nspecial') {
+            free.x = base.x + A * (near ? 0.18 : -0.22);
+            free.y = base.y - A * 0.45;
+          } else if (mv === 'sspecial' || mv === 'dsmash') {
+            free.x = base.x + A * (near ? 0.78 : -0.78);
+            free.y = base.y - A * 0.05;
+          } else if (mv === 'uspecial' || mv === 'uspecialAir') {
+            free.x = base.x + A * (near ? 0.42 : -0.35);
+            free.y = base.y - A * 0.12;
+          }
+        } else if (isVeil) {
+          if (mv === 'nspecial') {
+            // Imposing upright looming shadow stance while violet flames erupt forward
+            free.x = base.x - A * 0.22;
+            free.y = base.y - A * 0.42;
+          } else if (mv === 'uspecial' || mv === 'uspecialAir') {
+            free.x = base.x + A * (near ? 0.55 : -0.55);
+            free.y = base.y - A * 0.22;
+          } else if (mv === 'dspecialLand' || mv === 'dspecialAirLand') {
+            free.x = base.x + A * (near ? 0.42 : -0.35);
+            free.y = base.y - A * 0.62;
+          }
+        }
+      }
+      // Style-specific running arm mechanics: Flare tight boxer pump, Cirrus swept-back Wushu wind-glide, Veil low flowing sleeves
       const sw = near ? -swing : swing;
-      const wx = mix(0.35 + 1.5 * sw, 0.75 + 2.35 * sw, run);
-      const wy = mix(-4.85 + 0.25 * sw * sw, -2.75 + 1.25 * sw, run);
-      // At ease the arms hang a little bent. With the other fighter close they come up to a loose guard.
+      let wx = mix(0.35 + 1.5 * sw, 0.75 + 2.35 * sw, run);
+      let wy = mix(-4.85 + 0.25 * sw * sw, -2.75 + 1.25 * sw, run);
+      if (isFlare) {
+        wx = mix(0.45 + 1.4 * sw, 0.55 + 1.85 * sw, run);
+        wy = mix(-4.65 + 0.25 * sw * sw, -2.35 + 1.05 * sw, run);
+      } else if (isCirrus) {
+        // Wire-fu wind-runner silhouette: arms trail gracefully back & out during sprints
+        wx = mix(0.30 + 0.9 * sw, -2.15 + 0.55 * sw, run);
+        wy = mix(-4.80 + 0.2 * sw * sw, -2.95 + 0.45 * sw, run);
+      } else if (isVeil) {
+        // Low commanding samurai stride: arms stay low so kimono sleeves sweep back cleanly
+        wx = mix(0.25 + 0.95 * sw, -0.55 + 1.15 * sw, run);
+        wy = mix(-4.95 + 0.15 * sw * sw, -3.75 + 0.55 * sw, run);
+      }
+      // At ease the arms hang a little bent. With the other fighter close each style raises its own martial guard!
       const ez = 0.16 * mo.drift(near ? 290 : 350, 6 + near);
-      const ex = mix(near ? 0.75 : 0.55, near ? 2.75 : 1.9, mo.ready) + ez;
-      const ey = mix(near ? -4.75 : -4.85, near ? -1.25 : 0.05, mo.ready) + ez * 0.5;
+      let rxGuard = near ? 2.75 : 1.9;
+      let ryGuard = near ? -1.25 : 0.05;
+      if (isFlare) {
+        // Bladed Muay Thai / CQC guard: lead flaming fist probes forward, rear fist guards jaw.
+        rxGuard = near ? 2.75 : 1.55;
+        ryGuard = near ? -0.68 : 0.35;
+      } else if (isCirrus) {
+        // Open-palm Wing Chun / Bagua guard: lead palm extended forward, rear palm at solar plexus.
+        rxGuard = near ? 2.90 : 1.45;
+        ryGuard = near ? -0.58 : -1.18;
+      } else if (isVeil) {
+        // Imposing calm shadow-hakama guard: lead arm gracefully poised across centerline.
+        rxGuard = near ? 1.85 : 0.65;
+        ryGuard = near ? -1.95 : -3.45;
+      }
+      const ex = mix(near ? 0.75 : 0.55, rxGuard, mo.ready) + ez;
+      const ey = mix(near ? -4.75 : -4.85, ryGuard, mo.ready) + ez * 0.5;
       const hx = base.x + mo.to('hx' + s, mix(mix(free.x - base.x, wx, go), ex, calm), loose ? 0.7 : 0.9, loose);
       const hy = base.y + mo.to('hy' + s, mix(mix(free.y - base.y, wy, go), ey, calm), loose ? 0.7 : 0.9, loose) + breath * 0.12;
       let ax = hx, ay = hy, out = 0;
-      if (air > 0 || limp > 0) {
+      if (wheelAir > 0 || limp > 0) {
         // The air pushes the arms up and away from the body. In a long fall they go round like wheels.
         const c = -wheel + (near ? 0 : 2.4);
         const size = mix(0.45, 2.3, drop);
-        ax = mix(hx, base.x + (near ? 1.0 : 0.2) + size * Math.cos(c), air) + limp * 1.5 * Math.cos(c * 1.3);
-        ay = mix(hy, base.y + mix(0.2, 1.2, drop) + size * Math.sin(c), air) + limp * 1.5 * Math.sin(c * 1.1);
-        out = air * mix(2.2, 3.0, drop) + limp * 0.8;
+        ax = mix(hx, base.x + (near ? 1.0 : 0.2) + size * Math.cos(c), wheelAir) + limp * 1.5 * Math.cos(c * 1.3);
+        ay = mix(hy, base.y + mix(0.2, 1.2, drop) + size * Math.sin(c), wheelAir) + limp * 1.5 * Math.sin(c * 1.1);
+        out = wheelAir * mix(2.2, 3.0, drop) + limp * 0.8;
+      } else if (poiseAir > 0) {
+        if (isCirrus) {
+          ax = mix(hx, base.x + (near ? 2.2 : -1.6), poiseAir * 0.75);
+          ay = mix(hy, base.y + (near ? 0.4 : -0.8), poiseAir * 0.75);
+          out = poiseAir * 1.4;
+        } else if (isFlare) {
+          ax = mix(hx, base.x + (near ? 1.8 : 1.1), poiseAir * 0.65);
+          ay = mix(hy, base.y + (near ? -0.3 : 0.2), poiseAir * 0.65);
+          out = poiseAir * 0.6;
+        }
       }
       const x = ax + (a.hand.x - ax) * a.pin;
       const y = ay + (a.hand.y - ay) * a.pin;
       const reach = clamp(Math.hypot(a.hand.x - a.sh.x, a.hand.y - a.sh.y) / A, 0, 1);
       // Hands close toward the middle line in guard and at full reach; hanging arms stay wide.
       const z = base.z * (0.45 + 0.5 * clamp(-rise * 2, 0, 1)) * (1 - 0.35 * reach * a.pin) + SGN[s] * (0.35 + out * (1 - a.pin));
-      targets[s] = new V(x, y, z);
+      const relaxed = this.mats.flame ? calm * (1 - mo.ready) * (1 - a.pin) : 0;
+      const hand = new V(x - relaxed * (near ? .53 : .08), y - relaxed * .42, z + SGN[s] * relaxed * .59);
+      const idle = calm * (1 - mo.ready) * (1 - a.pin);
+      if (this.mats.cloud) {
+        hand.z += SGN[s] * idle * .94;
+        hand.x -= idle * (near ? 1.22 : .3);
+        hand.y -= idle * .28;
+      }
+      if (this.mats.mask) {
+        hand.x += idle * (near ? -.66 : 2.94);
+        hand.y += idle * (near ? 0 : 2.15);
+        hand.z += SGN[s] * idle * .7;
+      }
+      targets[s] = hand;
       // Once a fist has been at the game's point, it starts back from there, also when a hit cuts the blow short.
       if (a.pin > 0) {
-        mo.put('hx' + s, x - base.x);
-        mo.put('hy' + s, y - base.y);
+        mo.put('hx' + s, hand.x - base.x);
+        mo.put('hy' + s, hand.y - base.y);
       }
     }
     if (even > 0 && pinN + pinF === 0) {
@@ -912,7 +1174,7 @@ export class HumanBody {
     let headTilt = flat.t + flat.h;
     // The face is turned partly to the camera, so its expression can be read. The eyes make up the difference.
     let faceYaw = clamp(-38 + chestYaw * 0.15, -50, -26);
-    const watch = calm > 0.5 ? 0.85 : /^(idle|walk|crouch|shield|runBrake|land|landLag)$/.test(f.state) ? 0.7 : /^(run|dash|air|jumpSquat)$/.test(f.state) ? 0.35 : 0;
+    const watch = calm > 0.5 ? 0.85 : /^(idle|walk|crouch|shield|runBrake|land|landLag)$/.test(f.state) ? 0.7 : /^(run|dash|air|jumpSquat)$/.test(f.state) ? (isCustom ? 0.55 : 0.35) : (isCustom && mo.active > 0 ? 0.4 : 0);
     if (foe && foe.state !== 'dead' && watch > 0) {
       const dx = (foe.x - f.x) * f.facing;
       const up = Math.atan2(foe.y - f.y, Math.abs(dx) + 6) / DEG;
@@ -958,9 +1220,13 @@ export class HumanBody {
       world['arm' + s] = turn(u0, n0, new V().subVectors(ik.mid, sh), ik.n);
       world['fore' + s] = turn(f0, n0, new V().subVectors(ik.end, ik.mid), ik.n);
       const fd = new V().subVectors(ik.end, ik.mid).normalize();
-      // Turn the fist over as the arm straightens (palm down at the end of a punch).
+      // Style-authentic wrist pronation & palm alignment at full strike extension
       const straight = smooth((gap - 0.6) / 0.38);
-      const roll = SGN[s] * (straight * 38 - 12);
+      const roll = isCirrus
+        ? SGN[s] * (straight * 12 - 22) // crisp Wing Chun vertical open-palm alignment
+        : isVeil
+          ? SGN[s] * (straight * 24 - 8) // heavy grounded Bajiquan palm-heel/forearm alignment
+          : SGN[s] * (straight * (isFlare ? 48 : 38) - 12); // sharp boxer pronation
       world['twist' + s] = new THREE.Quaternion().setFromAxisAngle(fd, roll * 0.5 * DEG).multiply(world['fore' + s]);
       world['hand' + s] = new THREE.Quaternion().setFromAxisAngle(fd, roll * DEG).multiply(world['fore' + s]);
       for (const b of ['fore', 'twist']) {
@@ -1017,7 +1283,7 @@ export class HumanBody {
     this.lastWide = cos;
     // All three angles are set each time: show() may have left the same pose written in another way.
     this.spin.rotation.set(0, this.half * Math.acos(cos), tilt);
-    this.model.position.set(-px, -py, 0);
+    this.model.position.set(-px, -py + float * (1.53 + .15 * mo.drift(150, 8)), 0);
     this.spin.position.y = mix(py, Math.max(py - 0.55, 1.25), flatOut);
     this.root.position.set(f.x, f.y, 0);
     // The game flips a fighter in one step. Here they turn around: from the old side, past the camera, to the new one.

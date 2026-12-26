@@ -13,6 +13,79 @@ Where every outside file in `src/assets/rooftop/` comes from. All are CC0 (publi
 
 The outfits are original: colors, sleeve bands, the flame on the back, wear and dust are painted by `tools/rooftop/build_fighter.py`. Two shoe models from the pack (`shoes05`, `shoes06`) show real brand marks, so they are not used. A community glove model was also rejected: its pack lists CC0, but the file itself says AGPL3.
 
+## The three portraits
+
+On 2026-12-25 the owner clarified that each picture describes a separate fighter. The first attempt mixed a human face, flower and loose clothing. That obscured the first portrait's defining feature, the uninterrupted transition from a blank black face to fire. The flower is out. The owner added a trench coat to the first design.
+
+| Part | Source | Author | License |
+|---|---|---|---|
+| Flare on Wraith, body, joints, face and eye controls, boots | MakeHuman base and system pack above, including shoes02 | MakeHuman team | CC0 1.0 |
+| Flare's head, fire, ear shapes, coat, belt, hardware, glove finish and collar | tools/rooftop/flare.py, tools/rooftop/tailor.py and src/rooftop/flare.ts | This project | Original, private project rights retained |
+| Cloth and leather surface detail | Poly Haven denim_fabric_04 and leather_white, listed below | colormass, Rico Cilliers and Rob Tuytel | CC0 1.0 |
+| Three private design references | Supplied locally by the owner | Creators unknown | No redistribution rights assumed. Used for visual comparison only. |
+
+### Compare a revision
+
+Keep the source pictures under `references/`. Git ignores this folder and the development server denies access to it. The model builder never reads the pictures. The comparison page opens from disk and links to the selected picture.
+
+1. Run `npm run dev` on port 5222. Run `node tools/rooftop/compare.ts wraith references/photo.jpg pass-1` with the actual local filename.
+2. Open `out/wraith/pass-1/index.html`. Compare the outline and proportions before the colors. Then check the light and dark areas, garment texture and small details.
+3. Compare the two poses 40 frames apart. Check the front, back and attack for gaps. Change one part and repeat with a fresh pass name. Keep both pages for comparison.
+4. Run `npm run rooftop` to build the game and start the preview on port 4222. Open `http://localhost:4222/?rooftop&char=wraith&foe=blaze` for the match.
+
+### Flare
+
+The first picture has an unbroken black face, blue and cyan at the brow, a broad white center and a warm red edge below a dark blue crest. The fire leans back. A glossy collar catches narrow reflections. The first cut cropped the crest and exposed the shoulder under the collar. The latest cut follows the scalp into the fire, hides the covered body and divides the coat at the front and back. Each side follows the nearest thigh. The cloth can still cross a leg in deep bends.
+
+Append `--flare` to the fighter build command below. The builder reports 56,876 triangles, including 8,580 for the hidden face and eyes. The game draws 48,296 body triangles and six more for the three glowing areas. The model keeps Blaze's 22 bone names, resting positions and 11 face controls. Effort, pain and shouting raise the flame. The eyes and mouth stay hidden.
+
+On 2026-12-25 the owner marked the front view as too broad and awkward. The feet lined up and a fist overlapped the hip. The revision narrows the coat, sleeves and legs. Wraith stands straighter with the feet apart and the hands clear of the belt. The glow around the head, light on the fabric and flames around both fists come from this project's original code in `src/rooftop/flare.ts`. The first glow washed out the hands. The revised flames leave a dark center over each fist. They have no hit areas. Compare the front and attack in `coat-2` and `aura-4` under `out/wraith/`.
+
+The second front view on 2026-12-25 still looked too broad at the shoulders. Wraith now draws with the shoulders closer to the neck, narrower sleeves, longer legs and a longer torso. The first taller cut left pointed sleeve tops. The revised seams tuck into the coat. The comparison in `out/wraith/stance.html` scales the earlier picture by 0.985 / 1.1 to match the new camera. The exported rest pose stays the same. The taller silhouette extends above the original hit area. On 2026-12-25 the owner asked for slightly wider shoulders on the taller version. The shoulder joints and upper coat moved outward together. Height and waist stayed the same. Compare the two front views in `out/wraith/shoulders.html` or see all poses in `out/wraith/tall-3/index.html`.
+
+### Flare's ranged attacks
+
+On 2026-12-25 the owner approved the wider shoulders and specified a projectile fighter. Wraith already throws grenades, guides a missile, fires a mortar and plants a charge. The new art changes how those four attacks look on the rooftop. Missiles and mortar shells trail fire. Grenades and planted charges have a blue glow and a blinking fuse. The first live missile check ended when Blaze hit Wraith during startup. With the fighters spaced apart, the preview showed all four projectiles. The screenshots are in `out/sspecial.jpg`, `out/nspecial.jpg`, `out/usmash.jpg` and `out/dspecial.jpg`.
+
+### Cirrus and Veil
+
+I chose Talos for the floating cloud because he can sustain flight. I chose Granite for the violet silhouette because his heavy stance suits the wide trousers. Both keep their existing moves. Add either `--cirrus` or `--veil` to the fighter build command below.
+
+| Part | Source | Author | License |
+|---|---|---|---|
+| Fire trails, glowing projectiles and fuse | src/rooftop/flare-shot.ts | This project | Original, private project rights retained |
+| Bodies, joints, hidden face and eye shapes, bare hands and feet, Cirrus skin and Veil boots | MakeHuman base and system pack above, young_lightskinned_male_diffuse.png, low-poly eyes and shoes02 | MakeHuman team | CC0 1.0 |
+| Cloud shapes, pink wisps, knotted sash, both outfits, mask, shifting violet edge and color gradients | tools/rooftop/portraits.py, tools/rooftop/tailor.py and src/rooftop/portraits.ts | This project | Original, private project rights retained |
+| Cloth weave and leather grain | Poly Haven denim_fabric_04 and leather_white in the city assets below | colormass, Rico Cilliers and Rob Tuytel | CC0 1.0 |
+
+Cirrus wears a loose cream shirt and cropped charcoal trousers. The first pass hid a hand and left flat ends on the legs. The arms now fall clear of the sash. Pink wisps connect the knees and feet. At rest he floats, so the visible feet can sit above the game's ground contact. The low camera hid the feet behind the viewer floor. The comparison now uses a plain blue background for that angle. Check `out/talos/cloud-4/index.html`.
+
+Veil has a smooth black head, broad white sleeves and wide black trousers. The first pass turned the cuffs purple. The next filled both legs with bright violet. The final version shades the cuffs separately and draws the glow around the trouser edges. Check `out/granite/violet-3/index.html`.
+
+All three models keep the 22 original joints and 11 named expression and gaze controls. The faces stay hidden. The builder's triangle totals agree with the exported index counts divided by three. Cirrus has 55,330 triangles including 8,718 hidden ones. Veil has 29,604 including 8,718 hidden ones. Five extra copies of the 2,392 trouser triangles add 11,960, bringing Veil to 32,846 visible triangles. These counts exclude shadow passes. The checks cover selected poses and matches. They do not cover every animation frame.
+
+### Hyper-realistic polish (`hyper-4`)
+
+On 2026-12-25 the owner asked to push all three custom fighters even further toward realism. Blaze remains unchanged.
+
+- **Shared PBR baking & sculpting (`tools/rooftop/bake_pbr.py`)** generates isotropic 1024×1024 normal + ORM (R=AO, G=Roughness, B=Metalness) WebP maps without periodic stripe patterns (`flare-coat-{normal,orm}.webp`, `cirrus-cloth-{normal,orm}.webp`, `veil-cloth-{normal,orm}.webp`), extracts smoothed faceless MakeHuman head/ear/neck anatomy (CC0 1.0 base) with eyelid/mouth openings sealed and 45 Taubin iterations applied to the front facial mask while preserving skull/jaw/ears, and projects smooth-min (metaball) SDF lobe unions into watertight crease-free cloud and flame meshes.
+- **Flare (`wraith`, `flare.glb`)** has 59,466 triangles (including 8,580 hidden face/eyes, 8,846 for real smoothed MakeHuman `obsidianHead`, 7,344 for lower, wider backward-sweeping SDF `flame` with `k=0.28`, and 3,648 for `flameShell1`). Coats and lapels combine baked wool twill/tension-AO maps with high-frequency `denim_fabric_04` micro-weave (CC0 1.0, colormass & Rico Cilliers). `obsidianHead` shares the flame's 3D FBM height/color ramp for a seamless cyan-to-white brow transition.
+- **Cirrus (`talos`, `cirrus.glb`)** has 49,886 triangles (including 8,718 hidden face/eyes, 9,672 for the crisp billowing SDF cumulus `cloud` with `k=0.22`, 4,536 for `cloudMist`, 1,960 for `cloudWisp`, and 3,304 for `mist`). Unpinched MakeHuman shins dissolve organically in the `skin` shader via 3D FBM alpha-discard with an incandescent magenta burn rim, paired with body-UV `cirrus-skin.webp` and `cirrus-skin-normal.webp` (MakeHuman CC0 1.0 scans + procedural pores and charcoal markings) and baked raw-linen slub PBR maps.
+- **Veil (`granite`, `veil.glb`)** has 34,256 triangles (including 8,718 hidden face/eyes and 8,380 for the real smoothed MakeHuman oval `mask`; five grainy translucent `violet` aura layers add 14,040, bringing visible drawn triangles to 39,578). Features a clean minimalist ivory-white silk kimono top (no floating collar strips), slimmed hands inside wider/longer kimono sleeves, and baked raw-silk / subtle-drape PBR maps paired with high-frequency micro-weave.
+- **Locomotion & biomechanics (`src/rooftop/motion.ts`, `src/rooftop/human.ts`)**: Flare sprints with a low-center athletic lean and tight boxer arm pump; Cirrus floats through both walks and wire-fu wind-glide sprints with swept-back balance arms; Veil uses a heavy low *suriashi* / Bajiquan charge with sweeping kimono sleeves. All three add rear-foot martial pivots on active forward strikes, cascading spine whip lag, style-authentic wrist alignment, and opponent-locked head stabilization.
+
+All three models preserve Blaze's 22 bones, bind pose, and 11 morph targets. Compare reports are in `out/wraith/hyper-4/index.html`, `out/talos/hyper-4/index.html`, and `out/granite/hyper-4/index.html`; live-match captures are in `out/live-wraith-blaze.jpg` and `out/live-talos-granite.jpg`.
+
+### Elemental attacks, particles, and move choreography
+
+On 2026-12-25 all three custom fighters received original elemental attack VFX (`src/rooftop/attack-fx.ts`), character-matched 3D rooftop particles and dynamic point lighting (`src/rooftop/particles.ts`), and precision 3D signature move choreography (`src/rooftop/human.ts`). All effects read simulation state and events only; Blaze, maps, `src/sim/`, `src/characters/`, and `tests/` remain unchanged.
+
+- **Flare (`wraith`)**: electric-cyan/cobalt/magenta fire slash ribbons, roaring forward `fsmash` plasma blast cone with expanding shockwave rings, upward `usmash` plasma column, twin downward `uspecial` jet plumes, casting-hand ignition halos, blue-cyan-magenta `blast` detonations, and double-palm thrust choreography.
+- **Cirrus (`talos`)**: sunlit-cream and rose-pink wind ribbons, helical magenta-white `ray`/`superRay` beams, spinning pink-cream `top` cloud cyclone orbs, pink-white `fsmash` lightning burst, orbiting `sspecial`/`dsmash` cyclone rings, cloud-head `nspecial` charge flash, hovering `uspecial` vortex rings, and Bagua double-palm / spinning palm choreography.
+- **Veil (`granite`)**: sumi-e ink-black and electric-violet slash arcs, billowing obsidian-violet `magma` shadow-flames, massive `fsmash`/`usmash` obsidian-violet crescent shockwaves, whirling `uspecial` shadow vortex, vertical `dspecial` plunge streak, twin-sided ground-rupturing landing shockwaves, and rooted Bajiquan coil/snap choreography.
+
+Showcase captures are in `out/atk-flare-fsmash.jpg`, `out/atk-flare-special.jpg`, `out/atk-cirrus-beam.jpg`, `out/atk-cirrus-smash.jpg`, `out/atk-veil-smash.jpg`, and `out/atk-veil-breath.jpg`.
+
 ## Roof
 
 | Part | Source | Author | License |

@@ -11,7 +11,7 @@ import type { Match } from '../sim/match.ts';
 import { type Joints, computeJoints } from '../sim/rig.ts';
 import type { SimEvent } from '../sim/types.ts';
 import { type City, buildCity, buildSky } from './city.ts';
-import { HumanBody, humanState, loadHuman } from './human.ts';
+import { HumanBody, humanState, loadHuman, modelIds } from './human.ts';
 import { type Rig, sunset } from './light.ts';
 import { PRESETS, type Preset, rooftop } from './mode.ts';
 import { Fantasy } from './fantasy/fantasy.ts';
@@ -51,21 +51,24 @@ class Actor {
 
   update(m: Match, t: number): void {
     const f = this.f;
-    // Blaze wears the new body once it has loaded. Anyone else, or a failed load, keeps the original.
+    // Blaze and the three custom fighters wear the new body once loaded. Vesper has its own lamp body. Anyone else, or a failed load, keeps the original.
     if (f.char.id === 'vesper') {
       if (!this.lamp) this.root.add((this.lamp = new VesperBody(f, LAMP_BOOST[rooftop.city])).root);
-    } else if (f.char.id === 'blaze' && humanState === 'ready') {
-      if (!this.human) {
-        this.human = new HumanBody(f);
-        this.root.add(this.human.root);
-        if (this.old) this.old.root.visible = false;
-        if (this.old) this.root.remove(this.old.root);
-        this.old = null;
+    } else {
+      const state = humanState(f.char.id);
+      if (state === 'ready') {
+        if (!this.human) {
+          this.human = new HumanBody(f);
+          this.root.add(this.human.root);
+          if (this.old) this.old.root.visible = false;
+          if (this.old) this.root.remove(this.old.root);
+          this.old = null;
+        }
+      } else if (!this.old && !this.human && state === 'fallback') {
+        this.old = new FighterView(f);
+        this.old.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true; });
+        this.root.add(this.old.root);
       }
-    } else if (!this.old && !this.human && (f.char.id !== 'blaze' || humanState === 'failed')) {
-      this.old = new FighterView(f);
-      this.old.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true; });
-      this.root.add(this.old.root);
     }
     // The nearest other fighter still in the match: the one to keep an eye on.
     let foe: Fighter | null = null;
@@ -148,7 +151,7 @@ export class RooftopWorld {
   private blobTex: THREE.Texture;
 
   constructor(under: HTMLCanvasElement) {
-    void loadHuman();
+    for (const id of modelIds) void loadHuman(id);
     this.canvas = document.createElement('canvas');
     this.canvas.id = 'rooftop3d';
     this.canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;display:none;';
@@ -181,7 +184,7 @@ export class RooftopWorld {
   }
 
   get ready(): boolean {
-    return (humanState === 'ready' || humanState === 'failed') && (this.neon ? this.neon.ready : roofLoaded);
+    return modelIds.every(id => humanState(id) !== 'loading') && (this.neon ? this.neon.ready : roofLoaded);
   }
 
   /** Facts for the speed test. */
@@ -317,7 +320,7 @@ export class RooftopWorld {
     const hidden: THREE.Object3D[] = [];
     const cut: THREE.Object3D[] = [];
     this.scene.traverse((o) => {
-      if (!o.visible && !/^hair/.test(o.name)) { hidden.push(o); o.visible = true; }
+      if (!o.visible && !/^(hair|hidden)/.test(o.name)) { hidden.push(o); o.visible = true; }
       // What lies outside the first view is sent too, or it would arrive in the middle of the fight.
       if (o.frustumCulled) { cut.push(o); o.frustumCulled = false; }
     });
