@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build Instinct into one HTML file and install a launcher at ~/Applications/Instinct.app.
+# Build Instinct (one page, and a folder of big files that it reads when it needs them) and install a launcher at ~/Applications/Instinct.app.
 # The launcher opens the game full screen in its own Chrome window (Exit game in the menus, or Cmd+Q, quits).
 # Run again after any change to update the installed game.
 set -euo pipefail
@@ -23,6 +23,7 @@ done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/Instinct.icns"
 
 # The game itself travels inside the app, so it keeps working if the repo moves.
+cp -R dist/data "$APP/Contents/Resources/data"
 cp dist/index.html "$APP/Contents/Resources/index.html"
 
 cat > "$APP/Contents/Info.plist" <<'PLIST'
@@ -116,6 +117,8 @@ chmod +x "$APP/Contents/MacOS/instinct"
 # An older copy also sits in /Applications (the one Spotlight and the Dock open). Keep its game
 # file, launcher and icon the same, or it goes on opening the old game.
 if [ -d "/Applications/Instinct.app/Contents/Resources" ]; then
+  rm -rf "/Applications/Instinct.app/Contents/Resources/data"
+  cp -R dist/data "/Applications/Instinct.app/Contents/Resources/data"
   cp dist/index.html "/Applications/Instinct.app/Contents/Resources/index.html"
   cp "$APP/Contents/MacOS/instinct" "/Applications/Instinct.app/Contents/MacOS/instinct"
   cp "$APP/Contents/Resources/Instinct.icns" "/Applications/Instinct.app/Contents/Resources/Instinct.icns"

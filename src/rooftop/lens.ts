@@ -2,6 +2,7 @@
 // small camera of its own. The ring and the pointer around it are drawn by the 2D renderer.
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
+import { type Part, sheet } from './warmup.ts';
 
 /** Where a window stands: which fighter, its middle as a share of the screen, its size in heights, and 0 to 1 while it opens. */
 export interface Lens { i: number; x: number; y: number; r: number; k: number }
@@ -44,6 +45,10 @@ export class LensView {
       fragmentShader: 'uniform vec3 uTop, uLow; varying float y; void main(){ gl_FragColor = vec4(mix(uLow, uTop, smoothstep(-0.7, 0.8, y)), 1.0); }',
       depthTest: false, depthWrite: false, toneMapped: false,
     }));
+  }
+
+  parts(): Part[] {
+    return [{ what: sheet(this.back.material as THREE.Material), to: this.target }, { what: sheet(this.mat), to: null }];
   }
 
   /** Draw one window over the finished picture. */

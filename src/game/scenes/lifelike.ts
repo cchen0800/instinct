@@ -5,6 +5,7 @@ import { charById } from '../../characters/index.ts';
 import { GUIDES } from '../../characters/guides.ts';
 import { rooftop } from '../../rooftop/mode.ts';
 import { MAPS, Menu, type City, type Page, type Pair, type Readout, type Row, type Table } from '../../rooftop/menu.ts';
+import { warmWords } from '../../render/hud.ts';
 import { stageById } from '../../sim/stage.ts';
 import type { App, Scene } from '../app.ts';
 import { Battle } from '../battle.ts';
@@ -55,6 +56,8 @@ export class LifelikeScene implements Scene {
   private result: Table | null = null;
   private title = '';
   private waited = 0;
+  /** Steps that a menu has been up. */
+  private shown = 0;
 
   constructor(app: App, direct: boolean, make: Make) {
     this.direct = direct;
@@ -369,6 +372,11 @@ export class LifelikeScene implements Scene {
       if (this.training && this.at === 'fight') this.menu.readout(this.numbers(app));
       if (this.at === 'fight' && !this.result && this.battle.m.phase === 'end') this.count(this.battle);
       return;
+    }
+    // Switching the sound on takes a tenth of a second. Here it does not hold up the first key press.
+    if (++this.shown === 25) {
+      audio.unlock();
+      warmWords(app.r.dpr);
     }
     this.menu.readout(null);
     this.lobby?.tick(app.input, app.r);

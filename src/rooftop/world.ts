@@ -15,7 +15,9 @@ import { PocketBody } from '../render3d/pocket-body.ts';
 import { RobBody } from '../render3d/rob-body.ts';
 import { VesperBody } from '../render3d/vesper-body.ts';
 import type { Fighter } from '../sim/fighter.ts';
-import type { Match } from '../sim/match.ts';
+import { Match } from '../sim/match.ts';
+import { charById } from '../characters/index.ts';
+import { knowledgeOf } from '../sim/ai/knowledge.ts';
 import { type Joints, armLen, basePose, compileAnim, computeJoints, legLen, sampleAnim } from '../sim/rig.ts';
 import type { SimEvent } from '../sim/types.ts';
 import { type City, buildCity, buildSky } from './city.ts';
@@ -25,7 +27,9 @@ import { PRESETS, type Preset, rooftop } from './mode.ts';
 import { Fantasy } from './fantasy/fantasy.ts';
 import { Neon } from './neon/neon.ts';
 import { Particles } from './particles.ts';
-import { type Roof, buildRoof, roofLoaded } from './roof.ts';
+import { type Roof, buildRoof } from './roof.ts';
+import { picturesComing } from './files.ts';
+import { type Part, Warmup } from './warmup.ts';
 import { stageById } from '../sim/stage.ts';
 
 /** Wider than the original's 14 degrees, for depth between the layers of the city. */
@@ -53,6 +57,10 @@ function startSharp(): number {
 }
 
 class Actor {
+  /** Which body and which set of colors this is. */
+  get key(): string {
+    return this.f.char.id + (Math.max(0, this.f.char.palettes.indexOf(this.f.palette)) % 2);
+  }
   readonly root = new THREE.Group();
   private human: HumanBody | null = null;
   private old: FighterView | null = null;
@@ -210,7 +218,10 @@ export class RooftopWorld {
   private blobTex: THREE.Texture;
 
   constructor(under: HTMLCanvasElement) {
-    for (const id of modelIds) void loadHuman(id);
+    // A test that moves the game by hand gets every body before the first step, so the same steps always draw the same.
+    if (this.byHand) for (const id of modelIds) void loadHuman(id);
+    // The neon city uses Blaze's body for the people in its shops and for the figure of light.
+    else if (rooftop.city === 'neon') void loadHuman();
     this.canvas = document.createElement('canvas');
     this.canvas.id = 'rooftop3d';
     this.canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;display:none;';
@@ -240,11 +251,100 @@ export class RooftopWorld {
     g.fillStyle = gr;
     g.fillRect(0, 0, 64, 64);
     this.blobTex = new THREE.CanvasTexture(c);
+    this.warmup = new Warmup(this.gl);
+    // Pictures live only on the graphics chip. If the system ever takes them back, start over.
+    this.canvas.addEventListener('webglcontextrestored', () => location.reload());
     (globalThis as unknown as { __rooftop: RooftopWorld }).__rooftop = this;
   }
 
+  /** A test page moves the game by hand (?step). Then everything is loaded and warmed up in one go. */
+  private byHand = /[?&]step/.test(location.search);
+  private warmup!: Warmup;
+
+  /** The map's files and the bodies of the fighters in the match are here. */
+  private get loaded(): boolean {
+    if (picturesComing() || (this.neon && !this.neon.ready)) return false;
+    if (this.byHand) return modelIds.every((id) => humanState(id) !== 'loading');
+    return (rooftop.city !== 'neon' || humanState('blaze') !== 'loading') && !!this.match && this.match.fighters.every((f) => humanState(f.char.id) !== 'loading');
+  }
+
+  /** The picture can be shown, and the fight will run without a hitch. */
   get ready(): boolean {
-    return modelIds.every(id => humanState(id) !== 'loading') && (this.neon ? this.neon.ready : roofLoaded);
+    return this.byHand ? this.loaded : this.stage === 'done';
+  }
+
+  /** How far the map and its fighters are. Each picture asked for moves the work on by a few milliseconds. */
+  private stage: 'load' | 'plan' | 'send' | 'build' | 'draw' | 'wait' | 'done' = 'load';
+  /** Fighters whose pictures and programs the graphics chip already has: their name and their colors. */
+  private known = new Set<string>();
+
+  /** One small portion of getting ready. The menu's still picture covers the screen meanwhile. */
+  private prepare(): void {
+    if (this.stage === 'load') {
+      this.warmup.work(this.cam, 8);
+      if (this.loaded) this.stage = 'plan';
+    }
+    else if (this.stage === 'plan') {
+      // What a CPU player knows about the moves is worked out once for each fighter. Better here than at the first step.
+      for (const a of this.actors) knowledgeOf(a.f.char);
+      // The bodies stand on the stage by now, so everything that will be drawn is in the scene.
+      this.fx.prime();
+      const to = this.neon ? this.neon.post.main : null;
+      const parts: Part[] = [{ what: this.scene, to }, ...this.lens.parts(), ...this.far.parts(), ...this.glass.parts(), ...(this.neon?.post.parts() ?? [])];
+      // The two side views draw the bodies to a picture of their own. On the Rooftop the main view goes straight to the screen.
+      if (!to) for (const a of this.actors) parts.push({ what: a.root, to: this.aside });
+      this.warmup.plan(parts, this.scene);
+      this.warmup.planShadows(this.scene, this.scene, this.aside);
+      this.stage = 'send';
+    } else if (this.stage === 'send' && this.warmup.work(this.cam, 8)) this.stage = 'build';
+    else if (this.stage === 'build' && this.warmup.built() && (!this.neon || this.neon.settle())) {
+      this.warmUp();
+      this.warmup.mark();
+      this.stage = 'draw';
+    } else if (this.stage === 'draw' && this.warmup.drawn()) {
+      for (const a of this.actors) this.known.add(a.key);
+      this.settle = 3;
+      this.times.length = 0;
+      this.stage = 'done';
+    }
+  }
+  private aside = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
+
+  /** The other fighters are loaded and sent over while a menu is up, so picking one shows it at once. */
+  private spare: { id: string; match: Match | null; at: number } | null = null;
+  private spares: string[] = [...modelIds, 'vesper', 'talos', 'pocket'];
+  private readonly kept: Actor[] = [];
+  /** Pictures to wait before going on: someone who is choosing fighters gets the whole Mac. */
+  private quiet = 45;
+  private loadSpares(t: number): void {
+    if (this.quiet-- > 0) return;
+    const s = this.spare;
+    if (!s) {
+      const id = this.spares.shift();
+      if (id && !(this.known.has(id + 0) && this.known.has(id + 1))) {
+        void loadHuman(id);
+        this.spare = { id, match: null, at: 0 };
+      }
+      return;
+    }
+    if (humanState(s.id) === 'loading') return;
+    if (!s.match) {
+      const char = charById(s.id);
+      knowledgeOf(char);
+      s.match = new Match({ stage: stageById('skyline'), players: [0, 1].map((i) => ({ char, palette: i, team: i, cpu: 0, name: '' })), stocks: 1, time: 0, teams: false, seed: 1 });
+    } else if (s.at < 2) {
+      // One body in each set of colors. They are kept, so the programs stay built.
+      const a = new Actor(s.match.fighters[s.at++], this.blobTex);
+      a.update(s.match, t);
+      this.kept.push(a);
+      const parts: Part[] = [{ what: a.root, to: this.neon ? this.neon.post.main : null }];
+      if (!this.neon) parts.push({ what: a.root, to: this.aside });
+      this.warmup.plan(parts, this.scene);
+      this.warmup.planShadows(a.root, this.scene, this.aside);
+    } else if (this.warmup.work(this.cam, 3) && this.warmup.built()) {
+      this.known.add(s.id + 0).add(s.id + 1);
+      this.spare = null;
+    }
   }
 
   /** Facts for the speed test. */
@@ -389,12 +489,16 @@ export class RooftopWorld {
     this.slams.clear();
     this.fx.clear();
     this.warm = false;
+    if (this.byHand) return;
+    this.quiet = 45;
+    for (const f of m.fighters) void loadHuman(f.char.id);
+    if (this.stage !== 'done' || !this.actors.every((a) => this.known.has(a.key))) this.stage = 'load';
   }
 
   private warm = false;
   /** Build every shader and send every picture to the graphics card before the fight, so the first hit does not stutter. */
   private warmUp(): void {
-    if (this.warm || !this.ready) return;
+    if (this.warm || !this.loaded) return;
     this.warm = true;
     this.fx.prime();
     const hidden: THREE.Object3D[] = [];
@@ -404,7 +508,6 @@ export class RooftopWorld {
       // What lies outside the first view is sent too, or it would arrive in the middle of the fight.
       if (o.frustumCulled) { cut.push(o); o.frustumCulled = false; }
     });
-    this.gl.compile(this.scene, this.cam);
     if (this.neon) this.neon.render(this.cam, 100, 0, true);
     else this.gl.render(this.scene, this.cam);
     if (this.actors[0]) this.lens.draw(this.gl, this.scene, this.actors[0].root, 0, 0, { i: 0, x: -9, y: -9, r: 0.01, k: 0 }, 1);
@@ -526,7 +629,8 @@ export class RooftopWorld {
   }
 
   render(m: Match, cam: Camera, w: number, h: number, t: number): void {
-    this.pace();
+    // Pictures that come late while a map loads say nothing about how sharp this Mac can draw it.
+    if (this.ready) this.pace();
     if (this.match !== m) this.setMatch(m);
     // At z = 0, where the fight is, the view must match the 2D camera to the pixel. The lens itself
     // sits higher and looks straight ahead: the picture is cut off-center, so the roof's surface
@@ -562,7 +666,13 @@ export class RooftopWorld {
     }
     if (k === null) this.limbs(t);
     this.smear(vh, cam.sx / cam.zoom, cam.sy / cam.zoom);
-    this.warmUp();
+    if (this.byHand) this.warmUp();
+    else if (this.stage !== 'done') return void this.prepare();
+    else if (rooftop.menu && (this.spare || this.spares.length)) {
+      this.loadSpares(t);
+      // Pictures that come late now are the loading's fault, not a reason to draw less sharply.
+      this.times.length = 0;
+    }
     const ago = k === null ? 0 : 1 - k;
     this.fx.draw(ago);
     this.shields.show(m, t, ago);

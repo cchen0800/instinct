@@ -111,7 +111,21 @@ export class Renderer {
   koColor = '#ff3b4e';
   private matchRef: Match | null = null;
   /** The 3D view of the stage and fighters, or null if WebGL is missing. The 2D canvas draws on top. */
-  world: World3D | null = null;
+  /** On the lifelike maps it is made only if it is asked for: it is a second 3D view with its own share of the graphics memory. */
+  get world(): World3D | null {
+    if (this.made === undefined) {
+      try {
+        this.made = new World3D(this.canvas);
+        this.made.resize(this.W, this.H, this.dpr);
+      } catch {
+        this.made = null;
+      }
+    }
+    return this.made;
+  }
+  private made: World3D | null | undefined;
+  /** The lifelike view is on its way, so nothing has to stand in for it. */
+  private coming = rooftop.on;
   /** The rooftop experiment's 3D view (?rooftop). Null in the normal game. */
   roof: RooftopWorld | null = null;
   /** Hides the damage cards, for the menu of the lifelike maps. */
@@ -129,19 +143,17 @@ export class Renderer {
     this.ctx = ctx;
     this.wctx = ctx;
     canvas.style.position = 'relative';
-    try {
-      this.world = new World3D(canvas);
-    } catch {
-      this.world = null;
-    }
     this.resize();
     if (rooftop.on) {
-      void import('../rooftop/world.ts')
-        .then(({ RooftopWorld }) => {
+      // The menu shows first. Building the map takes a fifth of a second, so it starts after that picture.
+      const shown = /[?&]step/.test(location.search) ? Promise.resolve() : new Promise<void>((ok) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(ok))));
+      void Promise.all([import('../rooftop/world.ts'), shown])
+        .then(([{ RooftopWorld }]) => {
           this.roof = new RooftopWorld(canvas);
           this.resize();
         })
-        .catch((e) => console.warn('Rooftop view did not start. The original look is used instead.', e));
+        .catch((e) => console.warn('Rooftop view did not start. The original look is used instead.', e))
+        .finally(() => (this.coming = false));
     }
     // Menus ask for the moving field of symbols behind them.
     field.draw = (t) => {
@@ -154,7 +166,7 @@ export class Renderer {
 
   /** Called before each screen draws. Only a match shows the 3D view; menus draw in 2D alone. */
   beginDraw(): void {
-    this.world?.show(false);
+    this.made?.show(false);
     this.roof?.show(false);
   }
 
@@ -164,7 +176,7 @@ export class Renderer {
     this.H = this.canvas.clientHeight || window.innerHeight;
     this.canvas.width = Math.round(this.W * this.dpr);
     this.canvas.height = Math.round(this.H * this.dpr);
-    this.world?.resize(this.W, this.H, this.dpr);
+    this.made?.resize(this.W, this.H, this.dpr);
     this.roof?.resize(this.W, this.H, this.dpr);
   }
 
@@ -346,6 +358,8 @@ export class Renderer {
       roof.flung = this.flung.places(this.seen.part);
       roof.pane = this.flung.pane(this.seen.part);
     }
+    // The menu's still picture covers the screen until the lifelike view is there.
+    if (!roof && this.coming && showsRooftop(m.stage.def.id)) return;
     const w3 = roof ?? this.world;
     const letters = !roof && !!w3 && isAscii();
     if (w3 && letters) {

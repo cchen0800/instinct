@@ -2,7 +2,6 @@
 // photographed valley and sky beyond. The same photo lights the scene. The walking surface, both ledges
 // and the moving slab come from the stage's own numbers.
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import aroundU from '../../assets/fantasy/around.webp?url';
 import cobC from '../../assets/fantasy/mossy_cobblestone-color.webp?url';
 import cobN from '../../assets/fantasy/mossy_cobblestone-normal.webp?url';
@@ -14,6 +13,7 @@ import viewU from '../../assets/fantasy/view.webp?url';
 import type { Match } from '../../sim/match.ts';
 import type { StageDef } from '../../sim/stage.ts';
 import type { Preset } from '../mode.ts';
+import { model, picture } from '../files.ts';
 import { Post } from '../neon/post.ts';
 import { Kit } from '../roof.ts';
 import { FRONT, LAND_END, NEAR_BACK, grass, groundMaterial, heightAt, land, shared } from './ground.ts';
@@ -34,6 +34,10 @@ export class Fantasy {
     this.post.lite = on;
     for (const g of this.fields) (g.geometry as THREE.InstancedBufferGeometry).instanceCount = Math.round(g.userData.all * (on ? 0.5 : 1));
   }
+  /** Nothing to photograph here: the surroundings are a picture. */
+  settle(): boolean {
+    return true;
+  }
   readonly post = new Post(4, { exposure: 1.62, bloom: 0.035, vignette: 0.3, color: 1.09, blur: 0.5, edge: 0.14 });
   private far = new THREE.Group();
   private slabs: THREE.Group[] = [];
@@ -47,16 +51,7 @@ export class Fantasy {
     gl.shadowMap.enabled = true;
     gl.shadowMap.type = THREE.PCFShadowMap;
     gl.info.autoReset = false;
-    const manager = new THREE.LoadingManager();
-    manager.onLoad = () => (this.ready = true);
-    manager.onError = (u) => console.warn('Fantasy land: a picture did not load', u.slice(0, 80));
-    const tex = (url: string, srgb = false) => {
-      const t = new THREE.TextureLoader(manager).load(url);
-      t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      t.anisotropy = 8;
-      if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-      return t;
-    };
+    const tex = (url: string, srgb = false) => picture(url, { srgb, repeat: true, now: true }).tex;
     let seed = 11;
     const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) >>> 8) / 16777216;
     const { x1, x2, top, bottom } = def.solids[0];
@@ -79,14 +74,15 @@ export class Fantasy {
       m.frustumCulled = false;
       this.far.add(m);
     }
-    const around = new THREE.TextureLoader(manager).load(aroundU, (t) => {
-      t.mapping = THREE.EquirectangularReflectionMapping;
+    const around = picture(aroundU, { srgb: true });
+    const lit = around.done.then((ok) => {
+      if (!ok) return;
+      around.tex.mapping = THREE.EquirectangularReflectionMapping;
       const pm = new THREE.PMREMGenerator(gl);
-      scene.environment = pm.fromEquirectangular(t).texture;
+      scene.environment = pm.fromEquirectangular(around.tex).texture;
       scene.environmentIntensity = 3.9; // the picture is stored at a quarter of its brightness
       pm.dispose();
     });
-    around.colorSpace = THREE.SRGBColorSpace;
     scene.background = new THREE.Color(0.2, 0.3, 0.42);
     scene.add(this.far);
 
@@ -208,7 +204,10 @@ export class Fantasy {
       scene.add(this.air);
     }
 
-    new GLTFLoader(manager).load(propsU, (g) => this.furnish(g.scene, rnd, x1, x2, dense));
+    const furnished = model(propsU)
+      .then((g) => this.furnish(g.scene, rnd, x1, x2, dense))
+      .catch((e) => console.warn('Fantasy land: the props did not load', e));
+    void Promise.all([lit, furnished]).then(() => (this.ready = true));
   }
 
   /** Carved marks along the slab's front edge, faintly lit. The shapes are made up here. */

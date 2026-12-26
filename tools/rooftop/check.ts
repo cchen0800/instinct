@@ -1,4 +1,4 @@
-// Checks the production build in real Chrome:   node tools/rooftop/check.ts <same|switch|pad|others|fallback|file|normal|menu|training|window|keys|swap>
+// Checks the production build in real Chrome:   node tools/rooftop/check.ts <same|switch|pad|others|fallback|file|normal|menu|training|window|keys|swap|built>
 import { chrome } from './chrome.ts';
 const what = process.argv[2];
 const base = process.env.URL_BASE ?? 'http://localhost:4219/';
@@ -30,7 +30,8 @@ if (what === 'switch') {
   await p.goto(`${base}?rooftop&seed=3&${process.env.EXTRA ?? ''}`);
   await ready();
   await new Promise((r) => setTimeout(r, 4200));
-  const vis = () => p.eval<string>(`[getComputedStyle(document.getElementById('rooftop3d')).display, getComputedStyle(document.getElementById('world3d')).display].join()`);
+  // The original 3D view is made only when it is first asked for. Until then it is not on the page, so not shown.
+  const vis = () => p.eval<string>(`['rooftop3d', 'world3d'].map((id) => { const c = document.getElementById(id); return c ? getComputedStyle(c).display : 'none'; }).join()`);
   say('starts on the roof', (await vis()) === 'block,none', await vis());
   const f0 = await p.eval<number>('app.scene.battle.m.frame');
   say('player is on the keyboard, foe is CPU Blaze', await p.eval(`app.scene.battle.devices[0] === 'kb' && app.scene.battle.cpus[1] !== null && app.scene.battle.m.fighters.every(f => f.char.id === 'blaze') && app.scene.battle.m.fighters[0].palette !== app.scene.battle.m.fighters[1].palette`));
@@ -220,6 +221,19 @@ if (what === 'window') {
     const step = Math.max(...r.open.map((k: number, i: number) => Math.abs(k - (r.open[i - 1] ?? 0))));
     say(`${city}: opens softly, stays on screen, closes again`, r.opening === 0 && r.inside === 0 && r.open.at(-1) > 0.95 && step < 0.3 && r.shut.at(-1) === 0 && r.at[0] - r.at[2] > 0 && r.at[1] - r.at[2] > 0, `biggest step ${step.toFixed(2)}`);
     say(`${city}: the old drawing is never used, and nothing new has to be prepared mid-fight`, r.old === 0 && r.built === 0, `${r.built} built`);
+  }
+  say('no browser errors', errs().length === 0, errs().join(' | '));
+}
+if (what === 'built') {
+  // Loaded the normal way, a whole match must not need one new program from the graphics chip: each costs a stutter.
+  // CITY=la tries one map only.
+  for (const [city, me, foe] of [['fantasy', 'wraith', 'glyph'], ['neon', 'vesper', 'cirrus'], ['la', 'nova', 'twenty']].filter(([c]) => !process.env.CITY || c === process.env.CITY)) {
+    await p.goto(`${base}?auto=8&level=8&seed=5&city=${city}&char=${me}&foe=${foe}`);
+    await ready();
+    const r = await p.eval<any>(`(() => { const all = () => __rooftop.gl.info.programs, had = new Set(all().map((x) => x.cacheKey)), b = app.scene.battle, late = []; let i = 0, kos = 0;
+      for (; i < 3000 && b.m.phase !== 'end'; i++) { app.tick(); app.draw(); for (const e of b.m.events) if (e.t === 'ko') kos++; for (const q of all()) if (!had.has(q.cacheKey)) { had.add(q.cacheKey); late.push(i + ' ' + q.name); } }
+      return { steps: i, kos, late }; })()`);
+    say(`${city}: nothing new has to be built during a match`, r.late.length === 0 && r.steps > 1000, `${r.steps} steps, ${r.kos} knock-outs ${r.late.slice(0, 4).join(', ')}`);
   }
   say('no browser errors', errs().length === 0, errs().join(' | '));
 }

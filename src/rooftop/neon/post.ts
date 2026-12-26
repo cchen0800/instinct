@@ -2,6 +2,7 @@
 // colors are pulled together. The picture is kept in full brightness range until the last step.
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
+import { type Part, sheet } from '../warmup.ts';
 
 const VERT = 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const mat = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: `varying vec2 v;\n${fragmentShader}`, uniforms, depthTest: false, depthWrite: false, toneMapped: false });
@@ -148,6 +149,10 @@ export class Post {
       this.down[i].setSize(Math.max(2, w >> (i + 1)), Math.max(2, h >> (i + 1)));
       this.up[i].setSize(Math.max(2, w >> (i + 1)), Math.max(2, h >> (i + 1)));
     }
+  }
+
+  parts(): Part[] {
+    return [...[this.pre, this.linM, this.aoM, this.aoBlur, this.blur, this.mixDof, this.downM, this.upM].map((m) => ({ what: sheet(m), to: this.half })), { what: sheet(this.last), to: null }];
   }
 
   private pass(gl: THREE.WebGLRenderer, m: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null): void {

@@ -3,6 +3,7 @@
 // the cuffs it swings. Threads keep their length, so when a knee or elbow bends the spare cloth has
 // nowhere to go and folds. The pattern comes from tools/rooftop/build_fighter.py.
 import * as THREE from 'three';
+import { bytes } from './files.ts';
 import url from '../assets/rooftop/cloth.bin?url';
 
 interface Pattern {
@@ -23,7 +24,7 @@ interface Pattern {
 let pattern: Pattern | null = null;
 
 export async function loadCloth(): Promise<void> {
-  const b = await (await fetch(url)).arrayBuffer();
+  const b = (await bytes(url)).buffer;
   const [n, ne, nb, corners, nnz, nf, nv] = new Uint32Array(b, 0, 7);
   let at = 28;
   const f = (k: number) => { const a = new Float32Array(b, at, k); at += k * 4; return a; };

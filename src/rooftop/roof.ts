@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Match } from '../sim/match.ts';
 import type { StageDef } from '../sim/stage.ts';
+import { picture } from './files.ts';
 import floorD from '../assets/rooftop/concrete_floor_worn-diffuse.webp?url';
 import floorN from '../assets/rooftop/concrete_floor_worn-nor_gl.webp?url';
 import floorR from '../assets/rooftop/concrete_floor_worn-rough.webp?url';
@@ -67,19 +68,9 @@ export class Kit {
   }
 }
 
-const manager = new THREE.LoadingManager();
-/** True once every concrete picture has arrived. Before that the roof would look too dark. */
-export let roofLoaded = false;
-manager.onLoad = () => (roofLoaded = true);
-// A missing picture must not hold up the fight.
-manager.onError = () => (roofLoaded = true);
-
 function load(url: string, srgb: boolean, rx = 1, ry = rx): THREE.Texture {
-  const t = new THREE.TextureLoader(manager).load(url);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  const t = picture(url, { srgb, repeat: true, now: true }).tex;
   t.repeat.set(rx, ry);
-  t.anisotropy = 8;
-  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
 

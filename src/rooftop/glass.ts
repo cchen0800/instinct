@@ -1,6 +1,7 @@
 // The screen as a pane of real glass. A body hits it from behind: it breaks into a web of pieces that each tilt, bend the
 // picture behind them and catch the light. Loose ones tumble toward you, and at the end the whole pane falls.
 import * as THREE from 'three';
+import type { Part } from './warmup.ts';
 
 const RAYS = 17;
 /** Steps after the hit when the pane begins to fall, and when nothing is left of it. */
@@ -136,6 +137,11 @@ export class Glass {
     const mesh = new THREE.Mesh(pane(), this.mat);
     mesh.frustumCulled = false;
     this.scene.add(mesh);
+  }
+
+  parts(): Part[] {
+    this.scene.userData.alone = true;
+    return [{ what: this.scene, to: null }];
   }
 
   /** Lay the broken pane over the finished picture. n: steps since the blow. x, y: where it landed, as shares of the screen. */

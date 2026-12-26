@@ -3,6 +3,7 @@
 // already out, and comes back when the rules say so. The last fighter out gets the plain burst, as the match is over.
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
+import { type Part, sheet } from './warmup.ts';
 import type { Match } from '../sim/match.ts';
 import type { SimEvent } from '../sim/types.ts';
 import { rgba } from '../render/colors.ts';
@@ -161,6 +162,10 @@ export class FarView {
       transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
     });
     this.quad = new FullScreenQuad(this.mat);
+  }
+
+  parts(): Part[] {
+    return [{ what: sheet(this.mat), to: null }];
   }
 
   draw(gl: THREE.WebGLRenderer, scene: THREE.Scene, body: THREE.Object3D, x: number, y: number, at: FarBody, aspect: number): void {

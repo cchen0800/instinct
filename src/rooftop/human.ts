@@ -9,7 +9,6 @@
 // Body frame: x forward (the way the fighter faces), y up, z toward the camera. The model's right
 // side is the near side. Lengths are game units unless a name ends in "0" (the model at rest).
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Fighter } from '../sim/fighter.ts';
 import { type Joints, type PoseN, type Pt, armLen, computeJoints, legLen } from '../sim/rig.ts';
@@ -20,6 +19,7 @@ import hideN from '../assets/neon/leather_white-normal.webp?url';
 import hideR from '../assets/neon/leather_white-rough.webp?url';
 import { rooftop } from './mode.ts';
 import { Cloth, loadCloth } from './cloth.ts';
+import { model as readModel, picture } from './files.ts';
 import { Motion, type Style } from './motion.ts';
 import { cirrusMaterials, veilMaterials, veilEdges } from './portraits.ts';
 import cirrusUrl from '../assets/rooftop/cirrus.glb?url';
@@ -152,24 +152,19 @@ export function loadHuman(id = 'blaze'): Promise<void> {
   if (!model) return Promise.resolve();
   if (model.waiting) return model.waiting;
   const { textures } = model;
-  const tl = new THREE.TextureLoader();
   // ?breakmodel tests the fallback: the model "fails" and the original body must appear.
   const broken = new URLSearchParams(location.search).has('breakmodel');
-  const glb = broken ? Promise.reject(new Error('breakmodel')) : new GLTFLoader().loadAsync(model.url);
+  const glb = broken ? Promise.reject(new Error('breakmodel')) : readModel(model.url);
   // Without the cloth pattern the clothes simply follow the body, as they did before.
   const cloth = id === 'blaze' ? loadCloth().catch((e) => console.warn('Cloth pattern did not load', e)) : Promise.resolve();
-  model.waiting = Promise.all([glb, ...textures.map(([, u]) => tl.loadAsync(u))])
-    .then(async ([g, ...ts]) => {
+  const weave = id === 'blaze' && rooftop.city !== 'la' ? Promise.all([denimN, denimC, hideN].map((u) => fabric(u).done)) : null;
+  const pics = textures.map(([k, u, srgb]) => ({ k, ...picture(u, { srgb, flip: false, repeat: /^(weave|grain|coat|cloth)/.test(k) }) }));
+  model.waiting = Promise.all([glb, ...pics.map(async (p) => { if (!(await p.done)) throw new Error(`the picture ${p.k} is missing`); })])
+    .then(async ([g]) => {
       await cloth;
+      await weave;
       const tex: Record<string, THREE.Texture> = {};
-      textures.forEach(([k, , srgb], i) => {
-        const t = ts[i] as THREE.Texture;
-        if (/^(weave|grain|coat|cloth)/.test(k)) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-        t.flipY = false;
-        t.anisotropy = 8;
-        if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-        tex[k] = t;
-      });
+      for (const p of pics) tex[p.k] = p.tex;
       const scene = (g as { scene: THREE.Group }).scene;
       // Short hair is the scalp drawn again and again, each copy a little further out and with fewer strands.
       scene.traverse((o) => {
@@ -254,14 +249,12 @@ export function bodyParts(): THREE.BufferGeometry[] {
 /** Which outfit a palette wears. Even palettes: red jacket, dark jeans. Odd: white jacket, blue sleeves. */
 export const outfitOf = (f: Fighter): 'A' | 'B' => (Math.max(0, f.char.palettes.indexOf(f.palette)) % 2 ? 'B' : 'A');
 
-const fabrics = new Map<string, THREE.Texture>();
-/** A small repeating picture of cloth, loaded the first time it is needed. */
-function fabric(url: string): THREE.Texture {
+const fabrics = new Map<string, ReturnType<typeof picture>>();
+/** A small repeating picture of cloth. Blaze's clothes on the two newer maps use three of them. */
+function fabric(url: string): ReturnType<typeof picture> {
   let t = fabrics.get(url);
   if (!t) {
-    t = new THREE.TextureLoader().load(url);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.anisotropy = 8;
+    t = picture(url, { repeat: true });
     fabrics.set(url, t);
   }
   return t;
@@ -288,7 +281,7 @@ function materials(o: 'A' | 'B', plain = false): Record<string, THREE.MeshStanda
               diffuseColor.rgb *= mix(vec3(1.0), vec3(0.40, 0.27, 0.24), max(rim * 0.8, lid * 0.75)); }`);
       }
       if (!city || kind === 'plain' || kind === 'eye') return;
-      Object.assign(sh.uniforms, { uWeaveN: { value: fabric(denimN) }, uWeaveC: { value: fabric(denimC) }, uHideN: { value: fabric(hideN) } });
+      Object.assign(sh.uniforms, { uWeaveN: { value: fabric(denimN).tex }, uWeaveC: { value: fabric(denimC).tex }, uHideN: { value: fabric(hideN).tex } });
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
         uniform sampler2D uWeaveN, uWeaveC, uHideN; float gCav = 1.0;
         float hs(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }

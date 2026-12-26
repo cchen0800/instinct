@@ -36,6 +36,11 @@ export class Neon {
     gl.shadowMap.type = THREE.PCFShadowMap;
     gl.info.autoReset = false;
     this.cube.value = new THREE.CubeTexture();
+    // A black room stands in for the surroundings until they are photographed. It adds no light, but the
+    // chip's programs are the same with and without the photo, so each is built once and not twice.
+    const pm = new THREE.PMREMGenerator(gl);
+    scene.environment = pm.fromScene(new THREE.Scene()).texture;
+    pm.dispose();
     this.deck = buildDeck(def, this.cube);
     this.canyon = buildCanyon(preset.density);
     this.wet = rain(Math.round(1500 * preset.particles));
@@ -76,18 +81,43 @@ export class Neon {
 
   /** Photograph the finished scene from the middle of the deck, once. Metal, glass and skin then mirror the real surroundings. */
   private surroundings(): void {
+    while (!this.settle());
+  }
+
+  private photo: { rt: THREE.WebGLCubeRenderTarget; cc: THREE.CubeCamera; side: number } | null = null;
+  /** One side of that photograph for each call, so the menu keeps moving. True when it is finished. */
+  settle(): boolean {
+    if (this.mirrored) return true;
+    if (!this.photo) {
+      const rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+      const cc = new THREE.CubeCamera(2, 9000, rt);
+      cc.position.set(0, 16, 10);
+      cc.coordinateSystem = this.gl.coordinateSystem;
+      cc.updateCoordinateSystem();
+      cc.updateMatrixWorld();
+      this.photo = { rt, cc, side: 0 };
+    }
+    const { rt, cc } = this.photo;
+    if (this.photo.side < 6) {
+      const side = this.photo.side++;
+      const was = this.gl.getRenderTarget();
+      this.wet.mesh.visible = false;
+      // The smaller copies are made from all six sides, so only after the last one.
+      rt.texture.generateMipmaps = side === 5;
+      this.gl.setRenderTarget(rt, side);
+      this.gl.render(this.scene, cc.children[side] as THREE.PerspectiveCamera);
+      this.gl.setRenderTarget(was);
+      this.wet.mesh.visible = true;
+      return false;
+    }
+    this.photo = null;
     this.mirrored = true;
-    const rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
-    const cc = new THREE.CubeCamera(2, 9000, rt);
-    cc.position.set(0, 16, 10);
-    this.wet.mesh.visible = false;
-    cc.update(this.gl, this.scene);
-    this.wet.mesh.visible = true;
     this.cube.value = rt.texture;
     const pm = new THREE.PMREMGenerator(this.gl);
     this.scene.environment = pm.fromCubemap(rt.texture).texture;
     this.scene.environmentIntensity = 1.5;
     pm.dispose();
+    return true;
   }
 
   render(cam: THREE.PerspectiveCamera, focus: number, t: number, first = false): void {

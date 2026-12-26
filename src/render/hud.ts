@@ -149,6 +149,11 @@ export class Hud {
   }
 }
 
+/** Draw the countdown's words ahead of time, so the first one does not hold up the fight. */
+export function warmWords(dpr: number): void {
+  for (const w of ['3', '2', '1', 'GO', 'GAME']) dotWords(w, 180, 7, dpr);
+}
+
 /**
  * Big centered words made of dots, like a lamp display: the countdown, GO and GAME.
  * Small text (the match clock) is plain fixed-width type instead. `fill` and `skew` are kept for
