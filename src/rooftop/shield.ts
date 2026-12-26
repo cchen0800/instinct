@@ -116,8 +116,11 @@ void main() {
   c += vec3(1.0) * (key * 1.5 + fill * 0.22) * (0.35 + 0.65 * live); a += key * 0.75 + fill * 0.08;
   c += hot * (w.y * 1.0 + max(w.x, 0.0) * 0.9) * (0.18 + 1.1 * seam + 0.3 * id); a += w.y * 0.24 + max(w.x, 0.0) * 0.3;
   c += hot * uStun * (0.03 + 0.5 * seam); a += uStun * 0.04;
-  // The far side is dimmer, seen through the near one.
-  if (uSide < 0.0) { c *= 0.5; a *= 0.55; }
+  // The fighter must stay easy to see. The near side is almost clear in the middle, and only its edge is thick.
+  // The far side darkens what lies behind, so the body stands out against it.
+  float middle = smoothstep(0.30, 0.72, facing) * (1.0 - step(0.001, uBreak));
+  if (uSide < 0.0) { c *= mix(0.5, 0.30, middle); a = a * mix(0.55, 0.35, middle) + 0.26 * middle; }
+  else { float k = mix(1.0, 0.16 + 0.30 * clamp(w.y + max(w.x, 0.0), 0.0, 1.0), middle); c *= k; a *= k; }
   // It is put together plate by plate as it goes up, and taken apart as it drops.
   float show = smoothstep(id - 0.15, id + 0.15, uOpen * 1.3);
   a = clamp(a, 0.0, 0.92) * show; c *= show;
