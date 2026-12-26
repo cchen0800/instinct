@@ -84,6 +84,9 @@ export class Post {
     // The light along an edge: where the picture drops far back beside something that stands in the fight.
     const rim = look.rim ? `
       float d0 = dist(v), here = 1.0 - smoothstep(5.0, 10.0, abs(d0 - uLens.z));
+      // Well behind the fight: a little dimmer and greyer, so the signs do not outshine the fighters.
+      float back = smoothstep(14.0, 60.0, d0 - uLens.z);
+      c = mix(c, vec3(dot(c, vec3(0.3, 0.55, 0.15))), 0.18 * back) * (1.0 - 0.2 * back);
       if (here > 0.0) {
         #define FAR(o) smoothstep(12.0, 40.0, dist(v + (o) * uPx) - d0)
         float left = FAR(vec2(-1.6, 0.4)) * 0.6 + FAR(vec2(-3.4, 0.8)) * 0.4, right = FAR(vec2(1.6, 0.4)) * 0.6 + FAR(vec2(3.4, 0.8)) * 0.4, top = FAR(vec2(0.0, 2.2));

@@ -410,10 +410,15 @@ const moves: Record<string, MoveDef> = {
     trail: { bone: 'footN', f: [14, 20], width: 4 },
     anim: anim([
       { f: 0, p: air },
-      { f: 8, p: { hip: [0, hs * 1.05], torso: 14, head: 10, ...two([0, hs * 1.05], 14, -20, 0.5), legN: [L * 0.4, L * 0.78], legF: [-L * 0.05, L * 0.4], face: 'focus' }, b: 10, e: 'out' },
-      { f: 13, p: { legN: [L * 0.42, L * 0.82], face: 'focus' }, b: 12 },
-      { f: 15, p: { hip: AH, torso: 6, head: 14, ...two(AH, 6, 20, 0.6), legN: K(AH, -84, 1.06), legF: [-L * 0.2, L * 0.4], sy: 1.03, face: 'shout' }, b: 30, e: 'out' },
-      { f: 24, p: { sy: 1, face: 'shout' }, b: 30 },
+      // Coiled: knees to the chest, the rifle held high.
+      { f: 8, p: { hip: [0, hs * 1.1], torso: 26, head: 6, ...two([0, hs * 1.1], 26, 24, 0.5), legN: [L * 0.42, L * 0.86], legF: [L * 0.1, L * 0.6], face: 'focus' }, b: 26, e: 'out' },
+      { f: 13, p: { torso: 22, legN: [L * 0.44, L * 0.92], legF: [L * 0.06, L * 0.62], face: 'focus' }, b: 30 },
+      // The stomp: the whole body folds over the boot and the rifle is thrown down with it.
+      { f: 15, p: { hip: AH, torso: 34, head: 2, ...two(AH, 34, -48, 0.6), legN: K(AH, -84, 1.06), legF: [L * 0.34, L * 0.86], sy: 1.05, face: 'shout' }, b: -44, e: 'out' },
+      { f: 19, p: { torso: 38, ...two(AH, 38, -56, 0.56), sy: 0.97, face: 'shout' }, b: -52 },
+      { f: 26, p: { torso: 30, ...two(AH, 30, -44, 0.56), legN: K(AH, -78, 0.98), legF: [L * 0.2, L * 0.7], sy: 1, face: 'focus' }, b: -40, e: 'inOut' },
+      // And open again: chest up, legs loose.
+      { f: 36, p: { torso: 4, head: 6, ...two(AH, 4, -6, 0.55), legN: [L * 0.22, L * 0.3], legF: [-L * 0.16, L * 0.4], face: 'focus' }, b: 0, e: 'inOut' },
       { f: 48, p: air, e: 'inOut' },
     ]),
   },

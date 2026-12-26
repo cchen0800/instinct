@@ -138,6 +138,8 @@ void main() {
     c *= mix(0.35, 1.0, smoothstep(-860.0, -180.0, vW.y));
   }
   c = haze(c, vW);
+  // A veil of evening air over every tower, so the windows are quiet and the fighters stand out in front.
+  c = mix(c, vec3(0.30, 0.215, 0.235) + max(c - 0.9, 0.0) * 0.4, 0.36);
   gl_FragColor = vec4(c, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
