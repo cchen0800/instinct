@@ -25,6 +25,11 @@ One line for each pass: round, what, number before and after, kept or undone.
 | 18 | 8 The KO and the end | A KO shows a beam of light from the edge of the screen in the loser's color (before: drawn outside the picture, so nothing). After the last KO the camera goes to the winner. The result screen comes after 2.7 seconds, not 4.3. No round window while fighters still come in | no KO light, tiny winner | done | kept |
 | 19 | 8 Win and loss | Each of the ten fighters has an own win pose that keeps moving. The loser stands bent over and tired (before: everyone raised one fist, the loser kept a fight stance) | 1 shared pose | 10 and a loss pose | kept |
 | 20 | 8 Drawing speed | Measured in a real window on Neon city with BLAZE against BLAZE: 60 pictures a second held, sharpness lowered by itself to 67 to 82%, while macOS was indexing files. The five new bodies cost no more than BLAZE. The finishing touches of the picture (soft corners, blur, glow) take half the time. Nothing changed | 60 | 60 | looked, left alone |
+| 21 | 8 Camera | A fresh helper named the three worst things in filmed fights. First: a fighter low at the edge stood behind the percent boxes or outside the picture. The camera now hurries when someone nears its edge, the boxes turn half clear when someone is behind them, and the background smears half as much | hidden for about 20 steps | both in view in every picture | kept |
+| 22 | 8 Hits and light | Second and third: dark fighters got lost on Neon city, and hits looked weaker or cloudier than they are. A thin light on the edge of each fighter there; CIRRUS's cloud on a hit is about half as big and gone sooner; the struck body is in its flinch about 2 steps sooner; POCKET rocks back | flinch full on step 6 | step 4 | kept |
+| 23 | 8 Sound | Shots of TWENTY, GLYPH, POCKET and CIRRUS had no sound of their own (a plain beep or a laser). Now a rifle crack, typewriter strokes, a radio chirp, a breath. `tools/sounds.ts` measures loudness and length: every hit gets louder with its damage | 4 borrowed | 4 own | kept |
+| 24 | 8 Dust and menu | Dust was so dark it could not be seen. Each map has its own dust color now, and heavy fighters raise more. The map pictures in the menu keep the old picture until the new one is ready | not visible | visible | kept |
+| 25 | 8 CPU | Every CPU handles the set situations (shield, punish, return, edge) 18 to 20 times out of 20, except keeping others off the stage: WRAITH 5, VESPER 11. All 12 fighters, 12 games per pair and stage | ROB 36% | 37% (HARRIER) to 61% (KESTREL), ROB 48% | kept |
 
 ## Decided for Chris
 - **The old bronze TALOS body is gone from the classic game too.** ROB looks the same in both. The old file is in git history (`src/render3d/robot-body.ts`).
@@ -51,6 +56,8 @@ One line for each pass: round, what, number before and after, kept or undone.
 
 - **CIRRUS hits 24% harder** than Fox's numbers and ROB 8%, so CPU fights are even.
 - **CIRRUS's effects are pale cloud with a hint of rose,** no longer strong pink light that covered both fighters.
+
+- **Two marks stay missed on purpose.** WRAITH's forward air hits on step 14 (mark 10): it is his slowest and strongest air attack, 23 in Smash. HARRIER's special acts on step 17 (mark 16), and he is only in the classic game.
 
 ## Did not work
 
