@@ -244,17 +244,19 @@ def dress(parts, bones, positions, names, src, out, model):
         if cloud:
             def sleeve(t, u):
                 q = -0.30 + t * 1.72
-                center = (a + np.array([sign * 3.2, 1.7, 0.0]) * q) if q < 0 else (a + (b - a) * q) if q < 1.0 else (b + (c - b) * (q - 1.0))
+                center = (a + np.array([sign * 3.0, -0.2, 0.0]) * q) if q < 0 else (a + (b - a) * q) if q < 1.0 else (b + (c - b) * (q - 1.0))
+                # The top of the sleeve lies on the shoulder line of the shirt, so no step shows there.
+                center = center + np.array([0.0, 0.19 * max(0.0, 1.0 - abs(q) * 1.6), 0.0])
                 angle = 2 * pi * u
                 radius = np.interp(t, [0.0, 0.16, 0.45, 0.72, 0.84, 0.89, 0.95, 1.0],
-                                   [0.46, 0.80, 0.80, 0.76, 0.80, 0.92, 0.96, 0.86])
+                                   [0.50, 0.84, 0.82, 0.76, 0.80, 0.92, 0.96, 0.86])
                 fold = 1.0 + 0.055 * sin(5 * angle + t * 9.0) + 0.05 * sin(3 * angle - 13 * t) + 0.03 * sin(9 * angle + 17 * t)
                 r = radius * fold
                 return center + r * np.array([sign * 0.72 * sin(angle), 0.68 * sin(angle) - 0.12 * t, cos(angle)])
 
             def arm_w(t):
                 return sblend('clav' + side, 'arm' + side, t * 3.4 + 0.2) if t < 0.42 else sblend('arm' + side, 'fore' + side, (t - 0.45) * 2.5)
-            surface('linen', 22, 36, sleeve, arm_w, 2)
+            surface('linen', 22, 36, sleeve, arm_w, 2)  # shoulder
         else:
             # Veil: generous wide straight-draping kimono sleeves fully concealing hands/thumbs with zero poke-through
             def sleeve(t, u):
