@@ -8,7 +8,7 @@ import { type ActiveHitbox, type Capsule, Fighter, type PendingLaunch } from './
 import { clamp, pointSegDist2, segSegDist2, sign } from './math.ts';
 import { Rng } from './rng.ts';
 import { entranceWait } from './entrances.ts';
-import { freezeSteps } from './tempo.ts';
+import { POWER, freezeSteps } from './tempo.ts';
 import { Stage, type StageDef } from './stage.ts';
 import {
   type BlastDef, type CharacterDef, type Facing, type HitboxDef, type InputFrame, NEUTRAL_INPUT, type ProjectileDef, type SimEvent,
@@ -418,7 +418,7 @@ export class Match {
     const moveId = proj ? 'proj:' + proj.def.id : a.moveId;
 
     // Damage: base (with charge / counter), staled, short-hop penalty, then 1v1 boost for the meter.
-    let base = h.dmg;
+    let base = h.dmg * (POWER[a.char.id] ?? 1);
     if (mv?.charge && a.chargeFrames > 0) base *= 1 + ((mv.chargeMult ?? 1.4) - 1) * Math.min(1, a.chargeFrames / (mv.charge.max ?? 60));
     if (!proj && a.counterMult) base *= a.counterMult;
     const stale = this.useStale(a, moveId, proj);

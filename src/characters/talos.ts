@@ -907,5 +907,5 @@ export const TALOS: CharacterDef = {
   ],
   anims: { idle },
   moves,
-  ai: { aggression: 0.45, range: 14, zoner: false, upBx: 80, upBy: 100, sideBRecovery: false },
+  ai: { aggression: 0.75, range: 14, zoner: false, upBx: 80, upBy: 100, sideBRecovery: false },
 };

@@ -4,7 +4,14 @@
 import { charById } from '../src/characters/index.ts';
 import { Cpu, cpuLog } from '../src/sim/ai/cpu.ts';
 import { Match } from '../src/sim/match.ts';
+import { POWER } from '../src/sim/tempo.ts';
 import { stageById } from '../src/sim/stage.ts';
+
+// TUNE='{"talos":{"power":1.05,"aggression":0.7}}' tries other settings for a fighter without changing any file.
+for (const [id, t] of Object.entries(JSON.parse(process.env.TUNE ?? '{}') as Record<string, Record<string, number>>)) {
+  if (t.power) POWER[id] = t.power;
+  Object.assign(charById(id).ai, t);
+}
 
 const [la = '9', lb = '5', gamesArg = '6', stageId = 'proving', ca = 'blaze', cb = 'blaze'] = process.argv.slice(2);
 const levels = [Number(la), Number(lb)];

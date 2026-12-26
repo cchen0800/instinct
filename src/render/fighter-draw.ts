@@ -602,10 +602,10 @@ export function drawShield(ctx: Ctx, f: Fighter, t: number, color?: string): voi
 }
 
 /** Debug: hurtboxes (yellow) and hitboxes (red). */
-export function drawBoxes(ctx: Ctx, f: Fighter): void {
+export function drawBoxes(ctx: Ctx, f: Fighter, body = true): void {
   ctx.save();
   ctx.lineCap = 'round';
-  if (!f.isIntangible()) {
+  if (body && !f.isIntangible()) {
     ctx.globalAlpha = 0.35;
     for (const c of f.hurtboxes()) {
       ctx.beginPath();

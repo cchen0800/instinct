@@ -96,7 +96,8 @@ export class Renderer {
   fx = new Effects();
   private rooftopFx = new RooftopAttackFx();
   hud = new Hud();
-  showBoxes = false;
+  /** 'hits' draws only the circles that hurt, for the picture sheets. */
+  showBoxes: boolean | 'hits' = false;
   /** Frames of white flash left (screen-wide). */
   flash = 0;
   /** Dramatic KO zoom: darkened background with speed lines. */
@@ -365,7 +366,7 @@ export class Renderer {
       for (const f of order) this.drawOne(f, t);
     }
     if (!letters) this.drawWorldFx(m, t);
-    if (this.showBoxes) for (const f of m.fighters) if (f.state !== 'dead') drawBoxes(ctx, f);
+    if (this.showBoxes) for (const f of m.fighters) if (f.state !== 'dead') drawBoxes(ctx, f, this.showBoxes !== 'hits');
 
     if (roof?.ready) this.drawRings(m, roof.lenses);
     else if (!this.cam.portrait) this.drawOffscreen(m, t);

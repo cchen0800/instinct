@@ -1258,5 +1258,5 @@ export const WRAITH: CharacterDef = {
   ],
   anims: { idle },
   moves,
-  ai: { aggression: 0.45, range: 13, zoner: true, upBx: 50, upBy: 90, sideBRecovery: false, tactic },
+  ai: { aggression: 0.65, range: 13, zoner: true, upBx: 50, upBy: 90, sideBRecovery: false, tactic },
 };
