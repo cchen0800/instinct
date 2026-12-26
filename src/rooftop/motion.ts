@@ -114,7 +114,7 @@ export class Gait {
     }
     if (steps === 0) return;
     const v = clamp(dx / steps, -2.2, 2.2);
-    const going = f.grounded && /^(walk|dash|run|idle|land|landLag|shieldDrop)$/.test(f.state) && Math.abs(v) > 0.07;
+    const going = f.grounded && /^(walk|dash|run|idle|land|landLag|shieldDrop|entrance)$/.test(f.state) && Math.abs(v) > 0.07;
     // From a standing start the first stride begins with the near foot pushing off and the far one stepping out.
     if (going && this.on === 0) this.phase = v > 0 ? 0.2 : 0.8;
     for (let i = 0; i < steps; i++) {
@@ -226,7 +226,7 @@ export class Motion {
     this.fresh = key !== this.was;
     this.was = key;
     this.since = this.fresh ? 1 : this.since + this.steps;
-    this.w = quickness(f.state, this.style, this.since);
+    this.w = f.entering && f.animKey !== 'idle' ? 0.7 : quickness(f.state, this.style, this.since);
     // After the last hit of a strike the body is let go, and comes back at its own pace.
     this.strike = 0;
     this.windup = 0;
@@ -264,7 +264,7 @@ export class Motion {
       if (f.grounded && end > 0) back = clamp((f.mf - end - 2) / Math.max(6, f.move.len - end - 2), 0, 1);
     }
     this.gait.step(f, this.snap, this.steps);
-    const still = f.state === 'idle' || f.state === 'entrance' || f.state === 'respawn';
+    const still = f.state === 'idle' || (f.state === 'entrance' && !(f.entering && f.animKey !== 'idle')) || f.state === 'respawn';
     const near = foe && foe.state !== 'dead' ? 1 - clamp((Math.hypot(foe.x - f.x, foe.y - f.y) - 24) / 22, 0, 1) : 0;
     if (this.snap) {
       this.calm = still ? 1 : 0;

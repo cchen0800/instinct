@@ -3,7 +3,7 @@
 import { shotStyle } from './attack-fx.ts';
 import * as THREE from 'three';
 import type { Match } from '../sim/match.ts';
-import type { SimEvent } from '../sim/types.ts';
+import type { EnterFx, SimEvent } from '../sim/types.ts';
 
 /** 0 soft puff, 1 bright streak, 2 hard chip, 3 flash. */
 type Kind = 0 | 1 | 2 | 3;
@@ -122,6 +122,69 @@ export class Particles {
     }
   }
 
+  /** Glowing motes that rise and drift. */
+  private motes(x: number, y: number, n: number, wide: number, c: [number, number, number], up = 0.2): void {
+    for (let i = 0; i < n * this.amount; i++) {
+      this.add(3, x + (this.rnd() - 0.5) * wide, y + this.rnd() * 1.2, { z: 5 - this.rnd() * 8, vx: (this.rnd() - 0.5) * 0.25, vy: up * (0.4 + this.rnd()), life: 14 + this.rnd() * 18, size: 0.8 + this.rnd() * 1.6, r: c[0], g: c[1], b: c[2], a: 0.75, drag: 0.96, fall: -0.008 });
+    }
+  }
+
+  /** Lights and dust of a fighter coming in before the bell. */
+  private enter(x: number, y: number, fx: EnterFx, floor: number, tall: number): void {
+    const mid = y + tall * 0.6;
+    switch (fx) {
+      case 'slam':
+        this.dust(x, y, 26, 1.4, 3.1, 0.62);
+        for (const d of [-1, 1]) this.add(0, x + d * 2, y + 0.6, { z: 3, vx: d, life: 18, size: 5.5, grow: 0.38, r: 0.26, g: 0.2, b: 0.18, a: 0.55, drag: 0.88 });
+        this.chips(x, y + 0.3, 9, 0.8, floor);
+        break;
+      case 'step': this.dust(x, y, 8, 0.6, 1.9, 0.42); break;
+      case 'smoke': this.dust(x, y, 18, 0.7, 4, 0.6); break;
+      case 'mist':
+        for (let i = 0; i < 12 * this.amount; i++) this.add(0, x + (this.rnd() - 0.5) * 9, y + this.rnd() * tall, { z: 4 - this.rnd() * 7, vx: (this.rnd() - 0.5) * 0.4, vy: 0.05, life: 26 + this.rnd() * 18, size: 3 + this.rnd() * 3, grow: 0.08, r: 0.95, g: 0.9, b: 0.95, a: 0.4, drag: 0.92 });
+        break;
+      case 'dark':
+        for (let i = 0; i < 14 * this.amount; i++) this.add(0, x + (this.rnd() - 0.5) * 9, y + this.rnd() * tall * 0.7, { z: 3 - this.rnd() * 6, vx: (this.rnd() - 0.5) * 0.35, vy: 0.05 + this.rnd() * 0.14, life: 24 + this.rnd() * 22, size: 3 + this.rnd() * 3, grow: 0.08, r: 0.05, g: 0.02, b: 0.1, a: 0.6, drag: 0.93 });
+        this.flash(x, y + 4, 260, 0.56, 0.16, 1);
+        break;
+      case 'fire':
+        this.sparks(x, y + 0.6, Math.PI / 2, 2.6, 20, 2, floor);
+        this.motes(x, y, 14, 7, [2.6, 0.8, 0.15], 0.34);
+        this.flash(x, y + 3, 520);
+        break;
+      case 'hands':
+        this.motes(x, mid, 12, 9, [2.6, 0.8, 0.15], 0.22);
+        this.sparks(x, mid, Math.PI / 2, 5, 12, 1.5, floor);
+        this.flash(x, mid, 420);
+        break;
+      case 'blue':
+        this.sparks(x, y + 0.6, Math.PI / 2, 2.4, 16, 2.1, floor, [0.3, 1.5, 3.5]);
+        this.motes(x, y, 16, 8, [0.35, 1.7, 3.4], 0.4);
+        this.flash(x, y + 4, 560, 0.2, 0.72, 1);
+        break;
+      case 'pool':
+        this.motes(x, floor, 9, 9, [0.3, 1.5, 3.3], 0.3);
+        this.motes(x, floor, 3, 8, [2.8, 0.3, 1.5], 0.3);
+        this.flash(x, floor + 3, 300, 0.2, 0.72, 1);
+        break;
+      case 'jet':
+        for (let i = 0; i < 4 * this.amount; i++) this.add(3, x + (this.rnd() - 0.5) * 3, y + 0.4, { z: 2, vx: (this.rnd() - 0.5) * 0.3, vy: -0.9 - this.rnd() * 0.6, life: 9 + this.rnd() * 6, size: 1.6, grow: -0.08, r: 0.6, g: 1.7, b: 3.2, a: 0.8, floor });
+        if (y - floor < 26) this.dust(x, floor, 3, 0.9, 2.2, 0.3);
+        this.flash(x, y - 1, 240, 0.4, 0.75, 1);
+        break;
+      case 'letters': this.motes(x, y, 10, 8, [1.6, 1.6, 1.6], 0.3); break;
+      case 'glint':
+        this.add(3, x + 2, mid + tall * 0.25, { z: 6, life: 10, size: 3.4, grow: 0.2, r: 2.6, g: 2.6, b: 2.8, a: 0.9, drag: 1 });
+        this.flash(x, mid, 180, 1, 0.95, 0.9);
+        break;
+      case 'lamp':
+        this.add(3, x + 1, mid + tall * 0.2, { z: 6, life: 16, size: 9, grow: 0.5, r: 2.6, g: 2, b: 1.1, a: 0.85, drag: 1 });
+        this.motes(x, mid, 8, 8, [2.2, 1.7, 0.9], 0.12);
+        this.flash(x, mid, 640, 1, 0.82, 0.5);
+        break;
+    }
+  }
+
   /** Turn one step's events into effects. Returns nothing the game can read. */
   consume(m: Match, events: readonly SimEvent[]): void {
     for (const e of events) {
@@ -202,6 +265,7 @@ export class Particles {
           if (e.hard && f.y === e.y) this.chips(e.x, e.y + 0.3, 4, 0.55, e.y);
           break;
         }
+        case 'enter': this.enter(e.x, e.y, e.fx, m.groundYBelow(e.x, e.y + 0.1) ?? e.y, m.fighters[e.v].attrs.height); break;
         case 'dash': this.dust(e.x, e.y, 6, 0.6, 1.9, 0.38, -e.dir); break;
         case 'jump': if (!e.air) this.dust(e.x, e.y, 6, 0.42, 1.7, 0.34); else this.dust(e.x, e.y, 4, 0.3, 1.5, 0.16); break;
         case 'blast':

@@ -5,7 +5,7 @@ import {
   GRAB_MASH_BUTTON, GRAB_MASH_STICK, GRAB_MIN_HOLD, GRAB_RELEASE, HARD_LAND_FALL_FRAMES, HARD_LAND_LAG, JUMPSQUAT, KNOCKDOWN_BOUNCE,
   LAUNCH_DECAY, LAUNCH_SPEED_MULT, LEDGE_ATTACK_INTAN, LEDGE_CATCH, LEDGE_CLIMB, LEDGE_GRAB_X, LEDGE_HANG_MAX,
   LEDGE_JUMP_INTAN, LEDGE_MAX_GRABS, LEDGE_REGRAB_COOLDOWN, LEDGE_ROLL, LSI_DOWN, LSI_UP, RESPAWN_INVINCIBLE,
-  RESPAWN_INVINCIBLE_MIN, RESPAWN_PLATFORM_MAX, ROLL_BACK, ROLL_FWD, SDI_DIST, SDI_GAP, SHIELD_BREAK_RESET,
+  RESPAWN_DROP, RESPAWN_GLIDE, RESPAWN_INVINCIBLE_MIN, RESPAWN_PLATFORM_MAX, ROLL_BACK, ROLL_FWD, SDI_DIST, SDI_GAP, SHIELD_BREAK_RESET,
   SHIELD_DEPLETE, SHIELD_DROP, SHIELD_MAX, SHIELD_MIN_HOLD, SHIELD_REGEN, SHORT_HOP_GRACE, SHORT_HOP_GRACE_KEYS, SPOT_DODGE, STICK_DEAD,
   STICK_FLICK, TECH, TECH_LOCKOUT, TECH_MAX_SPEED, TECH_ROLL, TECH_WINDOW, balloonTicks, ledgeIntangibility,
   shieldBreakStun,
@@ -20,6 +20,7 @@ import {
   type MoveDef, type Palette, NEUTRAL_INPUT,
 } from './types.ts';
 import { defaultAnims } from './anims.ts';
+import { type Entrance, entranceOf } from './entrances.ts';
 import { KEY_STEP, clockOf, paced } from './tempo.ts';
 import type { Match } from './match.ts';
 
@@ -225,6 +226,11 @@ export class Fighter {
   grabTimer = 0;
   /** Frames since the grab connected, pummels included. */
   grabAge = 0;
+
+  /** Coming in before the bell: steps still to wait, steps done, and the part being acted out. */
+  private act: { way: Entrance; wait: number; t: number; i: number; at: number; x: number; y: number } | null = null;
+  /** Height the return platform still has to come down. */
+  private sinkFrom = 0;
 
   // respawn
   respawnTimer = 0;
@@ -607,7 +613,7 @@ export class Fighter {
 
   private runState(m: Match): void {
     switch (this.state) {
-      case 'entrance':
+      case 'entrance': return this.stEntrance(m);
       case 'victory':
         return;
       case 'idle': return this.stIdle(m);
@@ -678,6 +684,68 @@ export class Fighter {
       case 'dead':
         return;
     }
+  }
+
+  // ------------------------------------------------------------ coming in
+
+  /** Not on the stage yet: it is another fighter's turn to come in. */
+  get offstage(): boolean {
+    return this.state === 'entrance' && !!this.act && this.act.t === 0;
+  }
+
+  /** Acting out the entrance now. */
+  get entering(): boolean {
+    return this.state === 'entrance' && !!this.act && this.act.t > 0;
+  }
+
+  /** The share of the entrance that is done, for the camera. */
+  get entered(): number {
+    if (!this.act) return 1;
+    return this.act.t / this.act.way.parts.reduce((n, p) => n + p.n, 0);
+  }
+
+  /** Where this fighter stands when the bell goes. */
+  get home(): { x: number; y: number } {
+    return this.act ?? this;
+  }
+
+  /** Come in after `wait` steps instead of standing there from the start. */
+  enter(wait: number): void {
+    this.act = { way: entranceOf(this.char), wait, t: 0, i: 0, at: 0, x: this.x, y: this.y };
+  }
+
+  /** Stand ready at once, wherever the entrance had got to. */
+  ready(): void {
+    if (this.act) Object.assign(this, { x: this.act.x, y: this.act.y, act: null });
+    this.grounded = true;
+    this.go('idle');
+  }
+
+  private stEntrance(m: Match): void {
+    const a = this.act;
+    if (!a || a.wait-- > 0) return;
+    const { parts, start } = a.way;
+    a.t++;
+    if (++a.at > parts[a.i].n) {
+      a.at = 1;
+      if (++a.i >= parts.length) {
+        this.x = a.x;
+        this.y = a.y;
+        this.act = null;
+        return;
+      }
+      if (parts[a.i].a === 'idle') this.idleT = 0;
+    }
+    const p = parts[a.i];
+    const from = a.i ? parts[a.i - 1].to ?? [0, 0] : start;
+    const to = p.to ?? [0, 0];
+    const k = ease(p.e, a.at / p.n);
+    const up = lerp(from[1], to[1], k);
+    this.x = a.x + lerp(from[0], to[0], k) * this.facing;
+    this.y = a.y + up;
+    this.grounded = Math.abs(up) < 0.01;
+    for (const [f, name] of p.say ?? []) if (f === a.at) m.emit({ t: 'sfx', v: this.id, x: this.x, y: this.centerY(), name });
+    for (const [f, fx] of p.fx ?? []) if (f === a.at) m.emit({ t: 'enter', v: this.id, x: this.x, y: Math.max(a.y, this.y), fx });
   }
 
   // ------------------------------------------------------------ ground states
@@ -1744,6 +1812,9 @@ export class Fighter {
 
   private stRespawn(m: Match): void {
     const inp = this.input;
+    // The platform glides down and slows to a stop.
+    const down = (sf: number) => this.sinkFrom * (1 - ease('out', clamp((sf - 1) / RESPAWN_GLIDE, 0, 1)));
+    this.y += down(this.sf) - down(this.sf - 1);
     const up = inp.tapJump && inp.y >= 0.66;
     const any = Math.abs(inp.x) > 0.4 || inp.y < -0.5 || inp.attack || inp.special || inp.jump || inp.shield || up;
     if ((this.sf > 20 && any) || this.sf > RESPAWN_PLATFORM_MAX) {
@@ -1912,7 +1983,7 @@ export class Fighter {
 
   private collide(m: Match): void {
     const st = this.state;
-    if (st === 'ledgeHang' || st === 'grabbed' || st === 'respawn' || st === 'ledgeClimb' || st === 'ledgeRoll') return;
+    if (st === 'ledgeHang' || st === 'grabbed' || st === 'respawn' || st === 'ledgeClimb' || st === 'ledgeRoll' || st === 'entrance') return;
     if (st === 'attack' && this.moveId === 'ledgeAttack' && this.mf <= this.climbLen) return;
     const stage = m.stage;
     const a = this.attrs;
@@ -2307,8 +2378,12 @@ export class Fighter {
       case 'attack':
         if (this.move) return { key: 'm:' + this.moveId, def: this.move.anim, frame: this.mf, blend: 2 };
         return { key: 'idle', def: this.anim('idle'), frame: this.idleT, blend: 4 };
+      case 'entrance': {
+        const p = this.entering && this.act ? this.act.way.parts[this.act.i] : null;
+        if (p && p.a !== 'idle') return { key: `in${this.act?.i}`, def: typeof p.a === 'string' ? this.anim(p.a) : p.a, frame: (p.from ?? 0) + (this.act?.at ?? 0) * (p.rate ?? 1), blend: p.blend ?? 3 };
+        return { key: 'idle', def: this.anim('idle'), frame: this.idleT, blend: p?.blend ?? 5 };
+      }
       case 'idle':
-      case 'entrance':
         return { key: 'idle', def: this.anim('idle'), frame: this.idleT, blend: 5 };
       case 'walk':
         return { key: 'walk', def: this.anim('walk'), frame: this.animT, blend: 5 };
@@ -2526,6 +2601,8 @@ export class Fighter {
     this.burst = 0;
     this.afterBurst = false;
     this.ledgeGrabs = 0;
+    this.sinkFrom = RESPAWN_DROP;
+    this.y = y + RESPAWN_DROP;
     this.go('respawn');
   }
 

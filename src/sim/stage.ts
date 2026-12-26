@@ -166,7 +166,8 @@ export const STAGES: StageDef[] = [
     blast: { left: -230, right: 230, top: 190, bottom: -115 },
     cam: { left: -160, right: 160, top: 140, bottom: -50 },
     spawns: [[-38, 0], [38, 0], [-13, 0], [13, 0]],
-    respawn: [[0, 70], [-28, 70], [28, 70], [0, 88]],
+    // Lower than on the other stages: the camera stays closer here.
+    respawn: [[0, 54], [-28, 54], [28, 54], [0, 72]],
     theme: 'city',
   },
   {

@@ -1,4 +1,5 @@
 // Shared data types for the simulation. Units are Smash-style "units"; time is in frames at 60 fps.
+import type { Entrance } from './entrances.ts';
 import type { EaseName } from './math.ts';
 import type { Fighter } from './fighter.ts';
 import type { Match, Projectile } from './match.ts';
@@ -405,6 +406,8 @@ export interface CharacterDef {
   anims: Partial<Record<AnimId, AnimDef>>;
   moves: Record<string, MoveDef>;
   ai: AiProfile;
+  /** How this fighter comes in before the bell. The older fighters' entrances are in entrances.ts. */
+  enter?: (c: CharacterDef) => Entrance;
 }
 
 export type AnimId =
@@ -413,6 +416,9 @@ export type AnimId =
   | 'hurt' | 'hurtAir' | 'tumble' | 'knockdown' | 'downWait' | 'getup' | 'tech' | 'techRoll'
   | 'ledgeHang' | 'ledgeClimb' | 'ledgeRoll' | 'ledgeJump' | 'grabHold' | 'grabbed'
   | 'helpless' | 'dizzy' | 'respawn' | 'victory' | 'taunt' | 'teeter' | 'entrance';
+
+/** What lights up or flies about while a fighter comes in. */
+export type EnterFx = 'slam' | 'step' | 'fire' | 'hands' | 'blue' | 'pool' | 'dark' | 'glint' | 'lamp' | 'jet' | 'smoke' | 'letters' | 'mist';
 
 // ---------------------------------------------------------------- events from the sim to sound and effects
 
@@ -433,6 +439,7 @@ export type SimEvent =
   | { t: 'swing'; v: number; x: number; y: number; weight: number; fx: HitEffect }
   | { t: 'shoot'; v: number; x: number; y: number; kind: string }
   | { t: 'reflect'; v: number; x: number; y: number }
+  | { t: 'enter'; v: number; x: number; y: number; fx: EnterFx }
   | { t: 'respawn'; v: number; x: number; y: number }
   | { t: 'charge'; v: number; x: number; y: number }
   | { t: 'airdodge'; v: number; x: number; y: number }

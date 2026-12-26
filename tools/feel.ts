@@ -86,7 +86,7 @@ function comingIn(id: string) {
     return n;
   };
   const start = moving('entrance', 400);
-  f.y = -900;
+  f.y = -900; f.grounded = false; // standing on the floor he would be put back on it
   for (let i = 0; i < 200 && (f.state as string) !== 'respawn'; i++) m.step([NEUTRAL_INPUT, NEUTRAL_INPUT]);
   return { start, back: moving('respawn', 60) };
 }

@@ -144,6 +144,9 @@ export function shieldBreakStun(percent: number): number {
 // ---------------------------------------------------------------- respawn
 export const RESPAWN_DELAY = 80;
 export const RESPAWN_PLATFORM_MAX = 300;
+/** The platform starts this far above its place and takes this many steps to come down. SmashWiki gives no numbers. */
+export const RESPAWN_DROP = 34;
+export const RESPAWN_GLIDE = 36;
 export const RESPAWN_INVINCIBLE = 120;
 export const RESPAWN_INVINCIBLE_MIN = 60;
 

@@ -50,7 +50,7 @@ export class FighterView {
   update(t: number, tintOverride?: string | null): void {
     const f = this.f;
     const blink = f.isIntangible() && (f.invincible > 0 || f.state === 'respawn') && t % 8 < 4;
-    this.root.visible = f.state !== 'dead' && !blink;
+    this.root.visible = f.state !== 'dead' && !blink && !f.offstage;
     const [sx, sy] = freezeShake(f);
     this.root.position.set(sx, sy, 0);
     if (!this.root.visible) return;

@@ -222,6 +222,11 @@ export class Renderer {
         case 'respawn':
           this.fx.jumpRing(e.x, e.y, true);
           break;
+        case 'enter':
+          if (!roof) this.fx.enter(e.x, e.y, e.fx, m.fighters[e.v].palette.glow);
+          if (e.fx === 'slam') this.cam.shake(m.fighters[e.v].attrs.weight > 115 ? 5 : 2.5, 12);
+          else if (e.fx === 'step' && m.fighters[e.v].attrs.weight > 115) this.cam.shake(1.4, 6);
+          break;
         case 'blast':
           if (!(roof && m.fighters.some((f) => f.char.id === 'wraith'))) this.fx.explosion(e.x, e.y, e.r);
           this.cam.shake(Math.min(7, 2 + e.r * 0.2), 12);
@@ -365,7 +370,7 @@ export class Renderer {
     if (roof?.ready) this.drawRings(m, roof.lenses);
     else if (!this.cam.portrait) this.drawOffscreen(m, t);
     if (this.koZoom > 0 && !letters && !roof) this.speedLines(t);
-    if (!this.hudOff) this.hud.draw(ctx, m, W, H, dpr, t);
+    if (!this.hudOff && !this.cam.portrait) this.hud.draw(ctx, m, W, H, dpr, t);
     this.drawCountdown(m);
 
     if (this.flash > 0 && !roof) {
@@ -397,7 +402,7 @@ export class Renderer {
   }
 
   private drawOne(f: Fighter, t: number): void {
-    if (f.state === 'dead') return;
+    if (f.state === 'dead' || f.offstage) return;
     let alpha = 1;
     let tint: string | null = null;
     if (f.isIntangible()) {

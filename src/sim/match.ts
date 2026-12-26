@@ -7,6 +7,7 @@ import {
 import { type ActiveHitbox, type Capsule, Fighter, type PendingLaunch } from './fighter.ts';
 import { clamp, pointSegDist2, segSegDist2, sign } from './math.ts';
 import { Rng } from './rng.ts';
+import { entranceWait } from './entrances.ts';
 import { freezeSteps } from './tempo.ts';
 import { Stage, type StageDef } from './stage.ts';
 import {
@@ -127,6 +128,7 @@ export class Match {
     this.fighters.forEach((f, i) => {
       const [x, y] = cfg.stage.spawns[i % cfg.stage.spawns.length];
       f.spawn(x, y, (x <= 0 ? 1 : -1) as Facing);
+      f.enter(entranceWait(cfg.players.map((p) => p.char), i, this.countdown));
     });
   }
 
@@ -145,7 +147,7 @@ export class Match {
       this.countdown--;
       if (this.countdown <= 0) {
         this.phase = 'play';
-        for (const f of this.fighters) if (f.state === 'entrance') f.go('idle');
+        for (const f of this.fighters) if (f.state === 'entrance') f.ready();
       }
     } else if (this.phase === 'play' && this.cfg.time > 0) {
       this.timeLeft--;

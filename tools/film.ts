@@ -11,8 +11,8 @@ const size = (process.env.SIZE ?? '420x360').split('x').map(Number);
 mkdirSync(dirname(out), { recursive: true });
 const p = await chrome({ headless: true, width: size[0], height: size[1] });
 await p.goto(`${process.env.URL_BASE ?? 'http://localhost:4233/'}?quality=light&level=1&seed=7&step&${addr}`);
-if (/classic/.test(addr)) await p.until('window.app && app.scene.battle', 60000);
-else await p.until('window.app && window.__rooftop && __rooftop.ready', 60000);
+if (/quick/.test(addr)) await p.until('window.app && app.scene.battle', 15000);
+else await p.until('window.app && window.__rooftop && __rooftop.ready', 15000);
 const v = view.split(',');
 await p.eval(`(() => {
   const b = app.scene.battle, m = b.m, [f, foe] = m.fighters;
@@ -38,7 +38,7 @@ for (let i = 0; i < Number(steps); i++) {
 const errs = p.errors.filter((e) => !e.includes('favicon')).slice(0, 4);
 if (errs.length) console.log(errs.join('\n').slice(0, 900));
 p.close();
-execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', `${dir}/%03d.jpg`, '-vf', `tile=${cols}x${Math.ceil(n / Number(cols))}:padding=3`, '-frames:v', '1', '-q:v', '4', out]);
+execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', `${dir}/%03d.jpg`, '-vf', `scale=${process.env.TILE ?? size[0]}:-2,tile=${cols}x${Math.ceil(n / Number(cols))}:padding=3`, '-frames:v', '1', '-q:v', '4', out]);
 rmSync(dir, { recursive: true, force: true });
 console.log(out, n, 'pictures');
 process.exit(0);

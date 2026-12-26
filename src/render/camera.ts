@@ -2,9 +2,6 @@
 import type { Match } from '../sim/match.ts';
 import { clamp, lerp } from '../sim/math.ts';
 
-/** The close-ups before the bell: how high the middle of the picture is, and how much height it shows. */
-const FACE: Record<string, [number, number]> = { blaze: [10.9, 8.2], vesper: [12, 9.4], wraith: [14.2, 10.6], talos: [13.4, 10], granite: [13.2, 9] };
-
 export class Camera {
   x = 0;
   y = 30;
@@ -36,7 +33,7 @@ export class Camera {
   private vx = 0;
   private vy = 0;
   private vz = 0;
-  /** True during the close-ups before the bell. */
+  /** True while the camera follows a fighter coming in. */
   portrait = false;
   /** A fixed view, `high` units tall, for the menu of the lifelike maps. */
   hold: { x: number; y: number; high: number } | null = null;
@@ -86,7 +83,9 @@ export class Camera {
     const minZoom = Math.min(w / (cam.right - cam.left), h / (cam.top - cam.bottom));
     zoom = Math.max(zoom, minZoom);
     let cx = (minX + maxX) / 2;
-    let cy = (minY + maxY) / 2 + (padTop - padBot) / 2 - 6 + 7 * c;
+    // The picture sits a little high, for the sky. Not with one fighter far above the other: the lower one would lose its feet.
+    const apart = clamp((maxY - minY - 16) / 30, 0, 1);
+    let cy = (minY + maxY) / 2 + ((padTop - padBot) / 2 - 6 + 7 * c) * (1 - apart) - 4 * c * apart;
 
     if (this.focus && this.focus.t > 0) {
       cx = this.focus.x;
@@ -101,33 +100,35 @@ export class Camera {
     cx = cam.right - cam.left <= halfW * 2 ? (cam.left + cam.right) / 2 : clamp(cx, cam.left + halfW, cam.right - halfW);
     cy = cam.top - cam.bottom <= halfH * 2 ? (cam.top + cam.bottom) / 2 : clamp(cy, cam.bottom + halfH, cam.top - halfH);
 
+    // Before the bell the camera goes to each fighter as they come in, moves closer while they act, and then
+    // draws back to the fight. It glides all the way, so nothing cuts.
     this.portrait = false;
-    // Before the bell the neon city shows each face in close-up, then pulls back to the fight.
-    if (c && m.phase === 'countdown' && m.fighters.length === 2) {
-      const f = m.fighters[m.countdown > 96 ? 0 : 1];
-      if (m.countdown > 42) {
-        const slow = (m.countdown > 96 ? 150 - m.countdown : 96 - m.countdown) / 54;
-        this.x = f.x + f.facing * (3.5 - slow * 0.5);
-        const [at, high] = FACE[f.char.id] ?? [f.attrs.height * 0.71, 8.2];
-        this.y = f.y + at + slow * 0.15;
+    if (m.phase === 'countdown' && m.fighters.length === 2) {
+      const [one, two] = m.fighters;
+      const f = one.entering && one.entered < 0.96 && !two.entering ? one : two.entering && two.entered < 0.74 ? two : one.offstage ? one : null;
+      if (f) {
+        const near = f.entered ** 0.7;
+        const tall = Math.max(16, f.attrs.height);
+        const high = tall * (3.1 - 1.35 * near);
+        cx = f.home.x + f.facing * 3 * near;
+        // Follow a body that comes in from above, and settle on the place where it will stand.
+        cy = f.home.y + high * (0.36 + 0.04 * near) + clamp((f.offstage ? 0 : f.y - f.home.y) * 0.12, 0, 5);
+        zoom = Math.min(h / high, w / (tall * 2.2));
         this.portrait = true;
-        this.zoom = h / (high - slow * 0.6);
-        this.sx = this.sy = 0;
-        return;
       }
-      if (m.countdown > 41) snap = true;
     }
 
     const k = snap ? 1 : this.focus && this.focus.t > 0 ? 0.25 : 0.085;
-    if (c && !snap && !(this.focus && this.focus.t > 0)) {
+    if ((c || m.phase === 'countdown') && !snap && !(this.focus && this.focus.t > 0)) {
       // The lifelike maps: the camera has weight, so it sets off and stops gently.
       const ease = (at: number, v: number, to: number, w: number): [number, number] => {
         const e = at - to, b = v + w * e, q = Math.exp(-w);
         return [to + (e + b) * q, (v - w * b) * q];
       };
-      [this.x, this.vx] = ease(this.x, this.vx, cx, 0.15);
-      [this.y, this.vy] = ease(this.y, this.vy, cy, 0.14);
-      const [z, vz] = ease(Math.log(this.zoom), this.vz, Math.log(zoom), 0.1);
+      const quick = m.phase === 'countdown' ? 0.19 : 0;
+      [this.x, this.vx] = ease(this.x, this.vx, cx, quick || 0.15);
+      [this.y, this.vy] = ease(this.y, this.vy, cy, quick || 0.14);
+      const [z, vz] = ease(Math.log(this.zoom), this.vz, Math.log(zoom), quick || 0.1);
       this.zoom = Math.exp(z);
       this.vz = vz;
     } else {

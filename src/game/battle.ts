@@ -47,7 +47,7 @@ export class Battle {
     this.noIntro = true;
     this.m.phase = 'play';
     this.m.countdown = 0;
-    for (const f of this.m.fighters) f.go('idle');
+    for (const f of this.m.fighters) f.ready();
   }
 
   /** Give fighter i a CPU brain of this level, or take it away with level 0. */

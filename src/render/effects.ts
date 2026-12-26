@@ -1,5 +1,5 @@
 // Visual effects in world space: hit sparks, dust, launch trails, shockwaves, KO blasts.
-import type { HitEffect } from '../sim/types.ts';
+import type { EnterFx, HitEffect } from '../sim/types.ts';
 import { rgba } from './colors.ts';
 
 type Kind = 'spark' | 'ray' | 'ring' | 'dust' | 'smoke' | 'ember' | 'debris' | 'bolt' | 'slash' | 'koBlast' | 'twinkle' | 'glint';
@@ -143,6 +143,21 @@ export class Effects {
       for (let i = 0; i < (hard ? 4 : 2); i++) {
         this.add({ kind: 'dust', x: x + d * (1 + this.rand() * 1.5), y: y + 0.4, vx: d * (0.3 + this.rand() * (hard ? 0.9 : 0.4)), vy: 0.05 + this.rand() * 0.1, life: 16 + this.rand() * 10, size: (hard ? 2.2 : 1.4) + this.rand(), color: '#e9e2d8' });
       }
+    }
+  }
+
+  /** Lights and dust of a fighter coming in before the bell. */
+  enter(x: number, y: number, fx: EnterFx, color: string): void {
+    const burst = (dy: number, big: number, kind: HitEffect, ang: number) => this.hit(x, y + dy, big, kind, ang, false);
+    switch (fx) {
+      case 'slam': this.landDust(x, y, true); this.landDust(x, y, true); burst(1, 9, 'rock', 90); break;
+      case 'step': this.landDust(x, y, false); break;
+      case 'smoke': case 'mist': case 'dark': this.landDust(x, y, true); break;
+      case 'fire': case 'hands': burst(fx === 'hands' ? 11 : 1, 8, 'fire', 90); break;
+      case 'blue': burst(1, 8, 'elec', 90); break;
+      case 'pool': burst(1, 3, 'elec', 90); break;
+      case 'jet': burst(0, 3, 'fire', -90); break;
+      default: this.glint(x + 4, y + 14, '#ffffff'); if (fx !== 'glint') this.shieldHit(x, y + 11, color);
     }
   }
 

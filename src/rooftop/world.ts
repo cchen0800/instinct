@@ -87,7 +87,7 @@ class Actor {
     for (const o of m.fighters) if (o !== f && o.state !== 'dead' && (!foe || Math.abs(o.x - f.x) < Math.abs(foe.x - f.x))) foe = o;
     // The original body flickers while nothing can hit it. The lifelike one glows softly instead.
     const safe = f.isIntangible() && (f.invincible > 0 || f.state === 'respawn');
-    const seen = f.state !== 'dead';
+    const seen = f.state !== 'dead' && !f.offstage;
     if (this.old) this.old.update(t);
     if (this.lamp) {
       this.lamp.root.visible = seen;
@@ -147,8 +147,8 @@ class Actor {
     let ground = -Infinity;
     for (const s of m.stage.def.solids) if (f.x >= s.x1 && f.x <= s.x2 && s.top <= f.y + 1.5) ground = Math.max(ground, s.top);
     for (const p of m.stage.plats) if (f.x >= p.x1 && f.x <= p.x2 && p.y <= f.y + 1.5) ground = Math.max(ground, p.y);
-    const k = 1 - (f.y - ground) / 46;
-    this.blob.visible = f.state !== 'dead' && k > 0;
+    const k = Math.min(1, 1 - (f.y - ground) / 46);
+    this.blob.visible = f.state !== 'dead' && !f.offstage && k > 0;
     if (this.blob.visible) {
       this.blob.position.set(f.x - this.root.position.x, ground + 0.07 - this.root.position.y, 0);
       this.blob.scale.set(11 + (1 - k) * 5, 1, 7);
@@ -461,7 +461,7 @@ export class RooftopWorld {
     this.wasCam.copy(c);
     // Half a frame's worth of open shutter, a little more in slow pans. A cut to a new view does not streak.
     if (Math.hypot(dx, dy) > 0.12) post.pan.set(0, 0);
-    else post.pan.set(dx, dy).multiplyScalar(0.9);
+    else post.pan.set(dx, dy).multiplyScalar(this.match?.phase === 'countdown' ? 0.45 : 0.9);
     post.wide = 1.25 / vh;
     const p = new THREE.Vector3();
     for (let i = 0; i < 8; i++) {
