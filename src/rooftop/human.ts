@@ -1417,6 +1417,8 @@ export class HumanBody {
     this.root.position.set(f.x, f.y, 0);
     // The game flips a fighter in one step. Here they turn around: from the old side, past the camera, to the new one.
     this.root.scale.set(facing, 1, 1);
+    const mirror = this.mats.mark?.userData.mirror as { value: number } | undefined;
+    if (mirror) mirror.value = facing < 0 ? 1 : 0;
     this.root.rotation.set(0, -(about > 90 ? 180 - about : about) * DEG * facing, 0);
     this.root.updateMatrixWorld(true);
     for (const k of ['handN', 'handF', 'footN', 'footF'] as const) this.tips[k].applyMatrix4(mA.copy(this.model.matrixWorld).multiply(mB.makeScale(1 / S, 1 / S, 1 / S)));

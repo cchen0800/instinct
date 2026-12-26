@@ -175,6 +175,7 @@ export class Match {
   spawnProjectile(f: Fighter, def: ProjectileDef): void {
     const j = def.from === 'muzzle' ? f.joints.wpnTip : f.joints.handN;
     const hand = f.world(j.x, j.y);
+    if (def.from === 'muzzle') hand.y += 0.9; // the barrel lies above the hand
     const x = hand.x + f.facing * def.r * 0.5;
     const y = Math.max(f.y + def.r + 0.5, hand.y);
     this.projectiles.push(new Projectile(++this.projSeq, f, def, x, y));

@@ -110,6 +110,20 @@ export const GUIDES: Record<string, Guide> = {
       'Counter only when you expect a hit. A miss leaves you open.',
     ],
   },
+  twenty: {
+    style: 'A heavy cyborg soldier with a rifle. Slow to turn, hard to stop. Hold the middle and make the opponent come to you.',
+    specials: [
+      ['{special}', 'Rifle Burst', 'Three shots. Hold to fire up to four bursts. Aim higher or lower with W or S before the first shot.'],
+      ['A or D + {special}', 'Grenade', 'Fires a grenade in an arc. It bounces, and goes off on an opponent or at the end of its fuse. One at a time.'],
+      ['W + {special}', 'Booster', 'Burns upward, with hits on the way. Steer with A and D. You cannot act again until you land.'],
+      ['S + {special}', 'Shoulder Charge', 'Runs through weak hits, shoulder first. Once in the air until you land.'],
+    ],
+    tips: [
+      'A burst stops an opponent who runs at you. Then walk in.',
+      'Charge when you expect a jab or a shot. Strong attacks still stop you.',
+      'Forward smash hits with the stock of the rifle, so stand close.',
+    ],
+  },
   wraith: {
     style: 'A soldier with explosives. Slow to move, so set traps and make the opponent come to you.',
     specials: [

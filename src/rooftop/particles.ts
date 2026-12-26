@@ -344,7 +344,13 @@ export class Particles {
         this.add(0, p.x + (this.rnd() - 0.5) * 1.8, p.y + (this.rnd() - 0.5) * 1.8, { z: 2, vx: (this.rnd() - 0.5) * 0.2, vy: 0.04 + this.rnd() * 0.1, life: 16 + this.rnd() * 14, size: 2.4 + this.rnd() * 1.8, grow: 0.1, r: 0.05, g: 0.02, b: 0.1, a: 0.65, drag: 0.92 });
         this.add(3, p.x + (this.rnd() - 0.5) * 1.5, p.y + (this.rnd() - 0.5) * 1.5, { z: 3, vx: (this.rnd() - 0.5) * 0.3, vy: 0.08 + this.rnd() * 0.14, life: 9 + this.rnd() * 10, size: 1.0 + this.rnd() * 1.3, r: 1.7, g: 0.38, b: 3.4, a: 0.72, drag: 0.92 });
         if (this.light.intensity < 150) this.flash(p.x, p.y, 150, 0.56, 0.16, 1.0);
-      } else if (tr.length > 1 && f.move?.trail) {
+      } else if (cid === 'twenty' && f.state === 'attack' && ((f.moveId === 'nspecial' && f.mf >= 11 && f.mf <= 20 && (f.mf - 11) % 4 === 0) || f.move?.hit.some((h) => h.fx === 'fire' && h.bone === 'wpn' && h.f[0] === f.mf))) {
+        // A shot: a little smoke at the muzzle, an empty case thrown out of the side, light on whatever is near.
+        const t = f.world(f.joints.wpnTip.x, f.joints.wpnTip.y), w = f.world(f.joints.wpn.x, f.joints.wpn.y);
+        for (let i = 0; i < 3; i++) this.add(0, t.x + (this.rnd() - 0.5), t.y + 0.8 + (this.rnd() - 0.5), { z: 2, vx: (t.x - w.x) * 0.02 + (this.rnd() - 0.5) * 0.1, vy: 0.05 + this.rnd() * 0.08, life: 18 + this.rnd() * 14, size: 1.5 + this.rnd(), grow: 0.09, r: 0.42, g: 0.42, b: 0.44, a: 0.32, drag: 0.93 });
+        this.add(2, w.x + (t.x - w.x) * 0.2, w.y + 1.2, { z: 3, vx: -f.facing * (0.25 + this.rnd() * 0.25), vy: 0.7 + this.rnd() * 0.35, fall: 0.085, life: 40, size: 0.42, r: 1.3, g: 0.85, b: 0.3, a: 1 });
+        this.flash(t.x, t.y + 0.8, 300, 1, 0.66, 0.32);
+      } else if (cid === 'blaze' && tr.length > 1 && f.move?.trail) {
         const p = tr[tr.length - 1];
         for (let i = 0; i < 2; i++) this.add(3, p.x + (this.rnd() - 0.5) * 1.2, p.y + (this.rnd() - 0.5) * 1.2, { z: 3, vx: (this.rnd() - 0.5) * 0.25, vy: 0.06 + this.rnd() * 0.14, life: 9 + this.rnd() * 11, size: 1.1 + this.rnd() * 1.7, r: 2.1, g: 0.66, b: 0.13, a: 0.75, drag: 0.92 });
         if (this.light.intensity < 130) this.flash(p.x, p.y, 130);

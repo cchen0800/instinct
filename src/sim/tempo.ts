@@ -29,7 +29,7 @@ export function paced(id: string, a: Attributes): Attributes {
  * How hard a fighter's blows count, next to Ultimate's numbers (1). With the shorter wind-ups some fighters gain
  * more than others. This evens out the wins between CPU fighters (tools/round-robin.sh, 35% to 65% for each).
  */
-export const POWER: Record<string, number> = { kestrel: 0.84, nova: 0.84, harrier: 1.14, wraith: 1.1, talos: 1.04 };
+export const POWER: Record<string, number> = { kestrel: 0.84, nova: 0.8, harrier: 1.14, wraith: 1.1, talos: 1.04 };
 
 /**
  * Keys have no half-way: a stick can be nudged for a short walk, a key cannot. So with keys a tap is a short

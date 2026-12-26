@@ -209,15 +209,28 @@ export function novaSword(length: number): Held {
 // ---------------------------------------------------------------- TWENTY, the cyborg soldier
 
 /** Matte black paint over metal. A thin cold line of sky along its edges keeps him readable in front of dark walls. */
-function armorOf(map: THREE.Texture | null, color = 0xffffff, rough = 0.62): Std {
-  const m = new THREE.MeshStandardMaterial({ map, color, roughness: rough, metalness: 0.12, envMapIntensity: 0.8, side: THREE.DoubleSide });
+function armorOf(map: THREE.Texture | null, color = 0xffffff, rough = 0.7): Std {
+  const m = new THREE.MeshStandardMaterial({ map, color, roughness: rough, metalness: 0.12, envMapIntensity: 0.55, side: THREE.DoubleSide });
   m.onBeforeCompile = (sh) => {
     sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
       { float edge = pow(1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), 3.0);
-        outgoingLight += edge * vec3(0.24, 0.29, 0.30) + diffuseColor.rgb * 0.55; }
+        outgoingLight += edge * vec3(0.20, 0.27, 0.27) + diffuseColor.rgb * 0.55; }
       #include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => 'matte-armor';
+  return m;
+}
+
+/** A fighter who faces left is drawn mirrored. His number is painted on both sides of the sheet, so the other half reads right. */
+function numbered(m: Std): Std {
+  const first = m.onBeforeCompile.bind(m), mirror = { value: 0 };
+  m.userData.mirror = mirror;
+  m.onBeforeCompile = (sh, gl) => {
+    first(sh, gl);
+    sh.uniforms.uMirror = mirror;
+    sh.fragmentShader = 'uniform float uMirror;\n' + sh.fragmentShader.replace('#include <map_fragment>', 'diffuseColor *= texture2D(map, vec2(mix(vMapUv.x, 1.0 - vMapUv.x, uMirror), vMapUv.y));');
+  };
+  m.customProgramCacheKey = () => 'matte-armor-number';
   return m;
 }
 
@@ -226,19 +239,23 @@ export function twentyMaterials(t: Textures): Record<string, Std> {
   // The light must stay lit whatever glow the body is given, so it is part of the color itself.
   lamp.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight += vec3(1.5, 0.05, 0.03);\n#include <opaque_fragment>'); };
   lamp.customProgramCacheKey = () => 'red-lamp';
+  // The mask is what the eye finds first, so it never goes dark, even in shade.
+  const bone = plain(0xffffff, 0.52, 0, { map: t.bone, clearcoat: 0.25, clearcoatRoughness: 0.45 });
+  bone.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * 0.26;\n#include <opaque_fragment>'); };
+  bone.customProgramCacheKey = () => 'bone-mask';
   return {
-    suit: armorOf(null, 0x232827, 0.78),
-    suit2: armorOf(null, 0x1c2020, 0.85),
+    suit: armorOf(null, 0x1a2222, 0.78),
+    suit2: armorOf(null, 0x151c1c, 0.85),
     plate: armorOf(t.plate),
-    mark: armorOf(t.mark),
-    shell: armorOf(null, 0x2a2f2f, 0.55),
-    strap: armorOf(null, 0x222626, 0.7),
-    hose: armorOf(null, 0x303636, 0.55),
+    mark: numbered(armorOf(t.mark)),
+    shell: armorOf(null, 0x1f2828, 0.55),
+    strap: armorOf(null, 0x182020, 0.7),
+    hose: armorOf(null, 0x222b2b, 0.55),
     hole: armorOf(null, 0x040506, 0.6),
     steel: plain(0x6f757b, 0.38, 0.85),
     chrome: plain(0xb9bec4, 0.2, 0.95),
     lens: plain(0x20262e, 0.06, 0.4, { clearcoat: 1 }),
-    bone: plain(0xffffff, 0.52, 0, { map: t.bone, clearcoat: 0.25, clearcoatRoughness: 0.45 }),
+    bone,
     red: lamp,
     skin: armorOf(null, 0x15171a, 0.72),
   };
@@ -247,7 +264,7 @@ export function twentyMaterials(t: Textures): Record<string, Std> {
 /** TWENTY's rifle: stock, body, magazine, sight, a ribbed cover over the barrel. The hand is at 0, the muzzle at `length`. */
 export function twentyRifle(length: number): Held {
   const root = new THREE.Group();
-  const dark = armorOf(null, 0x23282a, 0.5), mid = armorOf(null, 0x363c3e, 0.55), steel = plain(0x565c62, 0.35, 0.85);
+  const dark = armorOf(null, 0x12171a, 0.5), mid = armorOf(null, 0x1b2224, 0.55), steel = plain(0x565c62, 0.35, 0.85);
   const box = (x0: number, x1: number, y0: number, y1: number, z: number, m: THREE.Material, tilt = 0) => {
     const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z);
     const o = new THREE.Mesh(g, m);

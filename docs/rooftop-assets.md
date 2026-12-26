@@ -186,3 +186,6 @@ Built in code for this game (`src/render3d/rob-body.ts`), from simple shapes. No
 
 ## NOVA (2026-12-26)
 Body, clothes, helmet, sword and all painted pictures are original, made by `tools/rooftop/nova.py` and `src/rooftop/outfits.ts`. The face, hands, shoes, eyes and brows start from MakeHuman's CC0 parts, as the other fighters do. The photo Chris sent was only looked at: none of it is in the game.
+
+## TWENTY (2026-12-26)
+Armor, face plate, hoses, rifle and all painted pictures are original, made by `tools/rooftop/twenty.py` and `src/rooftop/outfits.ts`. The suit under the armor starts from MakeHuman's CC0 body. The numbers are drawn with a font on this Mac (Arial Black) into a picture. The photo was only looked at: none of it is in the game.

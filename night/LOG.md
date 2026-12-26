@@ -15,6 +15,7 @@ One line for each pass: round, what, number before and after, kept or undone.
 | 8 | 6 Each fighter | No more jumps between poses when a fighter lands, hits the floor, grabs the edge or a stun ends (found by a fresh helper, measured by `tools/snaps.ts`); the light behind a sword no longer hangs in the air after a landing | worst jump 17.8 units | 13.7, and 178 to 169 jumps over 6 units | kept |
 | 9 | 6 Each fighter | On the lifelike maps the drawn body now reaches a blow on the step it counts (before: about 3 steps late on kicks, jabs and head butts). WRAITH's kicks reach their hit area, ROB's Eye Blast and VESPER's Flare have light, GRANITE's fire comes from his mouth. Cards in `night/fighters.md` | 13 faults named by fresh helpers | 11 fixed, 2 left (HARRIER's smashes look alike, KESTREL's flat turn) | kept |
 | 10 | 7 NOVA | The sword fighter from the photo: own body, sword with loose threads, KESTREL's moves under new names from a low stance, an entrance on her backpack's jet, map pictures, in the menu. A fresh helper first said NOT YET with five fixes, then MATCH | no fighter | FEEL 184 of 186, CPU wins 59% | kept |
+| 11 | 7 TWENTY | The cyborg soldier from the photo: own body, rifle held in both hands, own moves timed after Samus and Mii Gunner, an entrance like a dropped crate, tracers, smoke and empty cases, map pictures, in the menu. A fresh helper said NOT YET with five fixes, then MATCH. Orange embers now follow only BLAZE | no fighter | FEEL 208 of 210, CPU wins 53% | kept |
 
 ## Decided for Chris
 - **The old bronze TALOS body is gone from the classic game too.** ROB looks the same in both. The old file is in git history (`src/render3d/robot-body.ts`).
@@ -32,6 +33,9 @@ One line for each pass: round, what, number before and after, kept or undone.
 - **NOVA's name stays,** and her chest label says NOVA 07 (the photo's own text is not copied).
 - **KESTREL's and NOVA's neutral air starts one step earlier** than in Smash, so its low start reaches a foe below.
 
+- **TWENTY says UNIT V where the photo says SPEC OPS.** His weight (124) lies between ROB and GRANITE.
+- **NOVA hits 20% softer than KESTREL's Smash model** (was 16%), because she won 65% with TWENTY in the group.
+
 ## Did not work
 
 ## Tools and notes for whoever carries on
@@ -44,5 +48,4 @@ One line for each pass: round, what, number before and after, kept or undone.
 - **The cloud-headed body** is ready under the id `cirrus` (`src/rooftop/human.ts`, `attack-fx.ts`, `particles.ts`). It needs a fighter with that id, made from `src/characters/volt.ts`.
 - **Balance now** (CPU 9 against CPU 9): kestrel 60%, vesper 60, blaze 54, granite 51, wraith 46, ROB 42, harrier 37. The goal is 35 to 65 for each.
 - **New human-shaped bodies** (as NOVA): cloth and hard parts in `tools/rooftop/<name>.py` with the helpers in `sewing.py`, built with `python3 tools/rooftop/build_fighter.py assets/models/mh src/assets/rooftop --<name>` (the model names are listed at its top). Materials and things in the hand: `src/rooftop/outfits.ts`. In `src/rooftop/human.ts` add the model to `models`, and its way of moving to `STYLE`, `BUILD` and `HELD`. `node tools/rooftop/look.ts <fighter> <photo> <background>` puts the body next to its photo. Unfinished fighters go in `DRAFTS` in `src/characters/index.ts`, finished ones in `NEW` and in `FIGHTERS` in `src/game/scenes/lifelike.ts`.
-- **In progress (2:00 AM): TWENTY.** Body `tools/rooftop/twenty.py`, materials and rifle in `src/rooftop/outfits.ts`, moves `src/characters/twenty.ts` (a draft in `DRAFTS`, not in the menus). Left: the reviewer's word on the body, guide text, `NEW` and `FIGHTERS`, balance, map pictures, card, art note, commit.
 - **One command hung for 45 minutes at 12:55 AM** (cause unknown, the Mac did not sleep). Put `timeout 60` before anything that drives Chrome.
