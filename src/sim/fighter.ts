@@ -275,6 +275,9 @@ export class Fighter {
   private blendFrom: PoseN | null = null;
   private blendT = 0;
   private blendLen = 0;
+  /** Steps spent tumbling so far, and the step they were last counted. */
+  private spinT = 0;
+  private spinAt = -1;
 
   // hitboxes
   active: ActiveHitbox[] = [];
@@ -2424,7 +2427,7 @@ export class Fighter {
       case 'run':
         return { key: 'run', def: this.anim('run'), frame: this.animT, blend: 4 };
       case 'dash':
-        return { key: 'dash' + this.facing, def: this.anim('dash'), frame: this.sf, blend: 2 };
+        return { key: 'dash' + this.facing, def: this.anim('dash'), frame: this.sf, blend: 3 };
       case 'runBrake':
         if (this.lightStop && this.input.digital) return { key: 'idle', def: this.anim('idle'), frame: this.idleT, blend: 6 };
         return { key: 'runBrake', def: this.anim('runBrake'), frame: this.sf, blend: 3 };
@@ -2433,46 +2436,46 @@ export class Fighter {
       case 'crouch':
         return { key: 'crouch', def: this.anim('crouch'), frame: this.sf, blend: 3 };
       case 'jumpSquat':
-        return { key: 'jumpSquat', def: this.anim('jumpSquat'), frame: this.sf, blend: 1 };
+        return { key: 'jumpSquat', def: this.anim('jumpSquat'), frame: this.sf, blend: 2 };
       case 'air':
       case 'tumble':
-        if (s === 'tumble') return { key: 'tumble', def: this.anim('tumble'), frame: this.idleT, blend: 3 };
+        if (s === 'tumble') return { key: 'tumble', def: this.anim('tumble'), frame: this.spinT, blend: 3 };
         if (this.djFrame < 24) return { key: 'dj', def: this.anim('doubleJump'), frame: this.djFrame, blend: 2 };
-        if (this.vy + this.kby > 0.25) return { key: 'jump', def: this.anim('jump'), frame: this.jumpFrame, blend: 3 };
+        if (this.vy + this.kby > 0.25) return { key: 'jump', def: this.anim('jump'), frame: this.jumpFrame, blend: 5 };
         return { key: 'fall', def: this.anim('fall'), frame: this.idleT, blend: 8 };
       case 'land':
       case 'landLag':
-        return { key: 'land', def: this.anim('land'), frame: this.sf * (8 / Math.max(4, this.landLen)), blend: 1 };
+        return { key: 'land', def: this.anim('land'), frame: this.sf * (8 / Math.max(4, this.landLen)), blend: 4 };
       case 'shield':
       case 'shieldStun':
       case 'shieldDrop':
         return { key: 'shield', def: this.anim('shield'), frame: s === 'shieldDrop' ? 30 + this.sf : this.sf, blend: 2 };
       case 'spotDodge':
-        return { key: 'spotDodge', def: this.anim('spotDodge'), frame: this.sf * (26 / Math.max(1, this.dodgeLen)), blend: 1 };
+        return { key: 'spotDodge', def: this.anim('spotDodge'), frame: this.sf * (26 / Math.max(1, this.dodgeLen)), blend: 3 };
       case 'roll':
       case 'techRoll':
       case 'getupRoll':
-        if (this.rollDir !== this.facing) return { key: 'rollBack', def: this.anim('rollBack'), frame: this.sf * (31 / (s === 'roll' ? this.dodgeLen : s === 'techRoll' ? TECH_ROLL.len : GETUP_ROLL.len)), blend: 1 };
-        return { key: 'roll', def: this.anim('roll'), frame: this.sf * (31 / (s === 'roll' ? this.dodgeLen : s === 'techRoll' ? TECH_ROLL.len : GETUP_ROLL.len)), blend: 1 };
+        if (this.rollDir !== this.facing) return { key: 'rollBack', def: this.anim('rollBack'), frame: this.sf * (31 / (s === 'roll' ? this.dodgeLen : s === 'techRoll' ? TECH_ROLL.len : GETUP_ROLL.len)), blend: 3 };
+        return { key: 'roll', def: this.anim('roll'), frame: this.sf * (31 / (s === 'roll' ? this.dodgeLen : s === 'techRoll' ? TECH_ROLL.len : GETUP_ROLL.len)), blend: 3 };
       case 'airDodge':
-        return { key: 'airDodge', def: this.anim('airDodge'), frame: this.sf * (49 / (this.adDir ? AIR_DODGE_DIR.len : AIR_DODGE_NEUTRAL.len)), blend: 1 };
+        return { key: 'airDodge', def: this.anim('airDodge'), frame: this.sf * (49 / (this.adDir ? AIR_DODGE_DIR.len : AIR_DODGE_NEUTRAL.len)), blend: 3 };
       case 'hitstun':
-        if (this.tumbling && !this.pending) return { key: 'tumble', def: this.anim('tumble'), frame: this.sf, blend: 3 };
+        if (this.tumbling && !this.pending) return { key: 'tumble', def: this.anim('tumble'), frame: this.spinT, blend: 3 };
         return { key: this.grounded ? 'hurt' : 'hurtAir', def: this.anim(this.grounded ? 'hurt' : 'hurtAir'), frame: this.sf, blend: 4 };
       case 'knockdown':
-        return { key: 'knockdown', def: this.anim('knockdown'), frame: this.sf, blend: 2 };
+        return { key: 'knockdown', def: this.anim('knockdown'), frame: this.sf, blend: 6 };
       case 'downWait':
         return { key: 'downWait', def: this.anim('downWait'), frame: this.sf, blend: 3 };
       case 'getup':
         return { key: 'getup', def: this.anim('getup'), frame: this.sf, blend: 2 };
       case 'tech':
-        return { key: 'tech', def: this.anim('tech'), frame: this.sf, blend: 1 };
+        return { key: 'tech', def: this.anim('tech'), frame: this.sf, blend: 3 };
       case 'ledgeHang':
-        return { key: 'ledgeHang', def: this.anim('ledgeHang'), frame: this.sf, blend: 2 };
+        return { key: 'ledgeHang', def: this.anim('ledgeHang'), frame: this.sf, blend: 4 };
       case 'ledgeClimb':
-        return { key: 'ledgeClimb', def: this.anim('ledgeClimb'), frame: this.sf * (33 / this.climbLen), blend: 1 };
+        return { key: 'ledgeClimb', def: this.anim('ledgeClimb'), frame: this.sf * (33 / this.climbLen), blend: 3 };
       case 'ledgeRoll':
-        return { key: 'ledgeRoll', def: this.anim('ledgeRoll'), frame: this.sf * (47 / this.climbLen), blend: 1 };
+        return { key: 'ledgeRoll', def: this.anim('ledgeRoll'), frame: this.sf * (47 / this.climbLen), blend: 3 };
       case 'grabHold':
         return { key: 'grabHold', def: this.anim('grabHold'), frame: this.sf, blend: 3 };
       case 'grabbed':
@@ -2484,7 +2487,7 @@ export class Fighter {
       case 'helpless':
         return { key: 'helpless', def: this.anim('helpless'), frame: this.sf, blend: 4 };
       case 'shieldBreak':
-        return { key: 'tumble', def: this.anim('tumble'), frame: this.sf, blend: 2 };
+        return { key: 'tumble', def: this.anim('tumble'), frame: this.spinT, blend: 3 };
       case 'dizzy':
         return { key: 'dizzy', def: this.anim('dizzy'), frame: this.sf, blend: 4 };
       case 'respawn':
@@ -2499,6 +2502,10 @@ export class Fighter {
   }
 
   updateAnim(): void {
+    // One clock for the whole tumble, so the spin does not jump when the stun ends and the free fall begins.
+    if (this.animKey !== 'tumble') this.spinT = 0;
+    else if (this.steps !== this.spinAt) this.spinT++;
+    this.spinAt = this.steps;
     const sel = this.animSelect();
     const pose = sampleAnim(this.compiled(sel.def), sel.frame);
     if (sel.key !== this.animKey) {
@@ -2564,6 +2571,7 @@ export class Fighter {
     const mv = this.move;
     if (this.state !== 'attack' || !mv || this.charging) {
       this.prevHb.clear();
+      if (this.trail.length) this.trail.shift();
       return;
     }
     for (let i = 0; i < mv.hit.length; i++) {

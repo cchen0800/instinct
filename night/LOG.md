@@ -12,6 +12,7 @@ One line for each pass: round, what, number before and after, kept or undone.
 | 5 | 4 Coming in | Each of the seven fighters acts out an own entrance, one after the other, with sound and light; the camera goes to each and glides back (`src/sim/entrances.ts`); the return platform glides down 34 units | FEEL 145 | FEEL 159 | kept |
 | 6 | 5 ROB | TALOS is now ROB: a new toy-robot body in both looks, R.O.B.'s move names, and the rules he lacked: a down throw that buries, a gyro that keeps its charge, spins on the spot and can be picked up, a beam that bends and bounces, a longer spin, fuel that refills in 1.5 seconds. His entrance: the parts fall from the sky and lock together | 114 tests | 120 tests, FEEL 159 | kept |
 | 7 | 6 Each fighter | Even fights: KESTREL's hits do 84% and HARRIER's 115% of their damage, ROB's and WRAITH's CPUs attack more (`POWER` in `src/sim/tempo.ts`) | CPU wins 26% to 80% | 37% to 60% | kept |
+| 8 | 6 Each fighter | No more jumps between poses when a fighter lands, hits the floor, grabs the edge or a stun ends (found by a fresh helper, measured by `tools/snaps.ts`); the light behind a sword no longer hangs in the air after a landing | worst jump 17.8 units | 13.7, and 178 to 169 jumps over 6 units | kept |
 
 ## Decided for Chris
 - **The old bronze TALOS body is gone from the classic game too.** ROB looks the same in both. The old file is in git history (`src/render3d/robot-body.ts`).
