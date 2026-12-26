@@ -354,7 +354,10 @@ export function drawCustomShot(ctx: Ctx, p: Projectile, t: number): boolean {
     ctx.translate(p.x, p.y);
     ctx.rotate(ang);
 
-    // Outer stretched violet fire glow streaming back along -x
+    // Outer stretched violet fire glow streaming back along -x. A flame just breathed out has nothing behind it yet.
+    const born = clamp((p.age * sp) / (r * 3.2), 0.12, 1);
+    ctx.scale(0.45 + 0.55 * born, 1);
+    ctx.translate(r * 1.4 * (1 - born), 0);
     ctx.globalCompositeOperation = 'lighter';
     softPuff(ctx, -r * 1.6, 0, r * 3.8, r * 1.45, 0, 'rgba(138,38,255,0.48)', 'rgba(84,14,210,0.22)', 'rgba(32,4,96,0)');
     for (let i = 0; i < 4; i++) {
@@ -416,6 +419,29 @@ function drawRibbon(ctx: Ctx, f: Fighter, outer: string, mid: string, core: stri
   ctx.restore();
 }
 
+/** Light that leaves one point and spreads: a soft cone, a bright line down its middle, a glare at its source. */
+function lightCone(ctx: Ctx, x: number, y: number, ang: number, len: number, half: number, a: number, c: [string, string, string]): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(ang);
+  ctx.globalCompositeOperation = 'lighter';
+  for (const [w, k, col] of [[1, 0.5, c[2]], [0.62, 0.6, c[1]], [0.24, 0.9, c[0]]] as const) {
+    const g = ctx.createLinearGradient(0, 0, len, 0);
+    g.addColorStop(0, `rgba(${col},${a * k})`);
+    g.addColorStop(0.55, `rgba(${col},${a * k * 0.75})`);
+    g.addColorStop(1, `rgba(${col},0)`);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(0, -0.35);
+    ctx.quadraticCurveTo(len * 0.5, -half * w * 0.7, len, -half * w);
+    ctx.quadraticCurveTo(len * 1.08, 0, len, half * w);
+    ctx.quadraticCurveTo(len * 0.5, half * w * 0.7, 0, 0.35);
+    ctx.fill();
+  }
+  softPuff(ctx, 0, 0, half * 0.9, half * 0.7, 0, `rgba(${c[0]},${a})`, `rgba(${c[1]},${a * 0.45})`, `rgba(${c[2]},0)`);
+  ctx.restore();
+}
+
 // ---------------------------------------------------------------- signature move volumetric overlays
 
 export function drawAttackOverlays(ctx: Ctx, m: Match, t: number): void {
@@ -440,6 +466,17 @@ export function drawAttackOverlays(ctx: Ctx, m: Match, t: number): void {
       ctx.arc(at.x, at.y, r, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
+    }
+    // VESPER's Flare: the lamp opens straight up, a cone of light with a bright heart.
+    if (id === 'vesper' && f.moveId === 'usmash' && f.mf >= 10 && f.mf <= 20) {
+      const u = (f.mf - 10) / 10, a = (1 - u) ** 0.7, at = f.world(f.joints.head.x, f.joints.head.y);
+      lightCone(ctx, at.x, at.y + 0.6, Math.PI / 2, 10.5 * (0.7 + 0.3 * Math.min(1, u * 3)), 5.2, a, ['255,250,232', '255,214,140', '255,170,80']);
+    }
+    // ROB's Eye Blast: two short red-white rays that spread from his eyes.
+    if (id === 'talos' && f.moveId === 'fsmash' && f.mf >= 15 && f.mf <= 24) {
+      const u = (f.mf - 15) / 9, a = (1 - u) ** 0.8, at = f.world(f.joints.head.x + 1.2, f.joints.head.y);
+      const to = f.world(16, 10.2), ang = Math.atan2(to.y - at.y, to.x - at.x);
+      lightCone(ctx, at.x, at.y, ang, Math.hypot(to.x - at.x, to.y - at.y) * (0.75 + 0.25 * Math.min(1, u * 4)), 3.0, a, ['255,255,255', '255,120,90', '255,40,30']);
     }
     if (id !== 'wraith' && id !== 'cirrus' && id !== 'granite') continue;
     const mv = f.moveId;

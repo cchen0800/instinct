@@ -249,7 +249,7 @@ const moves: Record<string, MoveDef> = {
     anim: { keys: [
       { f: 0, p: cr },
       { f: 4, p: { ...P([-0.8, hs * 0.6], 2, [120, 0.7], [150, 0.7]), head: -4, face: 'focus' }, e: 'out' },
-      { f: 6, p: { ...P([1.6, hs * 0.5], 28, [-26, 1.05], [-34, 1]), head: -18, face: 'focus' }, e: 'out' },
+      { f: 6, p: { ...P([2.0, hs * 0.46], 34, [-34, 1.06], [-44, 1.02]), head: -22, face: 'focus' }, e: 'out' },
       { f: 11, p: { face: 'focus' } },
       { f: 24, p: cr, e: 'inOut' },
     ] },
@@ -301,7 +301,7 @@ const moves: Record<string, MoveDef> = {
     sfx: [[15, 'zap']],
     anim: { keys: [
       { f: 0, p: st },
-      { f: 6, p: { ...P([0, hs * 0.55], 6, [30, 0.55], [60, 0.5]), head: 10, sy: 0.9, face: 'closed' }, e: 'out' },
+      { f: 6, p: { ...P([0, hs * 0.55], 6, [30, 0.55], [60, 0.5]), head: 10, ...HANG, sy: 0.9, face: 'closed' }, e: 'out' },
       { f: 13, p: { sy: 0.88, face: 'closed' }, e: 'inOut' },
       { f: 15, p: { ...P(UP, 0, [-30, 1.04], [-150, 1.04]), head: 0, sy: 1.08, face: 'shout' }, e: 'out' },
       { f: 22, p: { sy: 1.03, face: 'shout' } },

@@ -3,7 +3,7 @@
 // other fighter). It only reads the fighter. The fight itself still runs on the game's own skeleton.
 import type { Fighter } from '../sim/fighter.ts';
 
-export type Style = 'blaze' | 'flare' | 'cirrus' | 'veil';
+export type Style = 'blaze' | 'flare' | 'cirrus' | 'veil' | 'nova';
 
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 
@@ -227,6 +227,8 @@ export class Motion {
     this.was = key;
     this.since = this.fresh ? 1 : this.since + this.steps;
     this.w = f.entering && f.animKey !== 'idle' ? 0.7 : quickness(f.state, this.style, this.since);
+    // A blow must be where the game has it: from just before the first hit to the last one, no trailing behind.
+    if (f.state === 'attack' && f.move) for (const h of f.move.hit) if (f.mf <= h.f[1]) this.w = Math.max(this.w, f.mf >= h.f[0] - 1 ? 6 : f.mf >= h.f[0] - 4 ? 2.4 : 0);
     // After the last hit of a strike the body is let go, and comes back at its own pace.
     this.strike = 0;
     this.windup = 0;

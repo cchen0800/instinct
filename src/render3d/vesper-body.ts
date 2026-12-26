@@ -228,7 +228,7 @@ export class VesperBody {
     this.open = mix(this.open, open, 0.4);
     for (const s of this.slats) s.scale.y = Math.max(0.05, 1 - this.open);
     const firing = mv === 'nspecial' && f.mf >= BEAM.from && f.mf <= BEAM.to + 3;
-    const flare = firing || (mv === 'usmash' && f.mf >= 15 && f.mf <= 21) ? 5 : 1.3 + 0.12 * Math.sin(t * 0.11);
+    const flare = firing || (mv === 'usmash' && f.mf >= 10 && f.mf <= 18) ? 7 : 1.3 + 0.12 * Math.sin(t * 0.11);
     this.lamp.emissiveIntensity = mix(this.lamp.emissiveIntensity, flare, 0.5);
 
     this.beam.visible = firing;

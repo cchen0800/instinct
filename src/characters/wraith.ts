@@ -707,7 +707,7 @@ const moves: Record<string, MoveDef> = {
       // Hitbox places from the SmashWiki table, measured from his feet.
       hb([3, 4], { x: 5.5, y: 10.8, r: 1.9, dmg: 2.5, ang: 361, bkb: 25, kbg: 25 }),
       hb([3, 4], { x: 7.5, y: 10.6, r: 2.1, dmg: 2.5, ang: 361, bkb: 20, kbg: 25 }),
-      hb([3, 4], { x: 11.5, y: 10.4, r: 2.3, dmg: 2.5, ang: 180, bkb: 26, kbg: 20 }),
+      hb([3, 4], { x: 9.8, y: 10.4, r: 2.3, dmg: 2.5, ang: 180, bkb: 26, kbg: 20 }),
     ],
     anim: {
       keys: [
@@ -726,7 +726,7 @@ const moves: Record<string, MoveDef> = {
     hit: [
       hb([4, 5], { x: 4.0, y: 10.0, r: 2.6, dmg: 2.5, ang: 361, bkb: 28, kbg: 25 }),
       hb([4, 5], { x: 6.5, y: 10.0, r: 2.6, dmg: 2.5, ang: 361, bkb: 25, kbg: 25 }),
-      hb([4, 5], { x: 10.5, y: 10.0, r: 3.5, dmg: 2.5, ang: 361, bkb: 25, kbg: 25 }),
+      hb([4, 5], { x: 9.2, y: 10.0, r: 3.2, dmg: 2.5, ang: 361, bkb: 25, kbg: 25 }),
     ],
     anim: {
       keys: [
@@ -803,8 +803,8 @@ const moves: Record<string, MoveDef> = {
       // The kick sweeps from low in front to straight overhead: three places on frames 6, 7 and 8.
       hb([6, 6], { x: 7.0, y: 6.0, r: 3.5, dmg: 14.5, ang: 95, bkb: 65, kbg: 82 }),
       hb([6, 6], { x: 4.0, y: 4.0, r: 2.5, dmg: 14.5, ang: 95, bkb: 65, kbg: 82 }),
-      hb([7, 7], { x: 10.0, y: 14.0, r: 3.5, dmg: 14.5, ang: 95, bkb: 65, kbg: 82, sweet: true }),
-      hb([7, 7], { x: 5.0, y: 11.0, r: 2.5, dmg: 14.5, ang: 95, bkb: 65, kbg: 82 }),
+      hb([7, 7], { bone: 'footN', r: 4.6, dmg: 14.5, ang: 95, bkb: 65, kbg: 82, sweet: true }),
+      hb([7, 7], { bone: 'kneeN', r: 3.0, dmg: 14.5, ang: 95, bkb: 65, kbg: 82 }),
       hb([8, 8], { bone: 'footN', r: 5.0, dmg: 14.5, ang: 95, bkb: 65, kbg: 82, sweet: true }),
       hb([8, 8], { bone: 'kneeN', r: 3.0, dmg: 14.5, ang: 95, bkb: 65, kbg: 82 }),
       // Late (9-13).
@@ -830,10 +830,10 @@ const moves: Record<string, MoveDef> = {
     len: 30,
     hit: [
       // A long low kick: clean on frame 6, then slightly shorter on frame 7.
-      hb([6, 6], { x: 16.0, y: 2.3, r: 5.0, dmg: 12, ang: 80, bkb: 60, kbg: 62, sweet: true }),
-      hb([6, 6], { x: 10.5, y: 2.3, r: 4.0, dmg: 12, ang: 75, bkb: 60, kbg: 62 }),
+      hb([6, 6], { x: 13.0, y: 2.3, r: 4.0, dmg: 12, ang: 80, bkb: 60, kbg: 62, sweet: true }),
+      hb([6, 6], { x: 9.0, y: 2.3, r: 3.8, dmg: 12, ang: 75, bkb: 60, kbg: 62 }),
       hb([6, 6], { x: 5.5, y: 2.3, r: 3.5, dmg: 12, ang: 70, bkb: 60, kbg: 62 }),
-      hb([7, 7], { x: 11.0, y: 2.3, r: 5.0, dmg: 12, ang: 80, bkb: 60, kbg: 62 }),
+      hb([7, 7], { x: 11.0, y: 2.3, r: 4.2, dmg: 12, ang: 80, bkb: 60, kbg: 62 }),
       hb([7, 7], { x: 6.0, y: 2.3, r: 4.0, dmg: 12, ang: 75, bkb: 60, kbg: 62 }),
       hb([7, 7], { x: 3.5, y: 2.3, r: 3.5, dmg: 12, ang: 70, bkb: 60, kbg: 62 }),
     ],
@@ -842,7 +842,7 @@ const moves: Record<string, MoveDef> = {
       keys: [
         { f: 0, p: cr },
         { f: 4, p: { ...P(DT, 30, [-80, 0.8], [-100, 0.7]), head: -14, legN: K(DT, -40, 0.75), legF: [-L * 0.5, 0], face: 'focus' }, e: 'out' },
-        { f: 6, p: { ...P(DT, 36, [-90, 0.85], [-110, 0.7]), head: -18, legN: K(DT, -6, 1.06), face: 'shout' }, e: 'out' },
+        { f: 6, p: { ...P([3.4, L * 0.36], -26, [-150, 0.85], [-120, 0.9]), head: 14, legN: K([3.4, L * 0.36], -4, 1.06), legF: [0.2, 0], face: 'shout' }, e: 'out' },
         { f: 12, p: { face: 'focus' } },
         { f: 30, p: cr, e: 'inOut' },
       ],
@@ -1040,20 +1040,20 @@ const moves: Record<string, MoveDef> = {
     landLag: 15,
     autoCancel: [5, 35],
     hit: [
-      hb([10, 12], { x: 0, y: 15, r: 4, dmg: 14, ang: 80, bkb: 65, kbg: 72 }),
-      hb([10, 12], { x: 0, y: 18, r: 4, dmg: 14, ang: 80, bkb: 65, kbg: 72 }),
-      hb([10, 12], { x: 0, y: 21, r: 4, dmg: 14, ang: 80, bkb: 65, kbg: 72, sweet: true }),
+      hb([10, 12], { x: 1, y: 13.5, r: 3.7, dmg: 14, ang: 80, bkb: 65, kbg: 72 }),
+      hb([10, 12], { x: 1, y: 16.2, r: 3.7, dmg: 14, ang: 80, bkb: 65, kbg: 72 }),
+      hb([10, 12], { x: 1, y: 18.8, r: 3.7, dmg: 14, ang: 80, bkb: 65, kbg: 72, sweet: true }),
       // Late (13-23).
-      hb([13, 23], { x: 0, y: 15, r: 4, dmg: 10, ang: 70, bkb: 10, kbg: 95, group: 1 }),
-      hb([13, 23], { x: 0, y: 18, r: 4, dmg: 10, ang: 70, bkb: 10, kbg: 95, group: 1 }),
-      hb([13, 23], { x: 0, y: 21, r: 4, dmg: 10, ang: 70, bkb: 10, kbg: 95, group: 1 }),
+      hb([13, 23], { x: 1, y: 13.5, r: 3.7, dmg: 10, ang: 70, bkb: 10, kbg: 95, group: 1 }),
+      hb([13, 23], { x: 1, y: 16.2, r: 3.7, dmg: 10, ang: 70, bkb: 10, kbg: 95, group: 1 }),
+      hb([13, 23], { x: 1, y: 18.8, r: 3.7, dmg: 10, ang: 70, bkb: 10, kbg: 95, group: 1 }),
     ],
     trail: { bone: 'footN', f: [9, 14], width: 3 },
     anim: {
       keys: [
         { f: 0, p: air },
         { f: 7, p: { ...P(AIR_HIP, 16, [-60, 0.7], [-80, 0.7]), head: -10, legN: K(AIR_HIP, -40, 0.6), face: 'focus' }, e: 'out' },
-        { f: 10, p: { ...P(AIR_HIP, -14, [-120, 0.75], [-100, 0.75]), head: 14, legN: K(AIR_HIP, 88, 1.06), legF: K(AIR_HIP, -90, 0.9, 'F'), face: 'shout' }, e: 'out' },
+        { f: 10, p: { ...P([0.4, AIR_HIP[1] + 2.6], -62, [-150, 0.8], [-120, 0.8]), head: 34, legN: K([0.4, AIR_HIP[1] + 2.6], 86, 1.06), legF: K([0.4, AIR_HIP[1] + 2.6], 8, 0.62, 'F'), face: 'shout' }, e: 'out' },
         { f: 23, p: { face: 'shout' } },
         { f: 34, p: { ...air, torso: 0 }, e: 'inOut' },
         { f: 47, p: air, e: 'inOut' },

@@ -576,7 +576,7 @@ const moves: Record<string, MoveDef> = {
         { f: 0, p: st },
         { f: 6, p: { ...P(FS0, -12, [-120, 0.85], [-110, 0.8]), head: 8, ...WIDE, face: 'focus' }, e: 'out' },
         { f: 14, p: { ...P(FS0, -14, [-124, 0.85], [-114, 0.8]), head: 10, face: 'focus' }, e: 'inOut' },
-        { f: 16, p: { ...P(FS1, 34, [-150, 0.9], [-140, 0.85]), head: 4, ...LUNGE, sy: 1.03, face: 'shout' }, e: 'out' },
+        { f: 16, p: { ...P(FS1, 34, [-150, 0.9], [-140, 0.85]), head: -27, ...LUNGE, sy: 1.03, face: 'shout' }, e: 'out' },
         { f: 24, p: { sy: 1, face: 'shout' } },
         { f: 40, p: { ...P(FS1, 20, [-80, 0.8], [-70, 0.75]), head: -2, face: 'focus' }, e: 'inOut' },
         { f: 54, p: st, e: 'inOut' },
@@ -590,8 +590,8 @@ const moves: Record<string, MoveDef> = {
     hit: [
       // The hands on the floor scoop a nearby opponent into the flames (grounded only). The lift ignores
       // weight (wi), or light fighters would fly over the fire.
-      hb([10, 11], { x: 6, y: 2.0, r: 3.2, dmg: 3, ang: 111, bkb: 0, fkb: 135, wi: true, kbg: 100, onlyGround: true }),
-      hb([10, 11], { x: -6, y: 2.0, r: 3.2, dmg: 3, ang: 111, bkb: 0, fkb: 135, wi: true, kbg: 100, dir: 'rel', onlyGround: true }),
+      hb([10, 11], { x: 4.4, y: 2.0, r: 3.4, dmg: 3, ang: 111, bkb: 0, fkb: 135, wi: true, kbg: 100, onlyGround: true }),
+      hb([10, 11], { x: -4.4, y: 2.0, r: 3.4, dmg: 3, ang: 111, bkb: 0, fkb: 135, wi: true, kbg: 100, dir: 'rel', onlyGround: true }),
       hb([14, 18], { x: 0, y: 20.5, r: 4.2, dmg: 14, ang: 80, bkb: 40, kbg: 98, fx: 'fire', group: 1, sweet: true }),
       hb([14, 18], { x: 0, y: 26.5, r: 3.8, dmg: 13, ang: 85, bkb: 40, kbg: 98, fx: 'fire', group: 1 }),
     ],
@@ -802,7 +802,7 @@ const moves: Record<string, MoveDef> = {
         { f: 0, p: st },
         { f: 12, p: { ...P(NB, -4, [-100, 0.8], [-110, 0.75]), head: 4, ...WIDE, face: 'closed' }, e: 'out' },
         { f: 22, p: { ...P(NB, -6, [-104, 0.8], [-114, 0.75]), head: 6, face: 'focus' }, e: 'inOut' },
-        { f: 25, p: { ...P(NB, 30, [-120, 0.8], [-130, 0.75]), head: 6, sx: 1.04, face: 'shout' }, e: 'out' },
+        { f: 25, p: { ...P(NB, 30, [-120, 0.8], [-130, 0.75]), head: -28, sx: 1.04, face: 'shout' }, e: 'out' },
         { f: 34, p: { sx: 1, face: 'shout' } },
         { f: 49, p: st, e: 'inOut' },
       ],

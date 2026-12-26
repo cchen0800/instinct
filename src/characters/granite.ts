@@ -386,8 +386,8 @@ const moves: Record<string, MoveDef> = {
     hit: [
       hb([16, 23], { bone: 'handN', r: 3.9, dmg: 22, ang: 90, bkb: 23, kbg: 90, fx: 'fire', sweet: true }),
       hb([16, 23], { bone: 'handF', r: 3.5, dmg: 22, ang: 90, bkb: 23, kbg: 90, fx: 'fire' }),
-      hb([16, 23], { bone: 'chest', x: 4.6, r: 3.6, dmg: 16, ang: 85, bkb: 23, kbg: 100 }),
-      hb([16, 23], { bone: 'chest', x: -4.6, r: 3.6, dmg: 16, ang: 85, bkb: 23, kbg: 100 }),
+      hb([16, 23], { bone: 'chest', x: 3.0, r: 3.6, dmg: 16, ang: 85, bkb: 23, kbg: 100 }),
+      hb([16, 23], { bone: 'chest', x: -3.0, r: 3.6, dmg: 16, ang: 85, bkb: 23, kbg: 100 }),
       hb([37, 38], { x: 6.5, y: 1.6, r: 4.2, dmg: 12, ang: 70, bkb: 30, kbg: 70, dir: 'rel', fx: 'rock', group: 1 }),
       hb([37, 38], { x: -6.5, y: 1.6, r: 4.2, dmg: 12, ang: 70, bkb: 30, kbg: 70, dir: 'rel', fx: 'rock', group: 1 }),
     ],

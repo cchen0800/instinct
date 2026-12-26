@@ -13,6 +13,7 @@ One line for each pass: round, what, number before and after, kept or undone.
 | 6 | 5 ROB | TALOS is now ROB: a new toy-robot body in both looks, R.O.B.'s move names, and the rules he lacked: a down throw that buries, a gyro that keeps its charge, spins on the spot and can be picked up, a beam that bends and bounces, a longer spin, fuel that refills in 1.5 seconds. His entrance: the parts fall from the sky and lock together | 114 tests | 120 tests, FEEL 159 | kept |
 | 7 | 6 Each fighter | Even fights: KESTREL's hits do 84% and HARRIER's 115% of their damage, ROB's and WRAITH's CPUs attack more (`POWER` in `src/sim/tempo.ts`) | CPU wins 26% to 80% | 37% to 60% | kept |
 | 8 | 6 Each fighter | No more jumps between poses when a fighter lands, hits the floor, grabs the edge or a stun ends (found by a fresh helper, measured by `tools/snaps.ts`); the light behind a sword no longer hangs in the air after a landing | worst jump 17.8 units | 13.7, and 178 to 169 jumps over 6 units | kept |
+| 9 | 6 Each fighter | On the lifelike maps the drawn body now reaches a blow on the step it counts (before: about 3 steps late on kicks, jabs and head butts). WRAITH's kicks reach their hit area, ROB's Eye Blast and VESPER's Flare have light, GRANITE's fire comes from his mouth. Cards in `night/fighters.md` | 13 faults named by fresh helpers | 11 fixed, 2 left (HARRIER's smashes look alike, KESTREL's flat turn) | kept |
 
 ## Decided for Chris
 - **The old bronze TALOS body is gone from the classic game too.** ROB looks the same in both. The old file is in git history (`src/render3d/robot-body.ts`).
@@ -25,7 +26,7 @@ One line for each pass: round, what, number before and after, kept or undone.
 - **Granite is slower for everyone, the CPU too,** so he feels the same whoever plays him. One line in `src/sim/tempo.ts` (`FEET`).
 - **A direction key still held after a landing or an attack walks for 7 steps, then runs.** Before, it only walked.
 - **In the air, letting go of the direction key slows a fighter down sooner** than in Smash, so he lands where you aim. Sticks are unchanged.
-- **KESTREL hits 16% softer and HARRIER 15% harder** than their Smash models, so CPU fights are even. To undo: `POWER` in `src/sim/tempo.ts`.
+- **KESTREL hits 16% softer, HARRIER 14%, WRAITH 10% and ROB 4% harder** than their Smash models, so CPU fights are even. To undo: `POWER` in `src/sim/tempo.ts`.
 
 ## Did not work
 
@@ -37,4 +38,4 @@ One line for each pass: round, what, number before and after, kept or undone.
 - **Entrances** are data: `src/sim/entrances.ts`. A new fighter can bring its own with `enter` in its character file.
 - **Machine bodies** share `src/render3d/machine.ts` (worn metal, a kit of parts, pictures between steps). `rob-body.ts` is the model to copy for POCKET. `src/rooftop/world.ts` (`Actor`) picks the body for the lifelike maps, `src/render3d/fighter-view.ts` for the classic look.
 - **The cloud-headed body** is ready under the id `cirrus` (`src/rooftop/human.ts`, `attack-fx.ts`, `particles.ts`). It needs a fighter with that id, made from `src/characters/volt.ts`.
-- **Balance now** (CPU 9 against CPU 9): kestrel 60%, vesper 60, blaze 55, granite 52, harrier 43, wraith 42, ROB 37. The goal is 35 to 65 for each.
+- **Balance now** (CPU 9 against CPU 9): kestrel 60%, vesper 60, blaze 54, granite 51, wraith 46, ROB 42, harrier 37. The goal is 35 to 65 for each.
