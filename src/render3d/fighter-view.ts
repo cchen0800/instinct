@@ -2,7 +2,7 @@
 // hitboxes) and poses a body of simple flat shapes to match, so every existing animation carries over.
 // Most fighters use ShapeBody, which builds itself from the character's look and palette. A few
 // fighters have their own body: TALOS (a rigid robot), HARRIER (a hound with its bird)
-// and VESPER (a floating lamp in blended colors).
+// and VESPER (a floating lamp-tending machine).
 import * as THREE from 'three';
 import type { Fighter } from '../sim/fighter.ts';
 import { type Joints, computeJoints } from '../sim/rig.ts';

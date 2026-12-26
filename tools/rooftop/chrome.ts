@@ -27,6 +27,9 @@ export async function chrome(o: { width?: number; height?: number; headless?: bo
     `--window-size=${Math.min(w, 1440)},${Math.min(h, 860)}`, '--window-position=0,0', ...(o.headless ? ['--headless=new'] : []), ...(o.flags ?? []), 'about:blank',
   ];
   const p: ChildProcess = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', args, { stdio: ['ignore', 'ignore', 'pipe'] });
+  // However the test ends, its browser goes with it. A time limit from outside (alarm) arrives as a signal.
+  process.on('exit', () => p.kill());
+  for (const sig of ['SIGALRM', 'SIGTERM', 'SIGINT'] as const) process.on(sig, () => process.exit(1));
   const ws = await new Promise<string>((ok, bad) => {
     let buf = '';
     const t = setTimeout(() => bad(new Error('Chrome did not start: ' + buf)), 20000);

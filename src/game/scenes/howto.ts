@@ -55,7 +55,7 @@ function basePages(): Page[] {
             [['←', '/', '→'], 'Stand still for a quick jab, and press it again for a combo. Hold A or D toward it for a longer hit. Out of a run it is a running attack.'],
             [['↑', '/', '↓'], 'An attack up, or a low attack.'],
             [['←', '↑', '↓', '→'], 'In the air: an attack that way. Press W and an arrow together for a low, fast jump attack.'],
-            [k.smash, 'Smash attack: the strongest hits. Hold E, then press an arrow. Keep the arrow down to charge.'],
+            [k.smash, 'Smash attack: the strongest hits. Hold Shift, then press an arrow. Keep the arrow down to charge.'],
             [[k.special], 'Special move. Each fighter has four: the key alone, and with W, S, or A/D.'],
           ]
         : aim

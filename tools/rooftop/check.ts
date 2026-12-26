@@ -1,4 +1,4 @@
-// Checks the production build in real Chrome:   node tools/rooftop/check.ts <same|switch|pad|others|fallback|file|normal|menu|training|window>
+// Checks the production build in real Chrome:   node tools/rooftop/check.ts <same|switch|pad|others|fallback|file|normal|menu|training|window|keys>
 import { chrome } from './chrome.ts';
 const what = process.argv[2];
 const base = process.env.URL_BASE ?? 'http://localhost:4219/';
@@ -110,6 +110,28 @@ const lives = await p.eval<string>(`[...document.querySelectorAll('#menu tr')].f
   await press(9); await press(13); await press(13); await press(0);
   say('and opens Controls with its own buttons listed', (await title()) === 'Controls' && (await p.eval<string>(`document.querySelector('#menu .side').textContent`)).startsWith('Controller'));
   say('settings of the original game were not written', (await p.eval('localStorage.getItem("instinct.settings")')) === null && (await p.eval('localStorage.getItem("instinct.records")')) === null);
+  say('no browser errors', errs().length === 0, errs().join(' | '));
+}
+if (what === 'keys') {
+  // The default keyboard: W A S D move, arrows attack, Q grabs, E shields, Space is the special, Shift makes a smash.
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  await p.goto(`${base}?city=fantasy&quality=light&char=vesper&level=1`);
+  await ready();
+  await p.until(`app.scene.battle.m.phase === 'play'`);
+  await p.eval(`(() => { const b = app.scene.battle; b.cpus[1] = null; window.__did = new Set(); const t = app.tick.bind(app); app.tick = () => { t(); const f = b.m.fighters[0]; __did.add(f.state === 'attack' ? f.moveId : f.state); }; })()`);
+  const press = async (codes: string[]) => {
+    await p.until(`app.scene.battle.m.fighters[0].state === 'idle'`);
+    await p.eval(`(() => { const [a, d] = app.scene.battle.m.fighters; a.x = -20; a.facing = 1; d.x = 40; __did.clear(); })()`);
+    for (const c of codes) { await p.key(c, c, true); await wait(60); }
+    await wait(120);
+    for (const c of codes) await p.key(c, c, false);
+    await wait(80);
+    return p.eval<string>('[...__did].join()');
+  };
+  for (const [codes, want] of [[['KeyQ'], 'grab'], [['KeyE'], 'shield'], [['ArrowRight'], 'jab1'], [['ArrowUp'], 'utilt'], [['ArrowDown'], 'dtilt'], [['ShiftLeft', 'ArrowRight'], 'fsmash'], [['Space'], 'nspecial'], [['KeyD', 'Space'], 'sspecial'], [['KeyW'], 'jumpSquat'], [['KeyD'], 'dash']] as const) {
+    const did = await press([...codes]);
+    say(`${codes.join(' + ')} gives ${want}`, did.split(',').includes(want), did);
+  }
   say('no browser errors', errs().length === 0, errs().join(' | '));
 }
 if (what === 'training') {

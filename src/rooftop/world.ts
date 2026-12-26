@@ -27,7 +27,7 @@ const BACKDROP: Record<typeof rooftop.city, Backdrop> = {
   neon: { top: [0.10, 0.12, 0.26], low: [0.03, 0.05, 0.09], exposure: 1.5 },
   la: { top: [0.62, 0.42, 0.40], low: [0.30, 0.18, 0.22], exposure: 1.3 },
 };
-/** VESPER's colors are not lit, so each map's exposure would dim or bleach them. This sets them level. */
+/** Levels VESPER's light beam with each map's exposure. */
 const LAMP_BOOST: Record<typeof rooftop.city, number> = { fantasy: 0.8, neon: 0.8, la: 1 };
 const LIMBS = ['handN', 'handF', 'footN', 'footF'] as const;
 const WHITE = new THREE.Color('#ffffff');

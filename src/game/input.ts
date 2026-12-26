@@ -208,21 +208,20 @@ export class Input {
   }
 
   /**
-   * "Arrows hit" layout: each arrow is an attack in the direction it points. Space is the special,
-   * Shift is the shield, and E is the strong key: an arrow pressed while E is held is a smash attack.
-   * W jumps (a tap is a short hop, a hold is a full hop). Q is a second jump key that always gives
-   * the short hop: it reads as a one-frame tap however long it is held.
+   * "Arrows hit" layout: each arrow is an attack in the direction it points. Q grabs, E is
+   * the shield, and Space is the special. Shift is the strong key: an arrow pressed while it is held is a
+   * smash attack. W jumps (a tap is a short hop, a hold is a full hop).
    */
-  private directButtons(aiming: boolean): Pick<InputFrame, 'x' | 'y' | 'jump' | 'tapJump' | 'shield' | 'special' | 'attack' | 'smash' | 'aim' | 'aimY' | 'direct'> {
+  private directButtons(aiming: boolean): Pick<InputFrame, 'x' | 'y' | 'jump' | 'tapJump' | 'shield' | 'grab' | 'special' | 'attack' | 'smash' | 'aim' | 'aimY' | 'direct'> {
     const k = this.keys;
     const x = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0);
     const y = (k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 1 : 0);
-    const shield = this.button('ShiftLeft', false) || this.button('ShiftRight', false);
+    const shield = this.button('KeyE', false);
     // A special with no direction held waits 2 frames, so W, A, S or D pressed with it still aims it.
     const special = this.button('Space', !aiming && !shield);
-    const strong = this.button('KeyE', false);
-    const hop = this.live('KeyQ') && !this.seen.has('KeyQ');
-    if (hop) this.seen.add('KeyQ');
+    // Read both, so that neither is left waiting as an unseen press.
+    const left = this.button('ShiftLeft', false), right = this.button('ShiftRight', false);
+    const strong = left || right;
     let newest: [string, number, number] | null = null;
     for (const a of ARROWS) {
       const code = a[0];
@@ -235,9 +234,10 @@ export class Input {
     const mode = newest ? this.arrowMode.get(newest[0]) : undefined;
     return {
       x, y,
-      jump: hop,
+      jump: false,
       tapJump: true,
       shield,
+      grab: this.button('KeyQ', false),
       special,
       attack: mode === 'attack',
       smash: strong || mode === 'smash',

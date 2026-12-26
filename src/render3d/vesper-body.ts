@@ -1,158 +1,246 @@
-// VESPER's body, in both looks of the game: a robot in loose floating pieces. A wide lantern head with an
-// antenna, a body of three shells, two hands on ball joints, and a ring. Nothing on it is lit by the scene. Every piece carries its own
-// smooth blend of colors, which runs along the piece and bends around its edges.
+// VESPER's body, in both looks of the game: a heavy lamp-tending machine. A lantern drum with shutters for a
+// head, a riveted barrel on a steel column, hydraulic arms with three-fingered fists, and a ducted ring that
+// carries it. The enamel fades from one color to the next down each part, and is worn to bare metal in places.
 import * as THREE from 'three';
+import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { BEAM, beamAngle, ringOut } from '../characters/vesper.ts';
 import type { Fighter } from '../sim/fighter.ts';
 import type { Joints, Pt } from '../sim/rig.ts';
 
-type Stops = [string, string, string, string];
-const FACE_TURN = 0.62;
 const mix = THREE.MathUtils.lerp;
+/** How far head and chest turn toward the viewer. */
+const FACE_TURN = 0.5;
+const TORSO = 7.2;
+const UPPER = 3.9;
+const FORE = 3.7;
+/** How far the arms stand out from the middle. */
+const SIDE = 3.0;
+/** The lamp window, as a share of a full turn. */
+const WINDOW = 0.38;
 
-/** Shared by all pieces of one body. */
-interface Shine { tint: THREE.IUniform<THREE.Color>; amount: THREE.IUniform<number>; boost: THREE.IUniform<number> }
+type Stops = [string, string, string];
+type Mat = THREE.MeshStandardMaterial;
 
-/**
- * The blend. `along` is the place on the piece from its foot (0) to its top (1), and `edge` is how far the
- * surface turns away from the viewer. Together they pick a color from four stops with soft steps between.
- */
-function blend(stops: Stops, y0: number, y1: number, bend: number, s: Shine): THREE.MeshBasicMaterial {
-  const m = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, fog: false });
+/** Painted or bare metal. Paint blends through three colors from y0 to y1, with chips, grime and brushed marks. */
+function metal(stops: Stops, y0: number, y1: number, rough: number, shine: number, chips: number): Mat {
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: rough, metalness: shine, envMapIntensity: 1 });
   const c = stops.map((x) => new THREE.Color(x));
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uC: { value: c }, uSpan: { value: new THREE.Vector3(y0, y1, bend) }, uTint: s.tint, uAmount: s.amount, uBoost: s.boost });
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vAt; varying vec3 vN; varying vec3 vEye;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvAt = position; vN = normalMatrix * normal; vEye = -mvPosition.xyz;');
+    Object.assign(sh.uniforms, { uC: { value: c }, uSpan: { value: new THREE.Vector3(y0, y1, chips) } });
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vAt; varying vec3 vN; varying vec3 vEye; uniform vec3 uC[4]; uniform vec3 uSpan; uniform vec3 uTint; uniform float uAmount; uniform float uBoost;')
+      .replace('#include <common>', `#include <common>
+        varying vec3 vAt; uniform vec3 uC[3]; uniform vec3 uSpan;
+        float h3(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+        float n3(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
+                     mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
+        float wear, grime;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-        vec3 n = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0);
-        float edge = 1.0 - clamp(dot(n, normalize(vEye)), 0.0, 1.0);
-        float along = clamp((vAt.y - uSpan.x) / (uSpan.y - uSpan.x), 0.0, 1.0);
-        float k = clamp(along + uSpan.z * edge * edge + 0.10 * n.x, 0.0, 1.0) * 3.0;
-        vec3 g = mix(uC[0], uC[1], smoothstep(0.0, 1.0, k));
-        g = mix(g, uC[2], smoothstep(1.0, 2.0, k));
-        g = mix(g, uC[3], smoothstep(2.0, 3.0, k));
-        // A hair of noise, so long blends show no bands.
-        g += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.006;
-        diffuseColor.rgb = mix(g, uTint, uAmount) * uBoost;`);
+        float k = clamp((vAt.y - uSpan.x) / (uSpan.y - uSpan.x), 0.0, 1.0) * 2.0;
+        vec3 g = mix(mix(uC[0], uC[1], smoothstep(0.0, 1.0, k)), uC[2], smoothstep(1.0, 2.0, k));
+        float a = n3(vAt * 2.1 + 7.0), b = n3(vAt * 9.0), s = n3(vAt * vec3(3.0, 40.0, 3.0));
+        wear = uSpan.z * smoothstep(0.66, 0.74, a * 0.62 + b * 0.38);
+        grime = smoothstep(0.35, 0.8, n3(vAt * 1.3 + 31.0)) * 0.4;
+        g = mix(g * (0.94 + 0.12 * s), g * vec3(0.42, 0.38, 0.34), grime);
+        diffuseColor.rgb = mix(g, vec3(0.36, 0.35, 0.34), wear);`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + grime * 0.45 + (s - 0.5) * 0.14 - wear * 0.1, 0.12, 1.0);')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 0.95, wear);');
   };
-  m.customProgramCacheKey = () => 'vesper-blend';
+  m.customProgramCacheKey = () => 'vesper-metal';
   return m;
 }
 
-/** A turned shape from [radius, height] points, smoothed into a curve. */
-function turned(points: [number, number][]): THREE.BufferGeometry {
-  // From the foot up, or the surface would face inward.
-  const up = points[0][1] < points[points.length - 1][1] ? points : [...points].reverse();
-  const curve = new THREE.SplineCurve(up.map(([x, y]) => new THREE.Vector2(x, y)));
-  return new THREE.LatheGeometry(curve.getPoints(48).map((p) => new THREE.Vector2(Math.max(0, p.x), p.y)), 64);
+/** Collects shapes for one moving part and joins those of one material into a single mesh. */
+class Kit {
+  private bins = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  add(m: THREE.Material, g: THREE.BufferGeometry, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0): this {
+    const q = g.index ? g.toNonIndexed() : g;
+    q.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1)));
+    for (const n of Object.keys(q.attributes)) if (n !== 'position' && n !== 'normal') q.deleteAttribute(n);
+    q.clearGroups();
+    const bin = this.bins.get(m);
+    if (bin) bin.push(q);
+    else this.bins.set(m, [q]);
+    return this;
+  }
+  build(): THREE.Group {
+    const out = new THREE.Group();
+    for (const [m, list] of this.bins) {
+      const x = new THREE.Mesh(mergeGeometries(list), m);
+      x.castShadow = x.receiveShadow = true;
+      out.add(x);
+    }
+    return out;
+  }
 }
+
+/** A turned part with crisp edges, from [radius, height] points listed from the bottom up. */
+const turned = (pts: [number, number][], n = 56) => toCreasedNormals(new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), n), 0.5);
+const rod = (r: number, len: number, r2 = r, n = 24) => new THREE.CylinderGeometry(r2, r, len, n);
+const box = (x: number, y: number, z: number, r = 0.08) => new RoundedBoxGeometry(x, y, z, 3, r);
+/** A round hub lying across the body, as at an elbow. */
+const HUB = Math.PI / 2;
 
 export class VesperBody {
   readonly root = new THREE.Group();
   f: Fighter;
   private yaw = new THREE.Group();
-  private head = new THREE.Group();
-  private bell = new THREE.Group();
+  private head: THREE.Group;
+  private body: THREE.Group;
   private ring: THREE.Group;
-  private hands: THREE.Group[] = [];
-  private beads: THREE.Mesh[][] = [];
-  private light: THREE.Mesh;
-  private beam: THREE.Group;
-  private shine: Shine = { tint: { value: new THREE.Color() }, amount: { value: 0 }, boost: { value: 1 } };
+  private fan: THREE.Group;
+  private slats: THREE.Mesh[] = [];
+  private arms: { upper: THREE.Group; fore: THREE.Group; hand: THREE.Group }[] = [];
+  private beam = new THREE.Group();
+  private mats: Mat[] = [];
+  private lamp: Mat;
   private placed = false;
   private turn = 0;
-  private spin = 0;
   private open = 1;
+  private shine = 0;
+  private tint = new THREE.Color();
   private parts: THREE.Object3D[] = [];
   private poses: Float32Array[] = [];
   /** 0 to 1: a soft glow while nothing can hit it. */
   pulse = 0;
 
-  /** `boost` lifts the colors where the picture is graded afterwards, as on the lifelike maps. */
+  /** `boost` levels the light beam with each map's exposure. */
   constructor(f: Fighter, boost = 1) {
     this.f = f;
-    this.shine.boost.value = boost;
-    const p = f.palette, s = this.shine;
-    const add = (g: THREE.BufferGeometry, m: THREE.Material, to: THREE.Object3D) => {
-      const x = new THREE.Mesh(g, m);
-      x.castShadow = true;
-      to.add(x);
-      return x;
+    const p = f.palette;
+    const make = (s: Stops, y0: number, y1: number, rough: number, shine: number, chips: number) => {
+      const m = metal(s, y0, y1, rough, shine, chips);
+      this.mats.push(m);
+      return m;
     };
+    const paint = (y0: number, y1: number) => make([p.dark, p.main, p.accent], y0, y1, 0.42, 0.25, 1);
+    const steel = make(['#4b4f54', '#6a6e73', '#85898d'], -2, 8, 0.36, 0.92, 0);
+    const iron = make(['#17191c', '#202327', '#2a2d31'], -2, 8, 0.58, 0.7, 0.35);
+    const brass = make([p.skin, p.skin, p.skin], -2, 8, 0.34, 0.9, 0.25);
+    this.lamp = new THREE.MeshStandardMaterial({ color: 0x1a1206, emissive: new THREE.Color(p.glow), emissiveIntensity: 1.4, roughness: 0.25 });
     this.root.add(this.yaw);
 
-    // The bell: three stacked shells on a dark core, with a gap at each joint, and a round gauge on the chest.
-    const shells: [number, number][][] = [
-      [[0, 1.0], [0.24, 0.99], [0.4, 0.93], [0.46, 0.82], [0.45, 0.66], [0.4, 0.6], [0, 0.6]],
-      [[0, 0.55], [0.32, 0.55], [0.37, 0.51], [0.4, 0.42], [0.42, 0.35], [0.38, 0.31], [0, 0.31]],
-      [[0, 0.26], [0.4, 0.26], [0.46, 0.22], [0.54, 0.1], [0.55, 0.03], [0.48, -0.02], [0, 0.0]],
-    ];
-    const blends: Stops[] = [[p.dark, p.main, p.accent, p.skin], [p.accent, p.main, p.dark, p.main], [p.skin, p.accent, p.main, p.dark]];
-    shells.forEach((q, i) => add(turned(q), blend(blends[i], q[q.length - 1][1], q[0][1], 0.22, s), this.bell));
-    add(new THREE.CylinderGeometry(0.25, 0.3, 0.98, 32).translate(0, 0.52, 0), blend([p.dark, p.dark, p.eye, p.dark], 0, 1, 0, s), this.bell);
-    const gauge = add(new THREE.SphereGeometry(0.15, 32, 20).scale(0.5, 0.75, 1), blend([p.glow, p.skin, p.light, p.light], -0.11, 0.11, 0.2, s), this.bell);
-    gauge.position.set(0.41, 0.78, 0.16);
-    this.yaw.add(this.bell);
-
-    // The head: a lantern, wider than tall and flat on top, with one window for a face.
-    const r = f.char.rig.headR;
-    add(turned([[0, -0.86], [0.42, -0.84], [0.86, -0.58], [1.12, -0.1], [1.1, 0.3], [0.8, 0.68], [0.36, 0.84], [0, 0.86]]).scale(r, r, r), blend([p.main, p.accent, p.skin, p.light], -0.9 * r, 0.95 * r, -0.42, s), this.head);
-    const knob = add(new THREE.SphereGeometry(r * 0.2, 24, 16), blend([p.accent, p.skin, p.light, p.light], -r * 0.2, r * 0.2, 0, s), this.head);
-    knob.position.set(-r * 0.5, r * 1.75, 0);
-    const mast = add(new THREE.CapsuleGeometry(r * 0.055, r * 0.95, 6, 14), blend([p.main, p.accent, p.skin, p.light], -r * 0.5, r * 0.5, 0, s), this.head);
-    mast.position.set(-r * 0.36, r * 1.2, 0);
-    mast.rotation.z = 0.25;
-    // A round cap over each ear, like a bolt.
-    for (const z of [-1, 1]) {
-      const ear = add(new THREE.CylinderGeometry(r * 0.36, r * 0.42, r * 0.3, 40).rotateX((z * Math.PI) / 2), blend([p.dark, p.main, p.accent, p.skin], -r * 0.4, r * 0.4, 0.15, s), this.head);
-      ear.position.set(-r * 0.15, 0, z * r * 1.1);
+    // ---------------------------------------------------------------- the body, from the hips up
+    const hull = paint(1.6, 6.6);
+    const k = new Kit()
+      .add(iron, turned([[0, -1.9], [0.8, -1.9], [1.5, -1.3], [1.95, -0.5], [1.95, -0.1], [1.2, 0.1], [0, 0.1]]))
+      .add(brass, new THREE.TorusGeometry(1.96, 0.1, 10, 56), 0, -0.3, 0, HUB)
+      .add(iron, rod(0.95, 2.6), 0, 1.2, 0)
+      .add(hull, turned([[0, 2.0], [1.7, 2.0], [2.3, 2.45], [2.62, 3.1], [2.66, 4.0]]))
+      .add(iron, rod(2.56, 0.16, 2.56, 56), 0, 4.08, 0)
+      .add(hull, turned([[2.66, 4.16], [2.6, 5.3], [2.25, 6.05], [1.5, 6.5], [0, 6.5]]))
+      .add(iron, rod(1.12, 0.6), 0, 6.7, 0).add(steel, rod(0.62, 2.4), 0, 7.7, 0);
+    for (let y = 7.2; y < 8.4; y += 0.34) k.add(iron, new THREE.TorusGeometry(0.68, 0.12, 8, 32), 0, y, 0, HUB);
+    for (let y = 0.3; y < 2; y += 0.42) k.add(steel, new THREE.TorusGeometry(1.0, 0.13, 8, 40), 0, y, 0, HUB);
+    // Four rams between the hips and the barrel.
+    for (let i = 0; i < 4; i++) {
+      const a = Math.PI / 4 + (i * Math.PI) / 2, x = Math.cos(a) * 1.45, z = Math.sin(a) * 1.45;
+      k.add(iron, rod(0.24, 1.2), x, 0.5, z).add(steel, rod(0.13, 1.4), x, 1.5, z);
     }
-    const curve = new THREE.CatmullRomCurve3([-0.72, -0.36, 0, 0.36, 0.72].map((a) => new THREE.Vector3(Math.cos(a) * 1.11 * r, (0.02 + a * a * 0.22) * r, Math.sin(a) * 1.11 * r)));
-    this.light = add(new THREE.TubeGeometry(curve, 40, r * 0.13, 14), new THREE.MeshBasicMaterial({ color: new THREE.Color(p.eye), toneMapped: false, fog: false }), this.head);
-    for (const e of [0, 40]) {
-      const cap = add(new THREE.SphereGeometry(r * 0.13, 14, 10), this.light.material as THREE.Material, this.light);
-      cap.position.copy(curve.getPoint(e / 40));
+    // Rivets along both sides of the seam.
+    for (let i = 0; i < 28; i++) for (const y of [3.84, 4.34]) {
+      const a = (i / 28) * Math.PI * 2;
+      k.add(steel, new THREE.SphereGeometry(0.075, 8, 6), Math.cos(a) * 2.65, y, Math.sin(a) * 2.65);
     }
-    this.yaw.add(this.head);
+    // A bolted hatch with a pressure dial on the front, vents at the sides, and two tanks on the back.
+    k.add(iron, box(0.36, 1.5, 2.0, 0.12), 2.5, 5.0, 0, 0, 0, 0.16).add(steel, box(0.22, 1.2, 1.7, 0.1), 2.68, 5.03, 0, 0, 0, 0.16)
+      .add(brass, new THREE.TorusGeometry(0.42, 0.09, 10, 32), 2.84, 5.05, 0.25, 0, HUB).add(this.lamp, rod(0.36, 0.1), 2.8, 5.05, 0.25, 0, 0, HUB);
+    for (const s of [-1, 1]) {
+      for (let i = 0; i < 4; i++) k.add(iron, box(1.3, 0.13, 0.22, 0.04), 0.4, 2.75 + i * 0.27, s * (2.42 + i * 0.05));
+      k.add(iron, new THREE.CapsuleGeometry(0.62, 2.2, 8, 24), -2.6, 4.3, s * 0.85).add(brass, rod(0.66, 0.16), -2.6, 5.0, s * 0.85).add(brass, rod(0.66, 0.16), -2.6, 3.6, s * 0.85);
+      // The arm mounts.
+      k.add(steel, rod(0.62, 1.1), 0.1, TORSO * 0.86, s * 2.35, HUB);
+    }
+    this.body = k.build();
+    this.body.rotation.order = 'ZYX';
 
-    // The ring it rides on.
-    this.ring = new THREE.Group();
-    add(new THREE.TorusGeometry(2.5, 0.62, 24, 72).rotateX(Math.PI / 2), blend([p.dark, p.main, p.accent, p.skin], -0.62, 0.62, 0.25, s), this.ring);
-    this.yaw.add(this.ring);
-
-    // Hands: a rounded mitt with a thumb, on beads that shrink toward the shoulder.
-    for (let i = 0; i < 2; i++) {
-      const hand = new THREE.Group();
-      const mat = blend([p.accent, p.skin, p.light, p.skin], -1.2, 2.2, 0.2, s);
-      add(turned([[0, -1.0], [0.7, -0.86], [1.15, -0.2], [1.3, 0.7], [1.0, 1.55], [0.45, 1.95], [0, 2.0]]), mat, hand).scale.z = 0.72;
-      const thumb = add(new THREE.CapsuleGeometry(0.44, 0.7, 8, 20), mat, hand);
-      thumb.position.set(0.98, 0.35, i ? -0.5 : 0.5);
-      thumb.rotation.z = -0.75;
-      this.hands.push(hand);
-      this.yaw.add(hand);
-      this.beads.push([1.15, 0.62, 0.8].map((b) => add(new THREE.SphereGeometry(b, 28, 20), blend([p.dark, p.main, p.accent, p.skin], -b, b, 0.2, s), this.yaw)));
+    // ---------------------------------------------------------------- the head: a lantern drum with a closed back
+    const R = 2.05, shell = paint(-1.6, 1.9), W = WINDOW * Math.PI * 2;
+    const h = new Kit()
+      .add(iron, turned([[0, -1.75], [1.1, -1.75], [1.75, -1.5], [R + 0.18, -1.3], [R + 0.18, -1.05], [0, -1.05]]))
+      .add(shell, toCreasedNormals(new THREE.CylinderGeometry(R, R, 2.1, 60, 1, true, HUB + W / 2, Math.PI * 2 - W), 0.5))
+      .add(this.lamp, rod(R - 0.42, 2.0, R - 0.42, 40))
+      .add(shell, turned([[0, 1.0], [R + 0.22, 1.0], [R + 0.22, 1.22], [1.75, 1.6], [1.0, 1.8], [0, 1.8]]))
+      .add(iron, rod(0.62, 0.5), 0, 2.0, 0).add(shell, turned([[0, 2.2], [1.0, 2.2], [0.8, 2.42], [0, 2.5]]))
+      .add(brass, new THREE.TorusGeometry(R + 0.16, 0.09, 10, 60), 0, -1.02, 0, HUB);
+    for (const s of [-1, 1]) {
+      const a = s * (W / 2);
+      h.add(iron, box(0.32, 2.1, 0.3, 0.06), Math.cos(a) * (R - 0.02), 0, Math.sin(a) * (R - 0.02), 0, -a);
+      h.add(steel, rod(0.5, 0.34), -0.3, 0, s * (R + 0.08), HUB).add(iron, rod(0.24, 0.5), -0.3, 0, s * (R + 0.1), HUB);
+    }
+    // Two thin guards across the glass, and a hood above it.
+    for (const s of [-0.38, 0.38]) h.add(iron, rod(0.07, 2.1, 0.07, 10), Math.cos(s) * (R - 0.1), 0, Math.sin(s) * (R - 0.1));
+    h.add(shell, toCreasedNormals(new THREE.CylinderGeometry(R + 0.2, R + 0.75, 0.42, 48, 1, false, HUB - W / 2, W), 0.5), 0, 0.98, 0);
+    this.head = h.build();
+    this.head.rotation.order = 'ZYX';
+    // The shutters. Closed, they cover the lamp; open, they are thin lines.
+    for (const y of [-0.7, 0, 0.7]) {
+      const g = new THREE.CylinderGeometry(R - 0.16, R - 0.16, 0.7, 36, 1, true, HUB - W / 2, W);
+      const slat = new THREE.Mesh(g, iron);
+      slat.position.y = y;
+      this.slats.push(slat);
+      this.head.add(slat);
     }
 
-    // The beam: a long soft cone, brightest at the lamp.
-    this.beam = new THREE.Group();
-    const cone = new THREE.CylinderGeometry(2.6, 0.5, BEAM.len, 40, 1, true).translate(0, BEAM.len / 2, 0).rotateZ(-Math.PI / 2);
-    const ray = new THREE.ShaderMaterial({
-      uniforms: { uA: { value: new THREE.Color(p.light) }, uB: { value: new THREE.Color(p.glow) }, uD: { value: new THREE.Color(p.accent) }, uBoost: s.boost },
+    // ---------------------------------------------------------------- the ducted ring
+    const duct = paint(-0.7, 0.7);
+    const r = new Kit().add(duct, turned([[2.15, -0.55], [2.75, -0.62], [3.05, -0.25], [3.05, 0.3], [2.7, 0.55], [2.2, 0.5], [2.0, 0.1], [2.15, -0.55]], 72))
+      .add(brass, new THREE.TorusGeometry(3.05, 0.08, 10, 72), 0, 0.02, 0, HUB).add(iron, rod(0.6, 0.7), 0, 0, 0)
+      .add(this.lamp, new THREE.TorusGeometry(2.42, 0.07, 8, 72), 0, -0.6, 0, HUB);
+    for (let i = 0; i < 3; i++) r.add(steel, box(4.5, 0.16, 0.22, 0.04), 0, 0.22, 0, 0, (i * Math.PI) / 3);
+    for (let i = 0; i < 16; i++) r.add(steel, new THREE.SphereGeometry(0.08, 8, 6), Math.cos((i / 8) * Math.PI) * 2.72, 0.55, Math.sin((i / 8) * Math.PI) * 2.72);
+    this.ring = r.build();
+    const blades = new Kit();
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2;
+      blades.add(iron, box(1.5, 0.05, 0.55, 0.02).rotateX(0.5), Math.cos(a) * 1.25, -0.1, -Math.sin(a) * 1.25, 0, a);
+    }
+    this.fan = blades.build();
+    this.ring.add(this.fan);
+    this.yaw.add(this.body, this.head, this.ring);
+
+    // ---------------------------------------------------------------- arms: a strut, a ram, a cased forearm, a fist
+    const sleeve = paint(-0.4, FORE), knuckle = paint(-0.8, 1.6), cowl = paint(-1.2, 1.1);
+    for (const s of [1, -1]) {
+      const upper = new Kit()
+        .add(cowl, new THREE.SphereGeometry(1.12, 36, 20, 0, Math.PI * 2, 0, 1.75), 0, 0, 0, Math.PI)
+        .add(steel, rod(0.44, 1.7), 0, 0, 0, HUB)
+        .add(iron, box(0.72, UPPER - 0.5, 0.62, 0.14), 0, UPPER / 2, 0)
+        .add(iron, rod(0.2, 1.7), -0.56, 1.5, 0).add(steel, rod(0.11, 1.9), -0.56, 2.7, 0)
+        .add(steel, rod(0.56, 1.05), 0, UPPER, 0, HUB).add(brass, rod(0.3, 1.16), 0, UPPER, 0, HUB).build();
+      const fore = new Kit()
+        .add(iron, rod(0.36, FORE), 0, FORE / 2, 0)
+        .add(sleeve, turned([[0.5, 0.65], [0.82, 0.75], [0.98, 1.3], [0.92, 2.5], [0.7, 2.85], [0.4, 2.9]], 40))
+        .add(brass, new THREE.TorusGeometry(0.96, 0.07, 8, 40), 0, 1.5, 0, HUB)
+        .add(steel, rod(0.58, 0.35), 0, FORE - 0.55, 0)
+        .add(steel, rod(0.1, 1.5), 0.86, 1.9, s * 0.4).build();
+      const hand = new Kit()
+        .add(knuckle, box(1.75, 1.35, 1.7, 0.22), 0, 0, 0).add(iron, rod(0.5, 0.5), 0, -0.8, 0)
+        .add(steel, box(1.3, 0.7, 0.14, 0.05), 0, 0, s * 0.87);
+      // Three jointed fingers, half closed.
+      for (const z of [-0.56, 0, 0.56]) hand.add(steel, rod(0.22, 0.48), 0.42, 0.8, z, HUB).add(iron, box(0.46, 0.85, 0.44, 0.1), 0.42, 1.2, z).add(steel, rod(0.2, 0.46), 0.42, 1.6, z, HUB).add(iron, box(0.4, 0.75, 0.42, 0.1), 0.72, 1.72, z, 0, 0, -1.25);
+      hand.add(steel, rod(0.24, 0.5), 0.8, -0.1, s * 0.4, HUB).add(iron, box(0.44, 0.95, 0.44, 0.1), 1.12, 0.35, s * 0.4, 0, 0, -0.35);
+      const arm = { upper, fore, hand: hand.build() };
+      this.arms.push(arm);
+      this.yaw.add(arm.upper, arm.fore, arm.hand);
+    }
+
+    // ---------------------------------------------------------------- the light beam
+    const cone = new THREE.CylinderGeometry(2.6, 0.7, BEAM.len, 40, 1, true).translate(0, BEAM.len / 2, 0).rotateZ(-Math.PI / 2);
+    const shaft = new THREE.Mesh(cone, new THREE.ShaderMaterial({
+      uniforms: { uA: { value: new THREE.Color(p.light) }, uB: { value: new THREE.Color(p.glow) }, uBoost: { value: boost } },
       vertexShader: 'varying float x; varying vec3 n, e; void main(){ x = position.x; vec4 q = modelViewMatrix * vec4(position, 1.0); n = normalMatrix * normal; e = -q.xyz; gl_Position = projectionMatrix * q; }',
-      fragmentShader: `uniform vec3 uA, uB, uD; uniform float uBoost; varying float x; varying vec3 n, e; void main(){ float k = clamp(x / ${BEAM.len.toFixed(1)}, 0.0, 1.0); float c = abs(dot(normalize(n), normalize(e)));
-        vec3 g = mix(mix(uA, uB, smoothstep(0.0, 0.45, k)), uD, smoothstep(0.4, 1.0, k)); gl_FragColor = vec4(g * uBoost, c * c * (1.0 - k * k) * 0.72); }`,
-      transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
-    });
-    const shaft = new THREE.Mesh(cone, ray);
+      fragmentShader: `uniform vec3 uA, uB; uniform float uBoost; varying float x; varying vec3 n, e; void main(){ float k = clamp(x / ${BEAM.len.toFixed(1)}, 0.0, 1.0); float c = abs(dot(normalize(n), normalize(e)));
+        gl_FragColor = vec4(mix(uA * 1.6, uB, smoothstep(0.0, 0.5, k)) * uBoost, c * c * pow(1.0 - k, 1.3) * 0.85); }`,
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, blending: THREE.AdditiveBlending,
+    }));
     shaft.renderOrder = 5;
     this.beam.add(shaft);
     this.beam.visible = false;
     this.root.add(this.beam);
-    this.parts = [this.root, this.yaw, this.bell, this.head, this.ring, this.light, ...this.hands, ...this.beads.flat(), this.beam];
+    this.parts = [this.root, this.yaw, this.body, this.head, this.ring, this.fan, ...this.slats, ...this.arms.flatMap((a) => [a.upper, a.fore, a.hand]), this.beam];
   }
 
   headPos(out: THREE.Vector3): THREE.Vector3 {
@@ -169,63 +257,68 @@ export class VesperBody {
     this.placed = true;
     const mv = f.state === 'attack' ? f.moveId : '';
     // Turning moves whirl the whole body a full number of times, so it ends where it began.
-    const whirl = mv === 'nair' ? [7, 28, 2] : mv === 'dspecial' ? [6, 22, 1] : mv === 'uspecial' || mv === 'uspecialAir' ? [6, 60, 3] : null;
+    const whirl = mv === 'nair' ? [7, 28, 2] : mv === 'dspecial' ? [6, 22, 1] : null;
     const k = whirl ? THREE.MathUtils.clamp((f.mf - whirl[0]) / (whirl[1] - whirl[0]), 0, 1) : 0;
-    this.spin = whirl ? k * whirl[2] * Math.PI * 2 : 0;
     this.turn = mv ? want : mix(this.turn, want, 0.42);
     if (Math.abs(this.turn - want) < 0.01) this.turn = want;
-    this.yaw.rotation.y = this.turn + this.spin;
+    this.yaw.rotation.y = this.turn + (whirl ? k * whirl[2] * Math.PI * 2 : 0);
+    const toward = -FACE_TURN * Math.cos(this.turn);
 
-    const lean = -Math.atan2(j.neck.x - j.hip.x, j.neck.y - j.hip.y);
-    const len = Math.hypot(j.neck.x - j.hip.x, j.neck.y - j.hip.y) || 1;
-    // The bell hangs a little below the hip, to just over the ring.
-    const drop = 2.1;
-    this.bell.position.set(j.hip.x + Math.sin(lean) * drop, j.hip.y - Math.cos(lean) * drop, 0);
-    this.bell.rotation.z = lean;
-    const wide = 6.6 * (f.char.rig.torso / len) ** 0.5;
-    this.bell.scale.set(wide, len + drop, wide * 0.94);
-    this.head.position.set(j.head.x, j.head.y - 0.35, 0);
-    this.head.rotation.set(0, -FACE_TURN * Math.cos(this.turn), (-j.headAng * Math.PI) / 180);
+    const dx = j.neck.x - j.hip.x, dy = j.neck.y - j.hip.y;
+    const lean = -Math.atan2(dx, dy);
+    this.body.position.set(j.hip.x, j.hip.y, 0);
+    this.body.rotation.set(0, toward * 0.7, lean);
+    this.body.scale.y = Math.hypot(dx, dy) / TORSO;
+    this.head.position.set(j.head.x, j.head.y - 0.45, 0);
+    this.head.rotation.set(0, toward, (-j.headAng * Math.PI) / 180);
 
-    // The ring trails under the body, tips with it, and bobs.
+    // The ring hangs under the body, tips into the way it is going, and hums.
     const fx = (j.footN.x + j.footF.x) / 2, fy = (j.footN.y + j.footF.y) / 2;
-    const bob = Math.sin(t * 0.07 + f.id * 2) * 0.14;
-    this.ring.position.set(fx, fy + 0.95 + bob, 0);
-    this.ring.rotation.set(0, 0, (-j.rot * Math.PI) / 180 + lean * 0.5 - THREE.MathUtils.clamp(f.vx * f.facing * 0.08, -0.3, 0.3));
-    const size = ringOut(f) ? 0.001 : 1;
-    this.ring.scale.setScalar(mix(this.ring.scale.x, size, size < 1 ? 0.7 : 0.3));
+    this.ring.position.set(fx, fy + 0.85 + Math.sin(t * 0.09 + f.id * 2) * 0.07, 0);
+    this.ring.rotation.set(0, 0, (-j.rot * Math.PI) / 180 + lean * 0.4 - THREE.MathUtils.clamp(f.vx * f.facing * 0.07, -0.26, 0.26));
+    this.ring.scale.setScalar(mix(this.ring.scale.x, ringOut(f) ? 0.001 : 1, ringOut(f) ? 0.7 : 0.3));
+    this.fan.rotation.y += 0.42;
 
-    this.arm(0, j.shoulderN, j.elbowN, j.handN, 2.7);
-    this.arm(1, j.shoulderF, j.elbowF, j.handF, -2.7);
+    this.arm(0, j.shoulderN, j.elbowN, j.handN, SIDE);
+    this.arm(1, j.shoulderF, j.elbowF, j.handF, -SIDE);
 
-    // The window narrows when it shuts its eyes and widens when it shouts.
+    // The shutters are its face: narrow when it aims, shut when it charges the lamp, wide open on a strike.
     const face = f.display.face;
-    const open = face === 'closed' ? 0.3 : face === 'shout' ? 1.7 : face === 'focus' ? 0.75 : face === 'hurt' || face === 'dizzy' ? 0.5 : t % 210 < 6 ? 0.2 : 1;
+    const open = face === 'closed' ? 0.05 : face === 'shout' ? 0.95 : face === 'focus' ? 0.5 : face === 'hurt' ? 0.25 : face === 'dizzy' ? 0.45 + 0.4 * Math.sin(t * 0.5) : t % 230 < 7 ? 0.1 : 0.72;
     this.open = mix(this.open, open, 0.4);
-    this.light.scale.y = this.open;
+    for (const s of this.slats) s.scale.y = Math.max(0.05, 1 - this.open);
+    const firing = mv === 'nspecial' && f.mf >= BEAM.from && f.mf <= BEAM.to + 3;
+    const flare = firing || (mv === 'usmash' && f.mf >= 15 && f.mf <= 21) ? 5 : 1.3 + 0.12 * Math.sin(t * 0.11);
+    this.lamp.emissiveIntensity = mix(this.lamp.emissiveIntensity, flare, 0.5);
 
-    this.beam.visible = mv === 'nspecial' && f.mf >= BEAM.from && f.mf <= BEAM.to + 3;
-    if (this.beam.visible) {
-      this.beam.position.set(2.2 * f.facing, 14.2, 1.5);
+    this.beam.visible = firing;
+    if (firing) {
+      this.beam.position.set(2.2 * f.facing, 14.2, 1.2);
       const a = (beamAngle(f.mf) * Math.PI) / 180;
       this.beam.rotation.z = f.facing > 0 ? a : Math.PI - a;
       this.beam.scale.y = f.mf > BEAM.to ? 0.4 : 1;
     }
 
-    if (tint) this.shine.tint.value.copy(tint);
-    else if (this.pulse) this.shine.tint.value.set('#ffffff');
-    this.shine.amount.value = mix(this.shine.amount.value, tint ? 0.32 : this.pulse * 0.2, tint ? 0.6 : 0.25);
+    if (tint) this.tint.copy(tint);
+    else if (this.pulse) this.tint.set('#dfe9ff');
+    this.shine = mix(this.shine, tint ? 0.16 : this.pulse * 0.08, tint ? 0.6 : 0.25);
+    for (const m of this.mats) {
+      m.emissive.copy(this.tint);
+      m.emissiveIntensity = this.shine;
+    }
   }
 
   private arm(i: number, s: Pt, e: Pt, h: Pt, z: number): void {
-    const beads = this.beads[i];
-    // Beads run along a soft curve through the elbow.
-    [0.02, 0.4, 0.68].forEach((k, n) => {
-      const a = (1 - k) * (1 - k), b = 2 * k * (1 - k), c = k * k;
-      beads[n].position.set(a * s.x + b * e.x + c * h.x, a * s.y + b * e.y + c * h.y, z * (0.72 + 0.28 * k));
-    });
-    this.hands[i].position.set(h.x, h.y, z);
-    this.hands[i].rotation.set(0, 0, -Math.atan2(h.x - (s.x + e.x) / 2, h.y - (s.y + e.y) / 2));
+    const a = this.arms[i];
+    const lay = (o: THREE.Group, p: Pt, q: Pt, len: number) => {
+      o.position.set(p.x, p.y, z);
+      o.rotation.z = -Math.atan2(q.x - p.x, q.y - p.y);
+      o.scale.y = Math.hypot(q.x - p.x, q.y - p.y) / len;
+    };
+    lay(a.upper, s, e, UPPER);
+    lay(a.fore, e, h, FORE);
+    a.hand.position.set(h.x, h.y, z);
+    a.hand.rotation.z = a.fore.rotation.z;
   }
 
   // ---------------------------------------------------------------- pictures between two steps

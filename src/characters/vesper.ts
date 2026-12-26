@@ -52,12 +52,12 @@ const ring: ProjectileDef = {
   id: 'vesperRing',
   r: 2.3,
   life: 96,
-  speed: 2.7,
+  speed: 3.0,
   ang: 0,
   pierce: 2,
   look: 'hoop',
   color: '#39d6c8',
-  hit: { dmg: 6.5, ang: 58, bkb: 46, kbg: 52, hitlag: 0.8, sound: 1 },
+  hit: { dmg: 8, ang: 56, bkb: 48, kbg: 56, hitlag: 0.8, sound: 1 },
   // Out, a slow turn, and home again. It can hit once each way.
   tick: (p) => {
     const f = p.owner;
@@ -180,13 +180,13 @@ const moves: Record<string, MoveDef> = {
     len: 22,
     chain: [{ into: 'jab2', from: 10, to: 22, on: 'attack' }],
     hit: [
-      hb([5, 6], { bone: 'handN', r: 2.7, dmg: 2.5, ang: 70, bkb: 26, kbg: 12 }),
-      hb([5, 6], { bone: 'elbowN', r: 2.1, dmg: 2.5, ang: 80, bkb: 24, kbg: 12 }),
+      hb([4, 6], { bone: 'handN', r: 2.9, dmg: 3, ang: 70, bkb: 26, kbg: 12 }),
+      hb([4, 6], { bone: 'elbowN', r: 2.3, dmg: 3, ang: 80, bkb: 24, kbg: 12 }),
     ],
     anim: { keys: [
       { f: 0, p: st },
-      { f: 3, p: { ...P(F2, -2, [60, 0.6], [-58, 0.66]), head: 2, face: 'focus' }, e: 'out' },
-      { f: 5, p: { ...P(F1, 8, [-2, 1.04], [-70, 0.66]), head: -6, face: 'focus' }, e: 'out' },
+      { f: 2, p: { ...P(F2, -2, [60, 0.6], [-58, 0.66]), head: 2, face: 'focus' }, e: 'out' },
+      { f: 4, p: { ...P(F1, 8, [-2, 1.04], [-70, 0.66]), head: -6, face: 'focus' }, e: 'out' },
       { f: 10, p: { face: 'focus' } },
       { f: 22, p: st, e: 'inOut' },
     ] },
@@ -207,7 +207,7 @@ const moves: Record<string, MoveDef> = {
     ] },
   },
   ftilt: {
-    name: 'Nod',
+    name: 'Ram',
     len: 30,
     hit: [
       hb([9, 11], { bone: 'head', x: 1.2, r: 3.4, dmg: 11, ang: 40, bkb: 44, kbg: 84, sweet: true }),
@@ -527,6 +527,26 @@ const moves: Record<string, MoveDef> = {
   },
 };
 
+/** Take n frames out of a move's wind-up. Everything from the first hit on comes that much sooner. */
+function sooner(id: string, n: number, land = 0): void {
+  const mv = moves[id];
+  const start = Math.min(...mv.hit.map((h) => h.f[0]));
+  const at = (f: number) => (f < start ? Math.round((f * (start - n)) / start) : f - n);
+  moves[id] = {
+    ...mv,
+    len: mv.len - n,
+    hit: mv.hit.map((h) => ({ ...h, f: [at(h.f[0]), at(h.f[1])] as const })),
+    anim: { ...mv.anim, keys: mv.anim.keys.map((k) => ({ ...k, f: at(k.f) })) },
+    ...(mv.charge ? { charge: { ...mv.charge, f: Math.max(2, at(mv.charge.f)) } } : {}),
+    ...(mv.sfx ? { sfx: mv.sfx.map(([f, name]) => [at(f), name] as const) } : {}),
+    ...(mv.vel ? { vel: mv.vel.map((v) => ({ ...v, f: Math.max(1, at(v.f)) })) } : {}),
+    ...(mv.autoCancel ? { autoCancel: [mv.autoCancel[0], mv.autoCancel[1] - n] as const } : {}),
+    ...(mv.landLag ? { landLag: mv.landLag - land } : {}),
+  };
+}
+// The CPU games showed him swinging too late to beat anyone, so the wind-ups were cut.
+for (const [id, n, land] of [['ftilt', 2, 0], ['utilt', 2, 0], ['dtilt', 1, 0], ['dashAttack', 1, 0], ['fsmash', 3, 0], ['usmash', 4, 0], ['dsmash', 4, 0], ['nair', 2, 3], ['fair', 3, 4], ['bair', 3, 3], ['uair', 3, 3], ['dair', 2, 5]] as const) sooner(id, n, land);
+
 // ---------------------------------------------------------------- moving without legs
 
 const loop = (len: number, a: Pose, b: Pose): AnimDef => ({ loop: len, keys: [{ f: 0, p: a, e: 'inOut' }, { f: len / 2, p: b, e: 'inOut' }, { f: len, p: a, e: 'inOut' }] });
@@ -572,14 +592,14 @@ export const VESPER: CharacterDef = {
   tagline: 'Evening lamp. Slow hands, long light.',
   rig,
   attrs: {
-    weight: 111,
+    weight: 116,
     walk: 0.94,
     walkAccel: 0.09,
     dashInit: 1.9,
     dashFrames: 13,
-    run: 1.68,
+    run: 1.78,
     runAccel: 0.13,
-    traction: 0.082,
+    traction: 0.1,
     airSpeed: 1.16,
     airAccel: 0.07,
     airFriction: 0.012,
@@ -598,12 +618,12 @@ export const VESPER: CharacterDef = {
   },
   look: { head: 'wide', chest: 3.3, waist: 2.6, limb: 1.5, hand: 2, foot: 1.6, parts: [], eyes: 'visor' },
   palettes: [
-    { name: 'Dusk', main: '#1657d8', accent: '#19c9b4', skin: '#ffe36e', dark: '#0b1550', light: '#fff6c8', eye: '#081038', glow: '#ffd84a' },
-    { name: 'Orchard', main: '#1f8f4e', accent: '#c9e23a', skin: '#ffb067', dark: '#06372f', light: '#fff0d0', eye: '#08271f', glow: '#ffb03a' },
-    { name: 'Reef', main: '#0f8fa8', accent: '#ff8d6b', skin: '#bff5e4', dark: '#062b4a', light: '#f1fff8', eye: '#04222e', glow: '#7df3d6' },
-    { name: 'Frost', main: '#6f8fe8', accent: '#bfe6ff', skin: '#ffffff', dark: '#28306e', light: '#ffffff', eye: '#141b45', glow: '#cfeaff' },
-    { name: 'Clay', main: '#b9682f', accent: '#f2c879', skin: '#fff0cf', dark: '#3a1c14', light: '#fff8e6', eye: '#2a120a', glow: '#ffce7a' },
-    { name: 'Moss', main: '#5d7d2c', accent: '#46d0a0', skin: '#f4f7a0', dark: '#1c2a14', light: '#fbffe0', eye: '#131c0c', glow: '#e7ff7a' },
+    { name: 'Dusk', main: '#1f5f86', accent: '#3fa79a', skin: '#c08a45', dark: '#152a4a', light: '#fff0cc', eye: '#081018', glow: '#ffb347' },
+    { name: 'Ember', main: '#a8622a', accent: '#d3a452', skin: '#8d9299', dark: '#4a2320', light: '#fff0dc', eye: '#180c06', glow: '#ff8a3c' },
+    { name: 'Moss', main: '#50702f', accent: '#a3b15a', skin: '#b98a4a', dark: '#1d3326', light: '#fbffe0', eye: '#0c1408', glow: '#e4f07a' },
+    { name: 'Frost', main: '#7f9ab8', accent: '#c9d8e2', skin: '#8f959c', dark: '#34465f', light: '#ffffff', eye: '#0c141e', glow: '#a8dcff' },
+    { name: 'Basalt', main: '#3d4148', accent: '#6c727a', skin: '#c08a45', dark: '#1b1d21', light: '#ffeede', eye: '#0a0a0c', glow: '#ff6f4a' },
+    { name: 'Plum', main: '#65416f', accent: '#a8788f', skin: '#c9a05a', dark: '#2a1c3a', light: '#fff0f6', eye: '#120a16', glow: '#ffc27a' },
   ],
   anims,
   moves,
