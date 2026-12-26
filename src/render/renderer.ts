@@ -502,6 +502,21 @@ export class Renderer {
         ctx.stroke();
         break;
       }
+      case 'bullet': {
+        // A tracer: a thin bright line along its way, with a warm glow round it.
+        const v = Math.hypot(p.vx, p.vy) || 1, ux = p.vx / v, uy = p.vy / v, len = Math.min(6.5, p.age * v + 1);
+        ctx.lineCap = 'round';
+        for (const [w, a, c] of [[1.5, 0.28, d.color], [0.7, 0.7, d.color], [0.26, 1, '#fffaf0']] as const) {
+          ctx.globalAlpha = a;
+          ctx.strokeStyle = c;
+          ctx.lineWidth = w;
+          ctx.beginPath();
+          ctx.moveTo(p.x - ux * len, p.y - uy * len);
+          ctx.lineTo(p.x, p.y);
+          ctx.stroke();
+        }
+        break;
+      }
       case 'spark': {
         const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, d.r * 2);
         g.addColorStop(0, '#ffffff');

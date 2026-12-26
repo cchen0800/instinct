@@ -111,6 +111,12 @@ export interface Held {
   root: THREE.Group;
   /** Once a step: how the hand moved, in the body's frame, for whatever hangs loose. */
   step?(dx: number, dy: number, angle: number): void;
+  /** The far hand holds it too, this far along. */
+  grip?: number;
+  /** The angle at ease, when the fighter carries it another way than the game's own pose does. */
+  rest?: number;
+  /** Shown while a shot leaves it. */
+  flash?: THREE.Object3D;
 }
 
 /** NOVA's sword: a thin black blade with one bright edge, a round guard, a yellow and black grip, loose red threads. */
@@ -198,4 +204,88 @@ export function novaSword(length: number): Held {
   };
   step(0, 0, 0);
   return { root, step };
+}
+
+// ---------------------------------------------------------------- TWENTY, the cyborg soldier
+
+/** Matte black paint over metal. A thin cold line of sky along its edges keeps him readable in front of dark walls. */
+function armorOf(map: THREE.Texture | null, color = 0xffffff, rough = 0.62): Std {
+  const m = new THREE.MeshStandardMaterial({ map, color, roughness: rough, metalness: 0.12, envMapIntensity: 0.8, side: THREE.DoubleSide });
+  m.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
+      { float edge = pow(1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), 3.0);
+        outgoingLight += edge * vec3(0.24, 0.29, 0.30) + diffuseColor.rgb * 0.55; }
+      #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => 'matte-armor';
+  return m;
+}
+
+export function twentyMaterials(t: Textures): Record<string, Std> {
+  const lamp = new THREE.MeshStandardMaterial({ color: 0xff3020, roughness: 0.3 });
+  // The light must stay lit whatever glow the body is given, so it is part of the color itself.
+  lamp.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight += vec3(1.5, 0.05, 0.03);\n#include <opaque_fragment>'); };
+  lamp.customProgramCacheKey = () => 'red-lamp';
+  return {
+    suit: armorOf(null, 0x232827, 0.78),
+    suit2: armorOf(null, 0x1c2020, 0.85),
+    plate: armorOf(t.plate),
+    mark: armorOf(t.mark),
+    shell: armorOf(null, 0x2a2f2f, 0.55),
+    strap: armorOf(null, 0x222626, 0.7),
+    hose: armorOf(null, 0x303636, 0.55),
+    hole: armorOf(null, 0x040506, 0.6),
+    steel: plain(0x6f757b, 0.38, 0.85),
+    chrome: plain(0xb9bec4, 0.2, 0.95),
+    lens: plain(0x20262e, 0.06, 0.4, { clearcoat: 1 }),
+    bone: plain(0xffffff, 0.52, 0, { map: t.bone, clearcoat: 0.25, clearcoatRoughness: 0.45 }),
+    red: lamp,
+    skin: armorOf(null, 0x15171a, 0.72),
+  };
+}
+
+/** TWENTY's rifle: stock, body, magazine, sight, a ribbed cover over the barrel. The hand is at 0, the muzzle at `length`. */
+export function twentyRifle(length: number): Held {
+  const root = new THREE.Group();
+  const dark = armorOf(null, 0x23282a, 0.5), mid = armorOf(null, 0x363c3e, 0.55), steel = plain(0x565c62, 0.35, 0.85);
+  const box = (x0: number, x1: number, y0: number, y1: number, z: number, m: THREE.Material, tilt = 0) => {
+    const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z);
+    const o = new THREE.Mesh(g, m);
+    o.position.set((x0 + x1) / 2, (y0 + y1) / 2, 0);
+    o.rotation.z = tilt;
+    o.castShadow = o.receiveShadow = true;
+    root.add(o);
+    return o;
+  };
+  const L = length;
+  box(-0.9, 1.7, 0.18, 0.78, 0.42, dark);
+  box(-0.22, 0.18, -0.85, 0.25, 0.34, mid, -0.28);
+  box(0.95, 1.45, -1.15, 0.25, 0.32, mid, 0.16);
+  box(1.7, L - 1.5, 0.22, 0.74, 0.46, mid);
+  for (let x = 1.85; x < L - 1.6; x += 0.3) box(x, x + 0.15, 0.14, 0.86, 0.52, dark);
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 1.6, 12).rotateZ(Math.PI / 2), steel);
+  barrel.position.set(L - 0.8, 0.46, 0);
+  const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.55, 12).rotateZ(Math.PI / 2), dark);
+  tip.position.set(L - 0.25, 0.46, 0);
+  root.add(barrel, tip);
+  box(-2.9, -0.9, 0.42, 0.62, 0.2, steel);
+  box(-3.3, -2.0, -0.30, 0.66, 0.34, mid, 0.10);
+  box(-3.42, -3.2, -0.5, 0.7, 0.36, dark);
+  box(-0.4, 1.1, 0.78, 0.90, 0.24, steel);
+  box(-0.1, 0.8, 0.90, 1.28, 0.3, dark);
+  const red = new THREE.MeshBasicMaterial({ color: 0xff3a24 });
+  const dot = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.12, 0.14), red);
+  dot.position.set(0.83, 1.09, 0);
+  root.add(dot);
+  // The flash of a shot: two crossed cards of light that show for one or two steps.
+  const flash = new THREE.Group();
+  const glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 1.9, 0.8), transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const star = new THREE.Shape();
+  star.moveTo(0, 0.16);
+  for (const [x, y] of [[0.5, 0.5], [0.9, 0.22], [2.3, 0], [0.9, -0.22], [0.5, -0.5], [0, -0.16]]) star.lineTo(x, y);
+  for (const a of [0, Math.PI / 2, Math.PI / 4]) flash.add(new THREE.Mesh(new THREE.ShapeGeometry(star).rotateX(a), glow));
+  flash.position.set(L + 0.05, 0.46, 0);
+  flash.visible = false;
+  root.add(flash);
+  return { root, grip: 2.7, rest: -0.66, flash };
 }

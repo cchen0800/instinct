@@ -14,7 +14,7 @@ from PIL import Image, ImageDraw, ImageFilter
 from scipy import ndimage
 
 SRC, OUT = sys.argv[1], sys.argv[2]
-model = next((name for name in ('flare','cirrus','veil','nova') if '--'+name in sys.argv), 'blaze')
+model = next((name for name in ('flare','cirrus','veil','nova','twenty','glyph') if '--'+name in sys.argv), 'blaze')
 custom = model != 'blaze'
 rng = np.random.default_rng(7)
 
@@ -382,9 +382,9 @@ for k in 'xyz': pass
 if model == 'flare':
     from flare import dress
     parts = dress(parts, BONES, bpos, names, SRC, OUT)
-elif model == 'nova':
-    from nova import dress
-    parts = dress(parts, BONES, bpos, names, SRC, OUT, model)
+elif model in ('nova', 'twenty', 'glyph'):
+    import importlib
+    parts = importlib.import_module(model).dress(parts, BONES, bpos, names, SRC, OUT, model)
 elif custom:
     from portraits import dress
     parts = dress(parts, BONES, bpos, names, SRC, OUT, model)

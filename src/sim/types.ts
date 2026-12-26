@@ -204,8 +204,10 @@ export interface ProjectileDef {
   hit: Omit<HitboxDef, 'f' | 'bone' | 'along' | 'x' | 'y' | 'r'>;
   /** Hits before vanishing (default 1). */
   pierce?: number;
-  look: 'fireball' | 'laser' | 'rock' | 'wave' | 'spark' | 'blade' | 'bomb' | 'shell' | 'hoop' | 'gyro';
+  look: 'fireball' | 'laser' | 'rock' | 'wave' | 'spark' | 'blade' | 'bomb' | 'shell' | 'hoop' | 'gyro' | 'bullet';
   color: string;
+  /** Leaves the end of the held weapon, not the hand. */
+  from?: 'muzzle';
   /** Touching a fighter does nothing (bombs that only hurt when they explode). */
   noHit?: boolean;
   /** Runs every frame after the projectile moves, also on the frame it dies (fuses, steering, explosions). */
