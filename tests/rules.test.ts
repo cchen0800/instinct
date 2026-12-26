@@ -1,6 +1,6 @@
 // Fight rules that were once broken. Each test plays the situation in a real match.
 import { describe, expect, it } from 'vitest';
-import { charById } from '../src/characters/index.ts';
+import { ROSTER, charById } from '../src/characters/index.ts';
 import { Match } from '../src/sim/match.ts';
 import { type StageDef, TRAINING_STAGE, stageById } from '../src/sim/stage.ts';
 import { NEUTRAL_INPUT as N, type InputFrame } from '../src/sim/types.ts';
@@ -26,6 +26,27 @@ const air = (f: Match['fighters'][number], x: number, y: number) => {
   f.grounded = false;
   f.go('air');
 };
+
+// Keys cannot be nudged like a stick (docs/smooth.md): a tap is one short step, and a hold runs.
+describe('moving with keys', () => {
+  const go = (id: string, digital: boolean, steps: number) => {
+    const p = (i: number) => ({ char: ROSTER.find((c) => c.id === id)!, palette: 0, team: i, cpu: 0, name: 'x' });
+    const m = new Match({ stage: TRAINING_STAGE, players: [p(0), p(1)], stocks: 3, time: 0, teams: false, seed: 1 });
+    m.phase = 'play';
+    for (const f of m.fighters) f.go('idle');
+    const f = m.fighters[0];
+    f.x = -60;
+    m.fighters[1].x = 120;
+    for (let i = 0; i < 90; i++) m.step([{ ...N, x: i > 2 && i < 3 + steps ? 1 : 0, digital }, N]);
+    return f.x + 60;
+  };
+  it('a tap of a key is shorter than the same tap on a stick', () => {
+    for (const c of ROSTER) expect(go(c.id, true, 3), c.id).toBeLessThan(go(c.id, false, 3) * 0.6);
+  });
+  it('GRANITE covers the least ground, in a tap and in a run', () => {
+    for (const n of [3, 40]) for (const c of ROSTER) if (c.id !== 'granite') expect(go(c.id, true, n), c.id).toBeGreaterThan(go('granite', true, n));
+  });
+});
 
 describe('fight rules', () => {
   it('a held fighter can escape while being pummeled', () => {

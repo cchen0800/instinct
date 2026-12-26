@@ -1,7 +1,7 @@
 // How quick the fight is. The character files hold Smash Ultimate's own timings. This file is the one place
 // that shortens them (Chris, 2026-12-26: "hits have too much of a delay"). With both settings at 1 every
 // attack and every hit takes exactly as long as in Ultimate.
-import type { MoveDef } from './types.ts';
+import type { Attributes, MoveDef } from './types.ts';
 
 export const TEMPO = {
   /** The freeze on a hit: the share of Ultimate's freeze that is kept. */
@@ -12,6 +12,35 @@ export const TEMPO = {
   smash: 0.7,
   /** No wind-up loses more steps than this, so a slow, heavy blow is still a slow, heavy blow. */
   most: 9,
+};
+
+/**
+ * How much of Ultimate's ground speed a fighter keeps. Bowser is one of the fastest runners in Ultimate, and
+ * Chris found GRANITE "way too sensitive, he moves too much". GRANITE is the slowest on his feet here.
+ */
+const FEET: Record<string, { ground: number; air: number }> = { granite: { ground: 0.68, air: 0.86 } };
+
+export function paced(id: string, a: Attributes): Attributes {
+  const k = FEET[id];
+  return k ? { ...a, walk: a.walk * k.ground, dashInit: a.dashInit * k.ground, run: a.run * k.ground, airSpeed: a.airSpeed * k.air } : a;
+}
+
+/**
+ * Keys have no half-way: a stick can be nudged for a short walk, a key cannot. So with keys a tap is a short
+ * step that stops when the key comes up, and only a hold runs. Heavy fighters take a little longer to stop
+ * and turn. Sticks keep Ultimate's dash.
+ */
+export const KEY_STEP = {
+  /** Speed lost on each step once no direction is held. */
+  brake: (weight: number): number => 0.36 - Math.max(0, weight - 80) * 0.0018,
+  /** Steps from a full run one way to the start of the dash the other way. */
+  turn: (weight: number): number => 4 + Math.round(Math.max(0, weight - 80) / 16),
+  /** Below this speed a press the other way dashes at once. */
+  quick: 0.9,
+  /** A direction still held after a landing or an attack walks for this many steps, then runs. */
+  walk: 7,
+  /** Speed lost in the air on each step with no direction held. */
+  air: 0.035,
 };
 
 /** Steps both fighters stand frozen, from Ultimate's number. */

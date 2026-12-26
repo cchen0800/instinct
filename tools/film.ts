@@ -20,6 +20,7 @@ await p.eval(`(() => {
   window.hold = () => { ${view ? (v[0] === 'f' ? `app.r.cam.hold = { x: f.x, y: f.y + ${v[1]} * 0.42, high: ${v[1]} };` : `app.r.cam.hold = { x: ${v[0]}, y: ${v[1]}, high: ${v[2]} };`) : ''} };
   window.run = (n) => { for (let i = 0; i < n; i++) { app.tick(); hold(); app.draw(); } };
   Object.assign(window, { b, m, f, foe });
+  ${process.env.HUD ? '' : 'app.r.hud.draw = () => {};'}
   b.cpus.fill(null); b.devices[0] = 'kb';
   ${process.env.INTRO ? '' : `b.skipIntro(); f.x = -8; foe.x = 40; hold(); run(30);`}
   ${setup}

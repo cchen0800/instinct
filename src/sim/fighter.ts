@@ -20,7 +20,7 @@ import {
   type MoveDef, type Palette, NEUTRAL_INPUT,
 } from './types.ts';
 import { defaultAnims } from './anims.ts';
-import { clockOf } from './tempo.ts';
+import { KEY_STEP, clockOf, paced } from './tempo.ts';
 import type { Match } from './match.ts';
 
 export type StateId =
@@ -273,13 +273,13 @@ export class Fighter {
   constructor(id: number, char: CharacterDef, opts: FighterOpts) {
     this.id = id;
     this.char = char;
-    this.attrs = char.attrs;
+    this.attrs = paced(char.id, char.attrs);
     this.palette = char.palettes[opts.palette % char.palettes.length];
     this.team = opts.team;
     this.stocks = opts.stocks;
     this.cpuLevel = opts.cpuLevel;
     this.name = opts.name;
-    this.jumpsLeft = char.attrs.jumps;
+    this.jumpsLeft = this.attrs.jumps;
     this.fhVel = this.velForHeight(char.attrs.fullHop);
     this.shVel = this.velForHeight(char.attrs.shortHop);
     this.djVel = this.velForHeight(char.attrs.dJump);
@@ -736,7 +736,7 @@ export class Fighter {
       }
       return inp.aim ? this.doAimedSmash(m) : this.doSmash(m, this.cdx, this.cdy);
     }
-    if (inp.shield && ctx !== 'brake') {
+    if (inp.shield && (ctx !== 'brake' || inp.digital)) {
       this.go('shield');
       return true;
     }
@@ -768,6 +768,8 @@ export class Fighter {
     if (this.input.y <= -0.65) return this.go('crouch');
     if (Math.abs(x) < STICK_DEAD) return this.go('idle');
     if (sign(x) !== this.facing) this.facing = sign(x) as Facing;
+    // Keys: a direction still held after a landing or an attack picks up into a run.
+    if (this.input.digital && this.sf > KEY_STEP.walk) return this.go('run');
     const target = this.facing * this.attrs.walk * Math.min(1, Math.abs(x) / 0.9);
     this.vx = approach(this.vx, target, this.attrs.walkAccel);
     this.animT += Math.abs(this.vx) / this.attrs.walk;
@@ -803,6 +805,8 @@ export class Fighter {
     if (this.flickAgeX <= 1 && this.flickDirX === -dir && Math.abs(inp.x) >= STICK_FLICK) {
       return this.startDash(m, -dir as Facing);
     }
+    // Keys: the dash ends with the key, so a tap is one short step.
+    if (inp.digital && Math.abs(inp.x) < STICK_DEAD) return this.stopStep();
     this.vx = dir * this.attrs.dashInit;
     if (this.sf >= this.attrs.dashFrames) {
       if (inp.x * dir >= 0.6) this.go('run');
@@ -816,13 +820,32 @@ export class Fighter {
     const dir = this.facing;
     if (inp.y <= -0.65) return this.go('crouch');
     if (inp.x * dir < -0.5) return this.go('runTurn');
-    if (inp.x * dir < 0.5) return this.go('runBrake');
+    if (inp.x * dir < 0.5) return inp.digital ? this.stopStep() : this.go('runBrake');
     this.vx = approach(this.vx, dir * this.attrs.run, this.attrs.runAccel);
     this.animT += Math.abs(this.vx) / this.attrs.run;
   }
 
+  /** Keys: the stop after a tap. The body only sets its foot down, it does not dig in as it does after a run. */
+  private lightStop = false;
+  private stopStep(): void {
+    this.lightStop = this.state === 'dash' && this.sf < 7;
+    this.go('runBrake');
+    this.vx = approach(this.vx, 0, KEY_STEP.brake(this.attrs.weight));
+  }
+
   private stRunBrake(m: Match): void {
     if (this.groundActions(m, 'brake')) return;
+    if (this.input.digital) {
+      const x = this.input.x;
+      if (Math.abs(x) >= STICK_FLICK) {
+        if (x * this.vx < 0 && Math.abs(this.vx) > KEY_STEP.quick) return this.go('runTurn');
+        return this.startDash(m, sign(x) as Facing);
+      }
+      if (this.input.y <= -0.65) return this.go('crouch');
+      this.vx = approach(this.vx, 0, KEY_STEP.brake(this.attrs.weight));
+      if (Math.abs(this.vx) < 0.05) this.go('idle');
+      return;
+    }
     this.vx = approach(this.vx, 0, this.attrs.traction * 2);
     if (this.input.x * this.facing < -0.5) return this.go('runTurn');
     if (this.sf >= 12 || Math.abs(this.vx) < 0.05) this.go('idle');
@@ -841,6 +864,14 @@ export class Fighter {
       this.facing = -this.facing as Facing;
       this.startMove('grab', m);
       return;
+    }
+    if (this.input.digital) {
+      const n = KEY_STEP.turn(this.attrs.weight);
+      this.vx = approach(this.vx, 0, Math.abs(this.vx) / Math.max(1, n - this.sf + 1));
+      if (this.sf < n) return;
+      const x = this.input.x;
+      if (x * this.facing < -0.5) return this.startDash(m, -this.facing as Facing);
+      return this.go('idle');
     }
     this.vx = approach(this.vx, 0, this.attrs.traction * 2.2);
     if (this.sf === 7) this.facing = -this.facing as Facing;
@@ -1797,7 +1828,8 @@ export class Fighter {
         case 'runBrake': case 'runTurn':
           break;
         default:
-          this.vx = approach(this.vx, 0, a.traction);
+          // Keys: with no direction held, a landing or the end of a dash does not slide on.
+          this.vx = approach(this.vx, 0, this.input.digital && Math.abs(this.input.x) < STICK_DEAD && st !== 'hitstun' && st !== 'shieldStun' ? Math.max(a.traction, KEY_STEP.brake(a.weight)) : a.traction);
       }
       return;
     }
@@ -1865,7 +1897,7 @@ export class Fighter {
           this.vx = approach(this.vx, sign(this.vx) * top, a.airFriction);
         }
       } else {
-        this.vx = approach(this.vx, 0, a.airFriction);
+        this.vx = approach(this.vx, 0, this.input.digital ? Math.max(a.airFriction, KEY_STEP.air) : a.airFriction);
       }
     }
   }
@@ -2285,9 +2317,10 @@ export class Fighter {
       case 'dash':
         return { key: 'dash' + this.facing, def: this.anim('dash'), frame: this.sf, blend: 2 };
       case 'runBrake':
+        if (this.lightStop && this.input.digital) return { key: 'idle', def: this.anim('idle'), frame: this.idleT, blend: 6 };
         return { key: 'runBrake', def: this.anim('runBrake'), frame: this.sf, blend: 3 };
       case 'runTurn':
-        return { key: 'runTurn', def: this.anim('runTurn'), frame: this.sf, blend: 2 };
+        return { key: 'runTurn', def: this.anim('runTurn'), frame: this.input.digital ? (this.sf * 7) / KEY_STEP.turn(this.attrs.weight) : this.sf, blend: 2 };
       case 'crouch':
         return { key: 'crouch', def: this.anim('crouch'), frame: this.sf, blend: 3 };
       case 'jumpSquat':
