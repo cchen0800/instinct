@@ -911,8 +911,9 @@ const moves: Record<string, MoveDef> = {
         { f: 0, p: st },
         // Both look ahead, ears up.
         { f: 5, p: { ...P(SM, 20, [-20, 0.7], [-10, 0.65]), head: -22, ...WIDE, face: 'focus' }, e: 'out' },
-        ...[17, 20, 23, 26, 29, 33].map((f, i): AnimKey => ({ f, p: startled(SM, i % 2), e: 'out' })),
-        { f: 46, p: startled(SM, 0) },
+        // He points out each shot: one arm straight ahead, a little further each time, and he rocks back as it lands.
+        ...[17, 20, 23, 26, 29, 33].map((f, i): AnimKey => ({ f, p: { ...P(SM, i % 2 ? 4 : 22 + i * 2, [i % 2 ? 6 : -2, i % 2 ? 0.86 : 1.04], [-150, 0.7]), head: i % 2 ? 4 : -18, ...LUNGE, face: i % 2 ? 'hurt' : 'shout' }, e: 'out' })),
+        { f: 46, p: { ...P(SM, 12, [-4, 0.9], [-120, 0.65]), head: -10, ...LUNGE, face: 'focus' } },
         { f: 66, p: st, e: 'inOut' },
       ],
     },
@@ -932,8 +933,9 @@ const moves: Record<string, MoveDef> = {
       keys: [
         { f: 0, p: st },
         { f: 5, p: { ...P(SM, -4, [-30, 0.7], [-20, 0.65]), head: -30, ...WIDE, face: 'focus' }, e: 'out' },
-        ...[12, 16, 20, 24, 28, 32].map((f, i): AnimKey => ({ f, p: startled(SM, i % 2, 26), e: 'out' })),
-        { f: 42, p: startled(SM, 0, 20) },
+        // Both paws up to the sky, nose after them, up on his toes at every shot.
+        ...[12, 16, 20, 24, 28, 32].map((f, i): AnimKey => ({ f, p: { ...P([0, hs * (i % 2 ? 0.9 : 1.02)], -14, [i % 2 ? 78 : 88, i % 2 ? 0.8 : 1.04], [i % 2 ? 104 : 96, i % 2 ? 0.8 : 1.04]), head: -34, legN: [L * 0.26, 0], legF: [-L * 0.26, 0], face: i % 2 ? 'focus' : 'shout' }, e: 'out' })),
+        { f: 42, p: { ...P(SM, -6, [70, 0.8], [110, 0.75]), head: -24, ...WIDE, face: 'focus' } },
         { f: 57, p: st, e: 'inOut' },
       ],
     },
@@ -956,8 +958,9 @@ const moves: Record<string, MoveDef> = {
       keys: [
         { f: 0, p: st },
         { f: 2, p: { ...P(SM, 34, [-60, 0.7], [-50, 0.65]), head: -10, ...WIDE, face: 'focus' }, e: 'out' },
-        ...[12, 16, 20, 24, 28, 32].map((f, i): AnimKey => ({ f, p: { ...startled([0, hs * (i % 2 ? 1.02 : 0.9)], i % 2), legN: [L * 0.3, i % 2 ? L * 0.3 : 0], legF: [-L * 0.3, i % 2 ? L * 0.25 : 0] }, e: 'out' })),
-        { f: 42, p: startled(SM, 0) },
+        // Down flat, paws over his head, and a flinch at each shot around his feet.
+        ...[12, 16, 20, 24, 28, 32].map((f, i): AnimKey => ({ f, p: { ...P([0, hs * (i % 2 ? 0.5 : 0.42)], i % 2 ? 44 : 56, [i % 2 ? 62 : 48, 0.62], [i % 2 ? 78 : 64, 0.62]), head: i % 2 ? 4 : 16, legN: [L * 0.42, 0], legF: [-L * 0.42, 0], face: 'hurt' }, e: 'out' })),
+        { f: 42, p: { ...P([0, hs * 0.55], 40, [50, 0.62], [64, 0.62]), head: 0, legN: [L * 0.42, 0], legF: [-L * 0.42, 0], face: 'hurt' } },
         { f: 57, p: st, e: 'inOut' },
       ],
     },

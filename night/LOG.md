@@ -31,6 +31,7 @@ One line for each pass: round, what, number before and after, kept or undone.
 | 24 | 8 Dust and menu | Dust was so dark it could not be seen. Each map has its own dust color now, and heavy fighters raise more. The map pictures in the menu keep the old picture until the new one is ready | not visible | visible | kept |
 | 25 | 8 CPU | Every CPU handles the set situations (shield, punish, return, edge) 18 to 20 times out of 20, except keeping others off the stage: WRAITH 5, VESPER 11. All 12 fighters, 12 games per pair and stage | ROB 36% | 37% (HARRIER) to 61% (KESTREL), ROB 48% | kept |
 | 26 | 8 Fresh look | A second fresh helper on four other fights. NOVA was lost in front of the towers: the Rooftop's towers now stand in evening haze, and Neon city is a little dimmer behind the fight. TWENTY's stomp was a stiff standing pose: now he folds over the boot and springs open. Its third point (the small round window for a fighter far off the stage) is Smash's own rule and stays | 3 named | 2 fixed, 1 kept as it is | kept |
+| 27 | 6 HARRIER | His three smashes shared one pose (paws over the eyes). Now he points ahead, points at the sky, or lies flat with paws over his head. KESTREL's flat turn, the other fault left from pass 9, looks right since the later changes | 1 pose | 3 poses | kept |
 
 ## Decided for Chris
 - **The old bronze TALOS body is gone from the classic game too.** ROB looks the same in both. The old file is in git history (`src/render3d/robot-body.ts`).
