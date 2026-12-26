@@ -12,12 +12,13 @@ import { defaultAnims } from '../sim/anims.ts';
 import { Fighter } from '../sim/fighter.ts';
 import { type Joints, basePose, compileAnim, computeJoints, sampleAnim } from '../sim/rig.ts';
 import type { AnimId } from '../sim/types.ts';
+import { PocketBody } from '../render3d/pocket-body.ts';
 import { HumanBody, loadHuman, modelIds } from './human.ts';
 import { sunset } from './light.ts';
 
 const q = new URLSearchParams(location.search);
 const id = q.get('char') ?? 'blaze';
-const fighter = modelIds.includes(id) ? charById(id) : BLAZE;
+const fighter = id === 'pocket' || modelIds.includes(id) ? charById(id) : BLAZE;
 const what = q.get('move') ?? 'anim:idle';
 const mv = what.startsWith('anim:') ? null : fighter.moves[what];
 const anim = mv ? mv.anim : (fighter.anims[what.slice(5) as AnimId] ?? defaultAnims(fighter)[what.slice(5) as AnimId]);
@@ -70,6 +71,13 @@ void loadHuman(fighter.id).then(() => {
     f.move = mv;
     f.mf = fr;
     f.grounded = mv ? !mv.air : !/jump|fall|air|helpless|tumble|hurtAir|ledge/i.test(what);
+    if (fighter.id === 'pocket') {
+      const k = new PocketBody(f);
+      k.root.traverse((o) => { o.receiveShadow = true; });
+      for (let n = 0; n < 12; n++) k.update(computeJoints(fighter.rig, p), null, 100 + fr);
+      scene.add(k.root);
+      return;
+    }
     const b = new HumanBody(f);
     b.update(p, null, fr);
     b.drape();

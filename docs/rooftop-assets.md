@@ -192,3 +192,6 @@ Armor, face plate, hoses, rifle and all painted pictures are original, made by `
 
 ## GLYPH (2026-12-26)
 Robe, hat, cane, letters and effects are original, made by `tools/rooftop/glyph.py`, `src/rooftop/letters.ts` and `src/rooftop/letter-fx.ts`. Hands and feet start from MakeHuman's CC0 body. The letters are the game's own typeface, Geist Mono (SIL Open Font License). The picture Chris sent was only looked at: none of it is in the game.
+
+## POCKET (2026-12-26)
+The whole body is original and built from simple shapes in code (`src/render3d/pocket-body.ts`). It has no pictures. The photo Chris sent was only looked at: none of it is in the game.

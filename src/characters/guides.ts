@@ -110,6 +110,20 @@ export const GUIDES: Record<string, Guide> = {
       'Counter only when you expect a hit. A miss leaves you open.',
     ],
   },
+  pocket: {
+    style: 'A small round robot. Quick on his feet and hard to hit. He pulls opponents in and stays close.',
+    specials: [
+      ['{special}', 'Radio Wave', 'Rings from the antenna. They pass through an opponent, but do not fly far.'],
+      ['A or D + {special}', 'Hose Hook', 'The hand flies out on its hose and pulls the opponent back to you.'],
+      ['W + {special}', 'Backpack Jet', 'A short crouch, then a rocket start. Hold A or D to lean it to one side. You cannot act again until you land.'],
+      ['S + {special}', 'Bright Face', 'The glass lights up. Opponents in front of it fly straight up.'],
+    ],
+    tips: [
+      'Hose Hook, then forward tilt or a grab.',
+      'After Bright Face, jump and hit with the up air.',
+      'The fist of the forward smash is strongest at the end of its hose.',
+    ],
+  },
   glyph: {
     style: 'A swordsman made of letters. He walks slowly, waits, and cuts once. Every cut is fast to start and slow to put away.',
     specials: [

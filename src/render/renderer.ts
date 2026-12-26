@@ -502,6 +502,23 @@ export class Renderer {
         ctx.stroke();
         break;
       }
+      case 'radio': {
+        // Radio waves: three arcs, one behind the other, that open as they fly.
+        const way = Math.sign(p.vx) || 1, open = Math.min(1, p.age / 9), fade = Math.min(1, p.life / 6);
+        ctx.lineCap = 'round';
+        for (let i = 0; i < 3; i++) {
+          const r = d.r * (0.55 + 0.5 * open) * (1.25 - i * 0.34);
+          for (const [w, a, c] of [[0.9, 0.22, d.color], [0.32, 0.95, '#f2fbff']] as const) {
+            ctx.globalAlpha = a * fade * (1 - i * 0.2);
+            ctx.strokeStyle = c;
+            ctx.lineWidth = w;
+            ctx.beginPath();
+            ctx.arc(p.x - way * (0.9 + i * 0.5), p.y, r, way > 0 ? -0.95 : Math.PI - 0.95, way > 0 ? 0.95 : Math.PI + 0.95);
+            ctx.stroke();
+          }
+        }
+        break;
+      }
       case 'bullet': {
         // A tracer: a thin bright line along its way, with a warm glow round it.
         const v = Math.hypot(p.vx, p.vy) || 1, ux = p.vx / v, uy = p.vy / v, len = Math.min(6.5, p.age * v + 1);

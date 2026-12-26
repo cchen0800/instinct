@@ -201,7 +201,7 @@ export class VesperBody {
     const k = whirl ? THREE.MathUtils.clamp((f.mf - whirl[0]) / (whirl[1] - whirl[0]), 0, 1) : 0;
     this.turn = mv ? want : mix(this.turn, want, 0.42);
     if (Math.abs(this.turn - want) < 0.01) this.turn = want;
-    this.yaw.rotation.y = this.turn + (whirl ? k * whirl[2] * Math.PI * 2 : 0);
+    this.yaw.rotation.set(0, this.turn + (whirl ? k * whirl[2] * Math.PI * 2 : 0), 0);
     const toward = -FACE_TURN * Math.cos(this.turn);
 
     const dx = j.neck.x - j.hip.x, dy = j.neck.y - j.hip.y;
@@ -255,7 +255,7 @@ export class VesperBody {
     const a = this.arms[i];
     const lay = (o: THREE.Group, p: Pt, q: Pt, len: number) => {
       o.position.set(p.x, p.y, z);
-      o.rotation.z = -Math.atan2(q.x - p.x, q.y - p.y);
+      o.rotation.set(0, 0, -Math.atan2(q.x - p.x, q.y - p.y));
       o.scale.y = Math.hypot(q.x - p.x, q.y - p.y) / len;
     };
     lay(a.upper, s, e, UPPER);

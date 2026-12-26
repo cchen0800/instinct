@@ -204,7 +204,7 @@ export interface ProjectileDef {
   hit: Omit<HitboxDef, 'f' | 'bone' | 'along' | 'x' | 'y' | 'r'>;
   /** Hits before vanishing (default 1). */
   pierce?: number;
-  look: 'fireball' | 'laser' | 'rock' | 'wave' | 'spark' | 'blade' | 'bomb' | 'shell' | 'hoop' | 'gyro' | 'bullet' | 'letter';
+  look: 'fireball' | 'laser' | 'rock' | 'wave' | 'spark' | 'blade' | 'bomb' | 'shell' | 'hoop' | 'gyro' | 'bullet' | 'letter' | 'radio';
   color: string;
   /** Leaves the end of the held weapon, not the hand. */
   from?: 'muzzle';

@@ -17,6 +17,8 @@ One line for each pass: round, what, number before and after, kept or undone.
 | 10 | 7 NOVA | The sword fighter from the photo: own body, sword with loose threads, KESTREL's moves under new names from a low stance, an entrance on her backpack's jet, map pictures, in the menu. A fresh helper first said NOT YET with five fixes, then MATCH | no fighter | FEEL 184 of 186, CPU wins 59% | kept |
 | 11 | 7 TWENTY | The cyborg soldier from the photo: own body, rifle held in both hands, own moves timed after Samus and Mii Gunner, an entrance like a dropped crate, tracers, smoke and empty cases, map pictures, in the menu. A fresh helper said NOT YET with five fixes, then MATCH. Orange embers now follow only BLAZE | no fighter | FEEL 208 of 210, CPU wins 53% | kept |
 | 12 | 7 GLYPH | The swordsman made of letters: every letter sits on the robe, stands upright and faces the camera, so nothing flickers; own moves (fast draws, slow to put away) timed after Mythra and Sheik; cuts, sparks and shots in letters; he comes apart and gathers again. A fresh helper said NOT YET with four fixes, then MATCH | no fighter | FEEL 232 of 234, CPU wins 50% | kept |
+| 13 | 7 POCKET | The small orange robot from the photo: a body built in code, hands that fly out on hoses, the antenna as a whip, a jet, a face that flashes; moves timed after Kirby and Diddy Kong. A fresh helper said NOT YET with five fixes, then MATCH | no fighter | FEEL 256 of 258, CPU wins 49% | kept |
+| 14 | 7 POCKET | Found on the way: ROB and VESPER facing left turned their backs to the camera, because the pictures between two steps rewrote their turn. Fixed in all three machine bodies, menu pictures retaken | back shown | face shown | kept |
 
 ## Decided for Chris
 - **The old bronze TALOS body is gone from the classic game too.** ROB looks the same in both. The old file is in git history (`src/render3d/robot-body.ts`).
@@ -38,6 +40,8 @@ One line for each pass: round, what, number before and after, kept or undone.
 - **NOVA hits 20% softer than KESTREL's Smash model** (was 16%), because she won 65% with TWENTY in the group.
 
 - **GLYPH comes apart into letters for his up and side specials** and has no counter, so he plays unlike NOVA.
+
+- **POCKET hits 10% harder** than his Smash model, so CPU fights are even.
 
 ## Did not work
 

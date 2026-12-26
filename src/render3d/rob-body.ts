@@ -224,7 +224,7 @@ export class RobBody {
     this.spin = whirl ? this.spin + 0.62 : Math.abs(this.spin) < 0.05 ? 0 : (((this.spin % 6.283) + 6.283) % 6.283) * 0.6;
     this.turn = mv ? want : mix(this.turn, want, 0.42);
     if (Math.abs(this.turn - want) < 0.01) this.turn = want;
-    this.yaw.rotation.y = this.turn;
+    this.yaw.rotation.set(0, this.turn, 0); // all three: the pictures between two steps may have written the same turn another way
     const toward = -TURN * Math.cos(this.turn);
 
     // The plinth stands midway between the feet and points at the hips. On the floor it stays flat.

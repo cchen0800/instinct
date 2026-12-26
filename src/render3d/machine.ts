@@ -73,7 +73,7 @@ export const HUB = Math.PI / 2;
 /** Lay a part built along +Y, `len` long, from p to q. */
 export function lay(o: THREE.Object3D, p: Pt, q: Pt, len: number, z: number): void {
   o.position.set(p.x, p.y, z);
-  o.rotation.z = -Math.atan2(q.x - p.x, q.y - p.y);
+  o.rotation.set(0, 0, -Math.atan2(q.x - p.x, q.y - p.y));
   o.scale.y = Math.max(0.05, Math.hypot(q.x - p.x, q.y - p.y) / len);
 }
 

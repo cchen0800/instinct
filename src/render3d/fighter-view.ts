@@ -8,15 +8,17 @@ import type { Fighter } from '../sim/fighter.ts';
 import { type Joints, computeJoints } from '../sim/rig.ts';
 import { freezeShake } from '../render/shake.ts';
 import { HarrierBody } from './harrier-body.ts';
+import { PocketBody } from './pocket-body.ts';
 import { RobBody } from './rob-body.ts';
 import { ShapeBody } from './shape-body.ts';
 import { VesperBody } from './vesper-body.ts';
 
-type Body = ShapeBody | RobBody | HarrierBody | VesperBody;
+type Body = ShapeBody | RobBody | HarrierBody | VesperBody | PocketBody;
 
 /** Fighters with a body of their own. Everyone else uses ShapeBody. */
 const BODIES: Record<string, (f: Fighter) => Body> = {
   talos: (f) => new RobBody(f),
+  pocket: (f) => new PocketBody(f),
   harrier: (f) => new HarrierBody(f),
   vesper: (f) => new VesperBody(f),
 };
