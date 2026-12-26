@@ -68,6 +68,20 @@ export const GUIDES: Record<string, Guide> = {
       'You are big, so shield more and punish missed attacks.',
     ],
   },
+  vesper: {
+    style: 'A heavy floating lamp. Keep opponents away with the ring and the light, then swing big.',
+    specials: [
+      ['{special}', 'Lamp Sweep', 'A beam of light that swings up from the floor. It hits several times.'],
+      ['A or D + {special}', 'Round Trip', 'Throws the ring you ride on. It comes back, and can hit both ways.'],
+      ['W + {special}', 'Updraft', 'Hold to keep rising, and steer with A and D. You cannot act again until you land.'],
+      ['S + {special}', 'Hush', 'A burst around you that pushes opponents away and sends shots back.'],
+    ],
+    tips: [
+      'Throw the ring, then walk in behind it.',
+      'You cannot throw a second ring until the first is home.',
+      'Forward smash is slow and strong. Save it for a missed attack.',
+    ],
+  },
   kestrel: {
     style: 'A swordswoman. Long reach, and the tip of the blade hits hardest.',
     specials: [

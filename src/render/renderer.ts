@@ -559,6 +559,23 @@ export class Renderer {
         ctx.fill();
         break;
       }
+      case 'hoop': {
+        // A ring seen from a little above, in the same blend of colors as the fighter who threw it.
+        ctx.globalCompositeOperation = 'source-over';
+        const pal = p.owner.palette;
+        ctx.translate(p.x, p.y);
+        ctx.rotate(Math.sin(p.age * 0.32) * 0.28);
+        const g = ctx.createLinearGradient(-d.r, d.r * 0.5, d.r, -d.r * 0.5);
+        g.addColorStop(0, pal.main);
+        g.addColorStop(0.5, pal.accent);
+        g.addColorStop(1, pal.skin);
+        ctx.strokeStyle = g;
+        ctx.lineWidth = d.r * 0.42;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, d.r * 1.15, d.r * 0.5, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        break;
+      }
       case 'rock': {
         ctx.globalCompositeOperation = 'source-over';
         ctx.fillStyle = d.color;

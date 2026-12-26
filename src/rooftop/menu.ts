@@ -66,7 +66,12 @@ const CSS = `
 #menu .row.sel { background: #fff; color: #0e0e0e; }
 #menu .row.main { margin: 0 0 calc(12 * var(--u)); min-height: calc(62 * var(--u)); padding: 0 calc(22 * var(--u)); font-size: calc(24 * var(--u)); font-weight: 600; background: rgba(255,255,255,.16); }
 #menu .row.main.sel { background: #fff; }
-#menu .many .row:not(.main):not(.maps) { min-height: calc(42 * var(--u)); }
+#menu .many .row:not(.main):not(.maps) { min-height: calc(36 * var(--u)); }
+#menu .many .row { flex: none; }
+#menu .many .row.main { min-height: calc(54 * var(--u)); margin-bottom: calc(6 * var(--u)); }
+#menu .many .maps { padding-top: calc(8 * var(--u)); padding-bottom: calc(8 * var(--u)); gap: calc(5 * var(--u)); }
+#menu .many .card i { aspect-ratio: 16 / 8; margin-bottom: calc(3 * var(--u)); }
+#menu .many h1.logo { font-size: calc(56 * var(--u)); margin-bottom: calc(14 * var(--u)); }
 #menu .row:active { transform: scale(.985); }
 #menu .val { display: flex; align-items: center; font-weight: 500; }
 #menu .val b { font-weight: 500; min-width: calc(104 * var(--u)); text-align: center; }

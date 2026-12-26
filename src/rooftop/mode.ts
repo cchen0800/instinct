@@ -1,11 +1,11 @@
 // Which game opens. Since 2026-12-25 (Chris: "make this now the original game") it is the lifelike one:
 // Blaze against a CPU Blaze on a lifelike map, with its own menus (src/game/scenes/lifelike.ts).
-//   ?classic                      the game as it was before: six fighters, Gauntlet, Training, five stages.
+//   ?classic                      the game as it was before: seven fighters, Gauntlet, Training, five stages.
 //                                 It never loads or runs any of the lifelike code.
 //   ?quick                        a classic fight at once, for tests
 // For the lifelike game (the old ?rooftop still works and changes nothing):
 //   &level=1..9                   CPU level (default 5)
-//   &foe=kestrel  &char=wraith    other fighters   &stage=forge   another stage (original look)
+//   &foe=vesper  &char=wraith     other fighters   &stage=forge   another stage (original look)
 //   &quality=ultra|high|balanced|light  drawing detail (default high)   &view=original  start in the original look
 //   &city=la                      the first version: a downtown LA roof at sunset
 //   &city=neon                    a futuristic city at night

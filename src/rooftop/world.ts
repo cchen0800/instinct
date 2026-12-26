@@ -5,6 +5,7 @@ import { pace } from '../game/pace.ts';
 import * as THREE from 'three';
 import type { Camera } from '../render/camera.ts';
 import { FighterView } from '../render3d/fighter-view.ts';
+import { VesperBody } from '../render3d/vesper-body.ts';
 import type { Fighter } from '../sim/fighter.ts';
 import type { Match } from '../sim/match.ts';
 import { type Joints, computeJoints } from '../sim/rig.ts';
@@ -26,6 +27,8 @@ const BACKDROP: Record<typeof rooftop.city, Backdrop> = {
   neon: { top: [0.10, 0.12, 0.26], low: [0.03, 0.05, 0.09], exposure: 1.5 },
   la: { top: [0.62, 0.42, 0.40], low: [0.30, 0.18, 0.22], exposure: 1.3 },
 };
+/** VESPER's colors are not lit, so each map's exposure would dim or bleach them. This sets them level. */
+const LAMP_BOOST: Record<typeof rooftop.city, number> = { fantasy: 0.8, neon: 0.8, la: 1 };
 const LIMBS = ['handN', 'handF', 'footN', 'footF'] as const;
 const WHITE = new THREE.Color('#ffffff');
 const CHARGE = new THREE.Color('#ffb060');
@@ -34,6 +37,7 @@ class Actor {
   readonly root = new THREE.Group();
   private human: HumanBody | null = null;
   private old: FighterView | null = null;
+  private lamp: VesperBody | null = null;
   private blob: THREE.Mesh;
   readonly f: Fighter;
   lite = false;
@@ -48,7 +52,9 @@ class Actor {
   update(m: Match, t: number): void {
     const f = this.f;
     // Blaze wears the new body once it has loaded. Anyone else, or a failed load, keeps the original.
-    if (f.char.id === 'blaze' && humanState === 'ready') {
+    if (f.char.id === 'vesper') {
+      if (!this.lamp) this.root.add((this.lamp = new VesperBody(f, LAMP_BOOST[rooftop.city])).root);
+    } else if (f.char.id === 'blaze' && humanState === 'ready') {
       if (!this.human) {
         this.human = new HumanBody(f);
         this.root.add(this.human.root);
@@ -68,6 +74,11 @@ class Actor {
     const safe = f.isIntangible() && (f.invincible > 0 || f.state === 'respawn');
     const seen = f.state !== 'dead';
     if (this.old) this.old.update(t);
+    if (this.lamp) {
+      this.lamp.root.visible = seen;
+      this.lamp.pulse = safe ? 0.5 + 0.5 * Math.sin(t * 0.16) : 0;
+      if (seen) this.lamp.update(computeJoints(f.char.rig, f.display), f.hitlag > 0 && f.pending ? WHITE : f.state === 'attack' && f.charging ? CHARGE : null, t);
+    }
     if (this.human) {
       this.human.root.visible = seen;
       let tint: THREE.Color | null = null;
@@ -84,11 +95,14 @@ class Actor {
   keep(): void {
     if (this.human?.root.visible) this.human.keep();
     else this.human?.forget();
+    if (this.lamp?.root.visible) this.lamp.keep();
+    else this.lamp?.forget();
   }
 
   /** Stand between the last two steps. The fighter's own place is already the in-between one. */
   show(m: Match, k: number): void {
     if (this.human?.root.visible) this.human.show(k);
+    if (this.lamp?.root.visible) this.lamp.show(k);
     this.ground(m);
   }
 

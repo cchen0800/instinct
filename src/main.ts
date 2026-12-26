@@ -29,15 +29,15 @@ window.addEventListener('gamepadconnected', unlock);
 // Without ?quick or ?classic the lifelike game opens (see src/rooftop/mode.ts).
 const params = new URLSearchParams(location.search);
 const seed = params.has('seed') ? Number(params.get('seed')) : undefined;
-const fight = (hooks: BattleHooks = {}, level?: number, mode: 'battle' | 'training' = 'battle') =>
+const fight = (hooks: BattleHooks = {}, level?: number, mode: 'battle' | 'training' = 'battle', me?: string, foe?: string) =>
   new BattleScene(
       {
         mode,
         slots: [
           params.has('auto')
             ? { kind: 'cpu', dev: null, char: params.get('char') ?? ROSTER[0].id, palette: 0, level: Number(params.get('auto')) || 7 }
-            : { kind: 'human', dev: 'kb', char: params.get('char') ?? ROSTER[0].id, palette: 0, level: 5 },
-          { kind: 'cpu', dev: null, char: params.get('foe') ?? (rooftop.on ? 'blaze' : 'random'), palette: 1, level: level ?? Number(params.get('level') ?? 5) },
+            : { kind: 'human', dev: 'kb', char: me ?? params.get('char') ?? ROSTER[0].id, palette: 0, level: 5 },
+          { kind: 'cpu', dev: null, char: foe ?? params.get('foe') ?? (rooftop.on ? 'blaze' : 'random'), palette: 1, level: level ?? Number(params.get('level') ?? 5) },
         ],
       },
       stageById(params.get('stage') ?? (rooftop.on ? 'skyline' : 'proving')),
@@ -51,7 +51,7 @@ const app = new App(renderer, input, first);
 if (rooftop.on && !bare) {
   // An address that sets up a match plays that match. Otherwise the start menu comes first.
   const direct = ['level', 'foe', 'char', 'stage', 'seed', 'view'].some((k) => params.has(k));
-  app.start(new LifelikeScene(app, direct, (level, mode) => fight({}, level ?? undefined, mode)));
+  app.start(new LifelikeScene(app, direct, (level, mode, me, foe) => fight({}, level ?? undefined, mode, me, foe)));
   if (rooftop.play) {
     // So that opening the page again shows the menu.
     const u = new URL(location.href);

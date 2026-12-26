@@ -4,11 +4,12 @@ import { GRANITE } from './granite.ts';
 import { HARRIER } from './harrier.ts';
 import { KESTREL } from './kestrel.ts';
 import { TALOS } from './talos.ts';
+import { VESPER } from './vesper.ts';
 import { WRAITH } from './wraith.ts';
 
 // GRANITE and TALOS are the heavy fighters (Chris, 2026-12-22: "add heavys like bowser").
 // GRANITE is the heaviest, with Bowser's numbers. TALOS is tall and heavy, with R.O.B.'s.
-export const ROSTER: CharacterDef[] = [BLAZE, WRAITH, HARRIER, KESTREL, GRANITE, TALOS];
+export const ROSTER: CharacterDef[] = [BLAZE, WRAITH, HARRIER, KESTREL, GRANITE, TALOS, VESPER];
 
 export function charById(id: string): CharacterDef {
   return ROSTER.find((c) => c.id === id) ?? ROSTER[0];

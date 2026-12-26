@@ -13,7 +13,14 @@ import { BattleScene } from './battle-scene.ts';
 import { PAD } from './controls.ts';
 
 const KEY = 'instinct.lifelike';
+/** The fighters with a lifelike-map body. */
+const FIGHTERS = ['blaze', 'vesper'] as const;
+type Who = (typeof FIGHTERS)[number];
+const who = (v: unknown): Who => (FIGHTERS.includes(v as Who) ? (v as Who) : 'blaze');
+type Make = (level: number | null, mode: 'battle' | 'training', me?: string, foe?: string) => BattleScene;
 interface Picks {
+  me: Who;
+  foe: Who;
   city: City;
   level: number;
   stocks: number;
@@ -40,13 +47,13 @@ export class LifelikeScene implements Scene {
   private picks: Picks;
   /** The address asked for a set match: play exactly that. */
   private readonly direct: boolean;
-  private readonly make: (level: number | null, mode: 'battle' | 'training') => BattleScene;
+  private readonly make: Make;
   private training = false;
   private result: Table | null = null;
   private title = '';
   private waited = 0;
 
-  constructor(app: App, direct: boolean, make: (level: number | null, mode: 'battle' | 'training') => BattleScene) {
+  constructor(app: App, direct: boolean, make: Make) {
     this.direct = direct;
     this.make = make;
     const s = app.settings;
@@ -57,6 +64,8 @@ export class LifelikeScene implements Scene {
       // Nothing saved, or storage is blocked.
     }
     this.picks = {
+      me: who(old.me),
+      foe: who(old.foe),
       city: rooftop.city,
       level: between(old.level, 1, 9, 5),
       stocks: between(old.stocks, 1, 5, s.stocks),
@@ -66,12 +75,17 @@ export class LifelikeScene implements Scene {
       shake: between(old.shake, 0, 1, s.shake),
       rumble: typeof old.rumble === 'boolean' ? old.rumble : s.rumble,
     };
-    this.fight = make(direct ? null : this.picks.level, 'battle');
+    this.fight = direct ? make(null, 'battle') : make(this.picks.level, 'battle', this.picks.me, this.picks.foe);
   }
 
   /** The match in play. */
   get battle(): Battle {
     return this.fight.battle;
+  }
+
+  /** How to play the fighter in your hands. */
+  private get guide(): (typeof GUIDES)[string] {
+    return GUIDES[this.battle.m.fighters[0].char.id] ?? GUIDES.blaze;
   }
 
   enter(app: App): void {
@@ -109,8 +123,9 @@ export class LifelikeScene implements Scene {
   /** Two fighters side by side on the stage, seen up close. */
   private stand(winner: number): void {
     rooftop.view = 'rooftop';
+    const ids = this.at === 'over' ? this.battle.m.fighters.map((f) => f.char) : [this.picks.me, this.picks.foe].map(charById);
     const b = new Battle(
-      { stage: stageById('skyline'), players: [0, 1].map((i) => ({ char: charById('blaze'), palette: i, team: i, cpu: 0, name: '' })), stocks: 1, time: 0, teams: false, seed: 1 },
+      { stage: stageById('skyline'), players: [0, 1].map((i) => ({ char: ids[i], palette: i, team: i, cpu: 0, name: '' })), stocks: 1, time: 0, teams: false, seed: 1 },
       [null, null],
     );
     b.skipIntro();
@@ -135,7 +150,8 @@ export class LifelikeScene implements Scene {
     }
     this.fight.leave(app);
     this.training = training;
-    this.fight = this.make(training ? 0 : this.direct ? null : this.picks.level, training ? 'training' : 'battle');
+    const [me, foe] = this.direct ? [] : [this.picks.me, this.picks.foe];
+    this.fight = this.make(training ? 0 : this.direct ? null : this.picks.level, training ? 'training' : 'battle', me, foe);
     this.fight.hooks.plain = true;
     this.fight.hooks.onPause = () => {
       this.at = 'pause';
@@ -227,7 +243,7 @@ export class LifelikeScene implements Scene {
         name: 'training',
         title: 'Training',
         rows: [{ label: 'Resume', main: true, act: () => this.resume() }, { label: 'Reset', act: () => this.begin(app) }, ...own, controls, settings, { label: 'Main menu', act: () => this.home(app) }],
-        table: { title: 'Special moves', rows: GUIDES.blaze.specials.map(([k, n, what]) => [fillKeys(k), n, what]) },
+        table: { title: 'Special moves', rows: this.guide.specials.map(([k, n, what]) => [fillKeys(k), n, what]) },
         hints: [...hints, back],
       };
     }
@@ -236,7 +252,7 @@ export class LifelikeScene implements Scene {
         name: 'pause',
         title: 'Paused',
         rows: [{ label: 'Resume', main: true, act: () => this.resume() }, { label: 'Restart', act: () => this.begin(app) }, controls, settings, { label: 'Main menu', act: () => this.home(app) }],
-        table: { title: 'Special moves', rows: GUIDES.blaze.specials.map(([k, n, what]) => [fillKeys(k), n, what]) },
+        table: { title: 'Special moves', rows: this.guide.specials.map(([k, n, what]) => [fillKeys(k), n, what]) },
         hints: [...hints, back],
       };
     }
@@ -251,12 +267,18 @@ export class LifelikeScene implements Scene {
         hints: [...hints, back],
       };
     }
+    const pick = (label: string, k: 'me' | 'foe'): Row => ({ label, value: sentence(charById(p[k]).name), step: (d) => change(() => {
+      p[k] = turn(FIGHTERS, p[k], d);
+      this.stand(-1);
+    }) });
     return {
       name: 'start',
       title: 'Instinct',
       rows: [
         { label: 'Fight', main: true, act: () => this.begin(app, false) },
         { label: 'Training', act: () => this.begin(app, true) },
+        pick('Fighter', 'me'),
+        pick('Opponent', 'foe'),
         { label: 'Map', maps: { now: p.city, pick: (id) => change(() => (p.city = id)) }, step: (d) => change(() => (p.city = turn(MAPS.map((m) => m.id), p.city, d))) },
         level,
         { label: 'Lives', value: `${p.stocks}`, step: (d) => change(() => (p.stocks = limit(p.stocks + d, 1, 5))) },

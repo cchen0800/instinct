@@ -70,7 +70,11 @@ if (what === 'menu') {
   await p.goto(`${base}?rooftop&city=fantasy&quality=light`);
   await ready(); await wait(900);
   say('opens on the start menu', (await at()) === 'start' && (await title()) === 'Instinct');
-  await tap('ArrowDown', 3); await tap('ArrowRight', 2); await tap('ArrowDown'); await tap('ArrowLeft', 2);
+  const fits = () => p.eval<boolean>(`[...document.querySelectorAll('#menu .side > *, #menu .page > *')].every((e, i, all) => { const r = e.getBoundingClientRect(), n = all[i + 1]?.getBoundingClientRect(); return r.top >= 8 && r.bottom <= innerHeight - 40 && r.right <= innerWidth && (!n || n.top < r.top || n.top >= r.bottom - 1); })`);
+  say('the start menu fits, with no rows on top of each other', await fits());
+  await tap('ArrowDown', 2); await tap('ArrowRight');
+  say('the fighter row picks VESPER, who stands in the preview', (await p.eval('app.scene.picks.me + app.scene.lobby.m.fighters[0].char.id')) === 'vespervesper');
+  await tap('ArrowRight'); await tap('ArrowDown', 3); await tap('ArrowRight', 2); await tap('ArrowDown'); await tap('ArrowLeft', 2);
   say('arrows change level and lives', (await p.eval('[app.scene.picks.level, app.scene.picks.stocks].join()')) === '7,1');
   await click(row('Controls')); await pic('controls');
   say('nothing runs off the screen', await p.eval(`[...document.querySelectorAll('#menu .side > *, #menu .page > *')].every((e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight - 40 && r.right <= innerWidth; })`));
