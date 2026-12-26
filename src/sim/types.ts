@@ -204,7 +204,7 @@ export interface ProjectileDef {
   hit: Omit<HitboxDef, 'f' | 'bone' | 'along' | 'x' | 'y' | 'r'>;
   /** Hits before vanishing (default 1). */
   pierce?: number;
-  look: 'fireball' | 'laser' | 'rock' | 'wave' | 'spark' | 'blade' | 'bomb' | 'shell' | 'hoop' | 'gyro' | 'bullet';
+  look: 'fireball' | 'laser' | 'rock' | 'wave' | 'spark' | 'blade' | 'bomb' | 'shell' | 'hoop' | 'gyro' | 'bullet' | 'letter';
   color: string;
   /** Leaves the end of the held weapon, not the hand. */
   from?: 'muzzle';
@@ -253,6 +253,8 @@ export interface MoveDef {
   edgeStop?: boolean;
   /** Intangible frame windows. */
   intan?: readonly (readonly [number, number])[];
+  /** Steps during which the body has come apart and cannot be seen. For drawing only. */
+  gone?: readonly [number, number];
   /** Super armor: no flinch from hits up to this much damage. */
   armor?: { f: readonly [number, number]; max: number };
   /** Ends in helpless fall (up special). */

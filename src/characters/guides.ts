@@ -110,6 +110,20 @@ export const GUIDES: Record<string, Guide> = {
       'Counter only when you expect a hit. A miss leaves you open.',
     ],
   },
+  glyph: {
+    style: 'A swordsman made of letters. He walks slowly, waits, and cuts once. Every cut is fast to start and slow to put away.',
+    specials: [
+      ['{special}', 'Held Breath', 'Hold to wait, let go to cut. The longer the wait, the harder the cut. It reaches far.'],
+      ['A or D + {special}', 'Between the Lines', 'Passes through the opponent. The cut opens behind him a moment later. Once in the air until you land.'],
+      ['W + {special}', 'Scatter', 'Comes apart and gathers again above. Hold A or D to go to that side. You cannot act again until you land.'],
+      ['S + {special}', 'Loose Letters', 'A cut that leaves three letters in the air. They hurt whoever walks into them.'],
+    ],
+    tips: [
+      'Leave letters in the air, then make the opponent walk through them.',
+      'Between the Lines beats an attack that is just starting. Nothing can hit him while he passes.',
+      'A missed cut leaves him open. Cut when they come to you.',
+    ],
+  },
   twenty: {
     style: 'A heavy cyborg soldier with a rifle. Slow to turn, hard to stop. Hold the middle and make the opponent come to you.',
     specials: [

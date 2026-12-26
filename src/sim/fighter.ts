@@ -719,6 +719,13 @@ export class Fighter {
     return this.act.t / this.act.way.parts.reduce((n, p) => n + p.n, 0);
   }
 
+  /** How much of the body has come together, 0 to 1, for a fighter who gathers out of nothing. Null for everyone else. */
+  get gathering(): number | null {
+    const g = this.act?.way.gone;
+    if (!g || this.state !== 'entrance' || !this.act) return null;
+    return Math.min(1, Math.max(0, (this.act.t - g[0]) / (g[1] - g[0])));
+  }
+
   /** Where this fighter stands when the bell goes. */
   get home(): { x: number; y: number } {
     return this.act ?? this;

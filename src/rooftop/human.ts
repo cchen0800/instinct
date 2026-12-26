@@ -35,6 +35,9 @@ import veilClothOrm from '../assets/rooftop/veil-cloth-orm.webp?url';
 import flareUrl from '../assets/rooftop/flare.glb?url';
 import { addFire, flareMaterials, swapColors } from './flare.ts';
 import { type Held, novaMaterials, novaSword, twentyMaterials, twentyRifle } from './outfits.ts';
+import { glyphCane, glyphMaterials } from './letters.ts';
+import { goneness } from './letter-fx.ts';
+import glyphUrl from '../assets/rooftop/glyph.glb?url';
 import twentyUrl from '../assets/rooftop/twenty.glb?url';
 import twentyPlate from '../assets/rooftop/twenty-plate.webp?url';
 import twentyMark from '../assets/rooftop/twenty-mark.webp?url';
@@ -131,15 +134,16 @@ const models = new Map<string, Model>([
       ['eye', eyeUrl, true], ['brows', browsUrl, true], ['lashes', lashUrl, true], ['weave', denimN, false]],
   }],
   ['twenty', { url: twentyUrl, materials: twentyMaterials, textures: [['plate', twentyPlate, true], ['mark', twentyMark, true], ['bone', twentyBone, true]] }],
+  ['glyph', { url: glyphUrl, materials: glyphMaterials, textures: [] }],
 ]);
 /** Which way each body moves. See motion.ts. */
-const STYLE: Record<string, Style> = { wraith: 'flare', cirrus: 'cirrus', granite: 'veil', nova: 'nova', twenty: 'twenty' };
+const STYLE: Record<string, Style> = { wraith: 'flare', cirrus: 'cirrus', granite: 'veil', nova: 'nova', twenty: 'twenty', glyph: 'glyph' };
 /** Proportions other than the model's own: shoulders narrower, legs and trunk longer. */
 const BUILD: Record<string, { shoulders: number; legs: number; trunk: number }> = { wraith: { shoulders: 0.78, legs: 1.16, trunk: 1.29 }, nova: { shoulders: 0.84, legs: 1.13, trunk: 1 }, twenty: { shoulders: 1.16, legs: 1.0, trunk: 1.02 } };
 /** How large each body is drawn, so that it fills the area that can be hit. */
 const LARGE: Record<string, number> = { granite: 1.17, twenty: 1.2 };
 /** What a fighter holds in the near hand, if anything. The length comes from the game's rules. */
-const HELD: Record<string, (length: number) => Held> = { nova: novaSword, twenty: twentyRifle };
+const HELD: Record<string, (length: number) => Held> = { nova: novaSword, twenty: twentyRifle, glyph: glyphCane };
 
 export const modelIds = [...models.keys()];
 
@@ -517,6 +521,10 @@ export class HumanBody {
       this.held = held;
       held.root.scale.setScalar(1 / this.size);
       this.model.add(held.root);
+      if (held.off) {
+        held.off.scale.setScalar(1 / this.size);
+        this.model.add(held.off);
+      }
     }
     this.model.scale.setScalar(this.size);
     this.spin.add(this.model);
@@ -571,6 +579,12 @@ export class HumanBody {
     }
     h.root.position.copy(p).divideScalar(this.size);
     h.root.rotation.set(0, 0, at.a);
+    if (h.draw) {
+      const mv = f.move, out = f.state === 'attack' && !!mv && mv.hit.some((x) => x.bone === 'wpn') && f.mf >= Math.min(...mv.hit.filter((x) => x.bone === 'wpn').map((x) => x.f[0])) - 2 && f.mf <= mv.len * 0.72;
+      h.draw(out);
+      h.off!.position.copy(this.tips.handF).divideScalar(this.size);
+      h.off!.rotation.set(0, 0, -2.5);
+    }
     if (h.flash) {
       const mv = f.move, shot = f.state === 'attack' && !!mv && (mv.hit.some((x) => x.bone === 'wpn' && x.fx === 'fire' && f.mf >= x.f[0] && f.mf <= x.f[0] + 1) || (f.moveId === 'nspecial' && f.mf >= 11 && f.mf <= 20 && (f.mf - 11) % 4 < 2) || (f.moveId === 'sspecial' && f.mf >= 20 && f.mf <= 21));
       h.flash.visible = shot;
@@ -1209,6 +1223,10 @@ export class HumanBody {
         // The rifle hangs across him, ready to come up.
         rxGuard = near ? 1.35 : 2.4;
         ryGuard = near ? -3.3 : -3.6;
+      } else if (mo.style === 'glyph') {
+        // The cane at his hip: the near hand on the grip, the far one on the wood below it, ready to draw.
+        rxGuard = near ? 1.5 : 1.9;
+        ryGuard = near ? -3.9 : -4.5;
       } else if (mo.style === 'nova') {
         // The sword stays low behind her: the hand at the hip, the other one loose in its sleeve.
         rxGuard = near ? 1.15 : 1.25;
@@ -1417,6 +1435,13 @@ export class HumanBody {
     this.root.position.set(f.x, f.y, 0);
     // The game flips a fighter in one step. Here they turn around: from the old side, past the camera, to the new one.
     this.root.scale.set(facing, 1, 1);
+    // GLYPH comes apart letter by letter, and together again.
+    const gone = this.mats.robe?.userData.gone as { value: number } | undefined;
+    if (gone) {
+      gone.value = goneness(f);
+      this.model.visible = gone.value < 0.98;
+      if (this.held) this.held.root.visible = gone.value < 0.5;
+    }
     const mirror = this.mats.mark?.userData.mirror as { value: number } | undefined;
     if (mirror) mirror.value = facing < 0 ? 1 : 0;
     this.root.rotation.set(0, -(about > 90 ? 180 - about : about) * DEG * facing, 0);

@@ -5,6 +5,7 @@ import type { Fighter } from '../sim/fighter.ts';
 import type { Match, Projectile } from '../sim/match.ts';
 import type { SimEvent } from '../sim/types.ts';
 import { drawFlareShot } from './flare-shot.ts';
+import { type LetterBurst, burst, drawBurst, drawHanging, drawLetters } from './letter-fx.ts';
 
 type Ctx = CanvasRenderingContext2D;
 type Pt = readonly [number, number];
@@ -136,13 +137,16 @@ interface BlastItem {
 
 export class RooftopAttackFx {
   private items: BlastItem[] = [];
+  private letters: LetterBurst[] = [];
+  private count = 0;
 
   clear(): void {
-    this.items.length = 0;
+    this.items.length = this.letters.length = 0;
   }
 
   consume(m: Match, events: readonly SimEvent[]): void {
     for (const e of events) {
+      if (e.t === 'hit' && m.fighters[e.a]?.char.id === 'glyph') this.letters.push(burst(m.fighters[e.a], e.x, e.y, e.dmg, e.ang, ++this.count));
       if (e.t === 'blast') {
         if (m.fighters.some((f) => f.char.id === 'wraith')) {
           this.items.push({ kind: 'flareBlast', x: e.x, y: e.y, r: Math.max(10, e.r), ang: 0, age: 0, max: 26 });
@@ -163,9 +167,12 @@ export class RooftopAttackFx {
       if (it.age < it.max) this.items[n++] = it;
     }
     this.items.length = n;
+    for (const b of this.letters) b.age++;
+    this.letters = this.letters.filter((b) => b.age < b.max);
   }
 
   draw(ctx: Ctx): void {
+    for (const b of this.letters) drawBurst(ctx, b);
     for (const it of this.items) {
       const u = it.age / it.max;
       const ease = 1 - (1 - u) * (1 - u);
@@ -253,6 +260,10 @@ export function shotStyle(id: string): string {
 
 export function drawCustomShot(ctx: Ctx, p: Projectile, t: number): boolean {
   const d = p.def;
+  if (d.look === 'letter') {
+    drawHanging(ctx, p);
+    return true;
+  }
   // Whose shot it is comes from the shot itself: a reflected one belongs to another fighter.
   const id = shotStyle(d.id);
 
@@ -446,6 +457,7 @@ function lightCone(ctx: Ctx, x: number, y: number, ang: number, len: number, hal
 
 export function drawAttackOverlays(ctx: Ctx, m: Match, t: number): void {
   for (const f of m.fighters) {
+    if (f.char.id === 'glyph') drawLetters(ctx, f);
     if (f.state !== 'attack') continue;
     const id = f.char.id;
     // VESPER's Hush: a pale ring that grows to the edge of what it pushes away.

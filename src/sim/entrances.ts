@@ -26,6 +26,8 @@ export interface Part {
 export interface Entrance {
   /** Where the body is when it first appears. */
   start: readonly [number, number];
+  /** The body comes together between these two steps. For drawing only. */
+  gone?: readonly [number, number];
   parts: readonly Part[];
 }
 

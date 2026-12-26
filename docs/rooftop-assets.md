@@ -189,3 +189,6 @@ Body, clothes, helmet, sword and all painted pictures are original, made by `too
 
 ## TWENTY (2026-12-26)
 Armor, face plate, hoses, rifle and all painted pictures are original, made by `tools/rooftop/twenty.py` and `src/rooftop/outfits.ts`. The suit under the armor starts from MakeHuman's CC0 body. The numbers are drawn with a font on this Mac (Arial Black) into a picture. The photo was only looked at: none of it is in the game.
+
+## GLYPH (2026-12-26)
+Robe, hat, cane, letters and effects are original, made by `tools/rooftop/glyph.py`, `src/rooftop/letters.ts` and `src/rooftop/letter-fx.ts`. Hands and feet start from MakeHuman's CC0 body. The letters are the game's own typeface, Geist Mono (SIL Open Font License). The picture Chris sent was only looked at: none of it is in the game.

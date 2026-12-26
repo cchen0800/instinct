@@ -117,6 +117,10 @@ export interface Held {
   rest?: number;
   /** Shown while a shot leaves it. */
   flash?: THREE.Object3D;
+  /** The part the far hand holds while the blade is out (a sheath). */
+  off?: THREE.Object3D;
+  /** Blade out or put away. */
+  draw?(on: boolean): void;
 }
 
 /** NOVA's sword: a thin black blade with one bright edge, a round guard, a yellow and black grip, loose red threads. */

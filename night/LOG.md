@@ -16,6 +16,7 @@ One line for each pass: round, what, number before and after, kept or undone.
 | 9 | 6 Each fighter | On the lifelike maps the drawn body now reaches a blow on the step it counts (before: about 3 steps late on kicks, jabs and head butts). WRAITH's kicks reach their hit area, ROB's Eye Blast and VESPER's Flare have light, GRANITE's fire comes from his mouth. Cards in `night/fighters.md` | 13 faults named by fresh helpers | 11 fixed, 2 left (HARRIER's smashes look alike, KESTREL's flat turn) | kept |
 | 10 | 7 NOVA | The sword fighter from the photo: own body, sword with loose threads, KESTREL's moves under new names from a low stance, an entrance on her backpack's jet, map pictures, in the menu. A fresh helper first said NOT YET with five fixes, then MATCH | no fighter | FEEL 184 of 186, CPU wins 59% | kept |
 | 11 | 7 TWENTY | The cyborg soldier from the photo: own body, rifle held in both hands, own moves timed after Samus and Mii Gunner, an entrance like a dropped crate, tracers, smoke and empty cases, map pictures, in the menu. A fresh helper said NOT YET with five fixes, then MATCH. Orange embers now follow only BLAZE | no fighter | FEEL 208 of 210, CPU wins 53% | kept |
+| 12 | 7 GLYPH | The swordsman made of letters: every letter sits on the robe, stands upright and faces the camera, so nothing flickers; own moves (fast draws, slow to put away) timed after Mythra and Sheik; cuts, sparks and shots in letters; he comes apart and gathers again. A fresh helper said NOT YET with four fixes, then MATCH | no fighter | FEEL 232 of 234, CPU wins 50% | kept |
 
 ## Decided for Chris
 - **The old bronze TALOS body is gone from the classic game too.** ROB looks the same in both. The old file is in git history (`src/render3d/robot-body.ts`).
@@ -35,6 +36,8 @@ One line for each pass: round, what, number before and after, kept or undone.
 
 - **TWENTY says UNIT V where the photo says SPEC OPS.** His weight (124) lies between ROB and GRANITE.
 - **NOVA hits 20% softer than KESTREL's Smash model** (was 16%), because she won 65% with TWENTY in the group.
+
+- **GLYPH comes apart into letters for his up and side specials** and has no counter, so he plays unlike NOVA.
 
 ## Did not work
 

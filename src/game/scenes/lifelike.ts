@@ -15,7 +15,7 @@ import { PAD } from './controls.ts';
 
 const KEY = 'instinct.lifelike';
 /** The fighters with a lifelike-map body. */
-export const FIGHTERS = ['blaze', 'vesper', 'wraith', 'talos', 'granite', 'nova', 'twenty'] as const;
+export const FIGHTERS = ['blaze', 'vesper', 'wraith', 'talos', 'granite', 'nova', 'twenty', 'glyph'] as const;
 type Who = (typeof FIGHTERS)[number];
 const who = (v: unknown): Who => (FIGHTERS.includes(v as Who) ? (v as Who) : 'blaze');
 type Make = (level: number | null, mode: 'battle' | 'training', me?: string, foe?: string) => BattleScene;

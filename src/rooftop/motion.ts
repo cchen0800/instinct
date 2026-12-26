@@ -3,7 +3,7 @@
 // other fighter). It only reads the fighter. The fight itself still runs on the game's own skeleton.
 import type { Fighter } from '../sim/fighter.ts';
 
-export type Style = 'blaze' | 'flare' | 'cirrus' | 'veil' | 'nova' | 'twenty';
+export type Style = 'blaze' | 'flare' | 'cirrus' | 'veil' | 'nova' | 'twenty' | 'glyph';
 
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 
