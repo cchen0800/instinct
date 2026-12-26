@@ -86,7 +86,7 @@ const ringScript: MoveScript = (f, frame, m) => {
 // ---------------------------------------------------------------- neutral special: the lamp
 
 /** The beam starts at the floor in front and swings up past the head. */
-const LAMP: P2 = [2.2, 14.2];
+export const LAMP: P2 = [2.2, 14.2];
 export const BEAM = { from: 17, to: 37, low: -42, high: 34, len: 24 };
 /** Where the beam points on a frame of the move, in degrees above level. */
 export function beamAngle(frame: number): number {

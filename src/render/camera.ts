@@ -2,6 +2,9 @@
 import type { Match } from '../sim/match.ts';
 import { clamp, lerp } from '../sim/math.ts';
 
+/** The close-ups before the bell: how high the middle of the picture is, and how much height it shows. */
+const FACE: Record<string, [number, number]> = { blaze: [10.9, 8.2], vesper: [12, 9.4], wraith: [14.2, 10.6], talos: [13.4, 10], granite: [13.2, 9] };
+
 export class Camera {
   x = 0;
   y = 30;
@@ -105,9 +108,10 @@ export class Camera {
       if (m.countdown > 42) {
         const slow = (m.countdown > 96 ? 150 - m.countdown : 96 - m.countdown) / 54;
         this.x = f.x + f.facing * (3.5 - slow * 0.5);
-        this.y = f.y + 10.9 + slow * 0.15;
+        const [at, high] = FACE[f.char.id] ?? [f.attrs.height * 0.71, 8.2];
+        this.y = f.y + at + slow * 0.15;
         this.portrait = true;
-        this.zoom = h / (8.2 - slow * 0.6);
+        this.zoom = h / (high - slow * 0.6);
         this.sx = this.sy = 0;
         return;
       }

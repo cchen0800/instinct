@@ -1,5 +1,6 @@
 // Dust, sparks, chips and embers for the rooftop. One pool of flat squares drawn in one call and used
 // again and again. They only decorate: every one starts from an event the game already sent.
+import { shotStyle } from './attack-fx.ts';
 import * as THREE from 'three';
 import type { Match } from '../sim/match.ts';
 import type { SimEvent } from '../sim/types.ts';
@@ -286,7 +287,7 @@ export class Particles {
       }
     }
     for (const p of m.projectiles) {
-      const oid = p.owner.char.id;
+      const oid = shotStyle(p.def.id);
       if (oid === 'wraith' && (p.def.look === 'shell' || (p.def.look === 'bomb' && Math.hypot(p.vx, p.vy) > 0.35))) {
         this.add(3, p.x - p.vx * 0.4, p.y - p.vy * 0.4, { z: 2, vx: -p.vx * 0.15 + (this.rnd() - 0.5) * 0.25, vy: (this.rnd() - 0.5) * 0.25, life: 11 + this.rnd() * 8, size: 2.0, grow: -0.09, r: this.rnd() < 0.35 ? 2.8 : 0.35, g: this.rnd() < 0.35 ? 0.3 : 1.7, b: this.rnd() < 0.35 ? 1.5 : 3.2, a: 0.72 });
         if (this.light.intensity < 220) this.flash(p.x, p.y, 220, 0.2, 0.72, 1.0);

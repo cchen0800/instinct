@@ -97,6 +97,7 @@ export class BattleScene implements Scene {
       else if (TRAIN.partner > 2) TRAIN.partner = 0;
     }
     if (this.training) app.r.showBoxes = true;
+    app.input.release();
     this.start(app);
   }
 
@@ -262,6 +263,7 @@ export class BattleScene implements Scene {
         row.step(m.left ? -1 : 1);
       } else if (m.ok) {
         audio.sfx('menuSelect');
+        app.input.release();
         this.paused = false;
         row.act?.();
       }
@@ -342,7 +344,7 @@ export class BattleScene implements Scene {
     if (this.training && !this.paused && !this.hooks.plain) this.drawTraining(app, s);
     // During the countdown, a reminder of your four special moves.
     const me = this.battle.m.fighters[this.lineup.slots.findIndex((x) => x.kind === 'human')];
-    if (me && this.battle.m.phase === 'countdown' && GUIDES[me.char.id]) this.drawSpecialsStrip(app, s, me.char.id);
+    if (me && this.battle.m.phase === 'countdown' && !app.r.cam.portrait && GUIDES[me.char.id]) this.drawSpecialsStrip(app, s, me.char.id);
     if (this.paused) {
       // The match goes dark behind the menu.
       ctx.fillStyle = 'rgba(14,14,14,0.8)';
@@ -438,7 +440,7 @@ export class BattleScene implements Scene {
     panel(ctx, x0 - 20 * s, y - 22 * s, w + 40 * s, 44 * s, { fill: 'solid' });
     cell(ctx, x0 - 20 * s, y + 22 * s - 1, w + 40 * s, 30 * s, 'solid');
     line(x0);
-    label(ctx, 'Pause any time to see all your moves.', W / 2, y + 37 * s, lab(s), UI.dim, 'center');
+    label(ctx, 'Pause the fight to see all your moves.', W / 2, y + 37 * s, lab(s), UI.dim, 'center');
     ctx.restore();
   }
 }

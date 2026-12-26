@@ -8,3 +8,8 @@ declare module '*.webp' {
   const url: string;
   export default url;
 }
+
+/** Vite fills these in when it builds: every file that matches, keyed by its path. */
+interface ImportMeta {
+  glob<T>(pattern: string, options: { eager: true; import: 'default' }): Record<string, T>;
+}

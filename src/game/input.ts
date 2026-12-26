@@ -70,6 +70,8 @@ export class Input {
   private downAt = new Map<string, number>();
   /** Keys the fight has seen as held since they went down. */
   private seen = new Set<string>();
+  /** Keys and buttons that were down when a fight took over from a menu. They do nothing until let go. */
+  private muted = new Set<string>();
   /** Keys let go before the fight saw them. They still count as one short press. */
   private owed = new Set<string>();
   /** "Arrows aim" layout: what each attack arrow turned into for this press. */
@@ -100,12 +102,21 @@ export class Input {
     });
     target.addEventListener('keyup', (e) => {
       this.keys.delete(e.code);
+      if (this.muted.delete(e.code)) return;
       if (!this.seen.has(e.code)) this.owed.add(e.code);
     });
     target.addEventListener('blur', () => {
       this.keys.clear();
       this.owed.clear();
+      this.muted.clear();
     });
+  }
+
+  /** A menu closes and the fight goes on: whatever is still pressed from the menu must not act in it. */
+  release(): void {
+    for (const c of this.keys) this.muted.add(c);
+    this.owed.clear();
+    this.pads.forEach((p, i) => p?.buttons.forEach((b, n) => b && this.muted.add(`pad${i}:${n}`)));
   }
 
   /** Read gamepads. Call once per game frame. */
@@ -123,6 +134,7 @@ export class Input {
       }
       const st: PadState = { buttons: gp.buttons.map((b) => b.pressed || b.value > 0.5), axes: [...gp.axes] };
       this.pads[i] = st;
+      st.buttons.forEach((b, n) => b || this.muted.delete(`pad${i}:${n}`));
       if (!this.settings['pad' + i]) this.settings['pad' + i] = { tapJump: true };
       const prev = this.prevPads[i];
       if (st.buttons.some((b, k) => b && !(prev?.buttons[k] ?? false))) this.lastDevice = 'pad' + i;
@@ -142,7 +154,7 @@ export class Input {
 
   /** Held now, or tapped so fast that the fight has not seen it yet. */
   private live(code: string): boolean {
-    return this.keys.has(code) || this.owed.has(code);
+    return !this.muted.has(code) && (this.keys.has(code) || this.owed.has(code));
   }
 
   /** A button for the fight. With `wait`, a fresh press is held back for WAIT frames. */
@@ -283,7 +295,7 @@ export class Input {
     const k = this.keys;
     const shield = this.button('ArrowDown', false);
     const special = this.button('ArrowUp', !aiming && !shield);
-    const fresh = (code: string) => k.has(code) && this.since(code) <= TOGETHER;
+    const fresh = (code: string) => k.has(code) && !this.muted.has(code) && this.since(code) <= TOGETHER;
     const arrows: [string, number, string][] = [['ArrowLeft', -1, 'KeyA'], ['ArrowRight', 1, 'KeyD']];
     for (const [code, , pair] of arrows) {
       if (!this.live(code) || this.arrowMode.has(code)) continue;
@@ -317,7 +329,7 @@ export class Input {
   private padFrame(i: number): InputFrame {
     const p = this.pads[i];
     if (!p) return { x: 0, y: 0, cx: 0, cy: 0, attack: false, special: false, jump: false, shield: false, grab: false, taunt: false, smash: false, digital: false, tapJump: true };
-    const b = (n: number) => !!p.buttons[n];
+    const b = (n: number) => !!p.buttons[n] && !this.muted.has(`pad${i}:${n}`);
     const [x, y] = deadzone(p.axes[0] ?? 0, -(p.axes[1] ?? 0));
     const [cx, cy] = deadzone(p.axes[2] ?? 0, -(p.axes[3] ?? 0), 0.3);
     return {

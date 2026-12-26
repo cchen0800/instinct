@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { BEAM, beamAngle, ringOut } from '../characters/vesper.ts';
+import { BEAM, LAMP, beamAngle, ringOut } from '../characters/vesper.ts';
 import type { Fighter } from '../sim/fighter.ts';
 import type { Joints, Pt } from '../sim/rig.ts';
 
@@ -243,6 +243,11 @@ export class VesperBody {
     this.parts = [this.root, this.yaw, this.body, this.head, this.ring, this.fan, ...this.slats, ...this.arms.flatMap((a) => [a.upper, a.fore, a.hand]), this.beam];
   }
 
+  /** Give back the graphics memory of this body. Every shape in it was built for it alone. */
+  dispose(): void {
+    this.root.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+  }
+
   headPos(out: THREE.Vector3): THREE.Vector3 {
     this.root.updateMatrixWorld(true);
     return this.head.getWorldPosition(out);
@@ -293,10 +298,13 @@ export class VesperBody {
 
     this.beam.visible = firing;
     if (firing) {
-      this.beam.position.set(2.2 * f.facing, 14.2, 1.2);
-      const a = (beamAngle(f.mf) * Math.PI) / 180;
-      this.beam.rotation.z = f.facing > 0 ? a : Math.PI - a;
-      this.beam.scale.y = f.mf > BEAM.to ? 0.4 : 1;
+      // From the lamp in the head, wherever it leans, to the far end of the line that hits.
+      const aim = (beamAngle(f.mf) * Math.PI) / 180;
+      const dx = LAMP[0] + Math.cos(aim) * BEAM.len - j.head.x, dy = LAMP[1] + Math.sin(aim) * BEAM.len - j.head.y;
+      const long = Math.hypot(dx, dy), out = 1.6;
+      this.beam.position.set((j.head.x + (dx / long) * out) * f.facing, j.head.y + (dy / long) * out, 1.2);
+      this.beam.rotation.z = Math.atan2(dy, dx * f.facing);
+      this.beam.scale.set((long - out) / BEAM.len, f.mf > BEAM.to ? 0.4 : 1, 1);
     }
 
     if (tint) this.tint.copy(tint);

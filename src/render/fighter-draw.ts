@@ -576,12 +576,12 @@ function drawSword(ctx: Ctx, j: Joints, p: { w: number }, c: Colors, f: Fighter)
 }
 
 /** Shield bubble. */
-export function drawShield(ctx: Ctx, f: Fighter, t: number): void {
+export function drawShield(ctx: Ctx, f: Fighter, t: number, color?: string): void {
   const hp = Math.max(0, f.shield) / 50;
   const R = f.attrs.shieldR * (0.32 + 0.68 * hp);
   const cx = f.x;
   const cy = f.y + f.attrs.height * 0.52;
-  const glow = f.palette.glow;
+  const glow = color ?? f.palette.glow;
   const stun = f.state === 'shieldStun';
   const grad = ctx.createRadialGradient(cx, cy, R * 0.2, cx, cy, R);
   grad.addColorStop(0, rgba(glow, stun ? 0.35 : 0.12));

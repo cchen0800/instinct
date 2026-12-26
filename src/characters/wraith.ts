@@ -12,10 +12,10 @@
 // - Missile: attacks cannot shoot it down, and its flight speed, turn rate and fuel are guesses (the
 //   sources give none). It becomes the strong missile once it flies at full speed.
 // - Rotor pack: the flight path is a guess (the sources give none). The rotor cannot be destroyed,
-//   and a hit does not give the rotor back. Attack, shield or down lets go from frame 47, and the
+//   and a hit gives the rotor back. Attack, shield or down lets go from frame 47, and the
 //   rotor flies on up as a small hit, as in Ultimate.
 // - Charge: it sticks to the floor or to a foe, never to a wall. It does not jump from one fighter to
-//   another, and it falls through thin platforms.
+//   another. It lies on thin platforms and rides the moving ones.
 // - Down throw: Ultimate lays the foe flat on the floor. This engine cannot, so it pops them up a little.
 // - Dash attack: Ultimate makes his head and arms intangible on frames 5 to 12. Left out.
 import type { Fighter } from '../sim/fighter.ts';

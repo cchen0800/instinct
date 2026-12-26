@@ -83,6 +83,9 @@ class Between {
   }
 }
 
+/** Shield colors for the three fighters whose lifelike bodies do not wear their original colors. */
+const ROOF_GLOW: Record<string, string> = { wraith: '#4a9cff', talos: '#ff9ccb', granite: '#a45cff' };
+
 export class Renderer {
   readonly canvas: HTMLCanvasElement;
   readonly ctx: Ctx;
@@ -301,6 +304,7 @@ export class Renderer {
       this.matchRef = m;
       this.cam.reset(m, this.W, this.H);
       this.fx.list.length = 0;
+      this.rooftopFx.clear();
     }
     const { ctx, W, H, dpr } = this;
     const roof = this.roofFor(m);
@@ -383,7 +387,7 @@ export class Renderer {
     for (const f of m.fighters) if (f.state === 'respawn') drawRespawnPlatform(ctx, f.x, f.y, fighterColor(m, f), t);
     if (roof) drawAttackOverlays(ctx, m, t);
     else this.drawTrails(m);
-    for (const f of m.fighters) if (f.isShielding()) drawShield(ctx, f, t);
+    for (const f of m.fighters) if (f.isShielding()) drawShield(ctx, f, t, roof ? ROOF_GLOW[f.char.id] : undefined);
     for (const p of m.projectiles) {
       if (roof && drawCustomShot(ctx, p, t)) continue;
       this.drawProjectile(p, t);

@@ -33,7 +33,7 @@ import cirrusClothOrm from '../assets/rooftop/cirrus-cloth-orm.webp?url';
 import veilClothN from '../assets/rooftop/veil-cloth-normal.webp?url';
 import veilClothOrm from '../assets/rooftop/veil-cloth-orm.webp?url';
 import flareUrl from '../assets/rooftop/flare.glb?url';
-import { addFire, flareMaterials } from './flare.ts';
+import { addFire, flareMaterials, swapColors } from './flare.ts';
 import glbUrl from '../assets/rooftop/blaze.glb?url';
 import browsUrl from '../assets/rooftop/brows.webp?url';
 import eyeUrl from '../assets/rooftop/eye.webp?url';
@@ -428,6 +428,8 @@ export class HumanBody {
   /** Which way each elbow pointed last step. It damps sudden flips from one side to the other. */
   private elbow: Partial<Record<Side, V3>> = {};
   /** World places of the fists and feet after the last update, for effects and checks. */
+  /** How large the body is drawn. Veil's is larger, so that it fills the area that can be hit. */
+  private readonly size: number;
   readonly tips = { handN: new V(), handF: new V(), footN: new V(), footF: new V(), head: new V() };
 
   constructor(f: Fighter) {
@@ -435,6 +437,7 @@ export class HumanBody {
     const kit = model?.kit;
     if (!model || !kit) throw new Error('model not loaded');
     this.f = f;
+    this.size = f.char.id === 'granite' ? SIZE * 1.17 : SIZE;
     this.outfit = outfitOf(f);
     this.lastFacing = f.facing;
     const style: Style = f.char.id === 'wraith' ? 'flare' : f.char.id === 'talos' ? 'cirrus' : f.char.id === 'granite' ? 'veil' : 'blaze';
@@ -455,6 +458,10 @@ export class HumanBody {
     }
     this.rest = readRest(this.model);
     this.mats = model.materials(kit.tex, this.outfit);
+    // Blaze has two sets of clothes. The other bodies swap red and blue light for the second player.
+    if (f.char.id !== 'blaze' && this.outfit === 'B') swapColors(this.mats);
+    // Cirrus is mostly white, so the second one also wears a slate-blue shirt (written before the swap).
+    if (f.char.id === 'talos' && this.outfit === 'B') this.mats.linen?.color.setHex(0xc48a72);
     const other = this.outfit === 'A' ? 'hairB' : 'hairA';
     this.model.traverse((o) => {
       if ((o as THREE.Bone).isBone) this.bone[o.name] = o as THREE.Bone;
@@ -474,8 +481,8 @@ export class HumanBody {
       if (m.morphTargetInfluences && (m.visible || m.name.startsWith('hidden'))) this.faces.push(m);
     });
     if (this.mats.mask) veilEdges(this.model);
-    if (this.mats.flame) addFire(this.bone, this.mats.flame);
-    this.model.scale.setScalar(SIZE);
+    if (this.mats.flame) addFire(this.bone, this.mats.flame, this.outfit === 'B');
+    this.model.scale.setScalar(this.size);
     this.spin.add(this.model);
     this.root.add(this.spin);
     const suit = this.model.getObjectByName('suit') as THREE.SkinnedMesh | undefined;
@@ -486,6 +493,12 @@ export class HumanBody {
       this.root.add(this.cloth.mesh);
     }
   }
+  /** Give back the graphics memory that belongs to this body alone: the bone pictures and the moving cloth. */
+  dispose(): void {
+    this.model.traverse((o) => (o as THREE.SkinnedMesh).isSkinnedMesh && (o as THREE.SkinnedMesh).skeleton.dispose());
+    this.cloth?.mesh.geometry.dispose();
+  }
+
   /** Fewer rounds of cloth work on a busy Mac. */
   set clothRounds(n: number) {
     if (this.cloth) this.cloth.rounds = n;
@@ -769,7 +782,7 @@ export class HumanBody {
     const j = computeJoints(rig, flat, J);
     const L = legLen(rig);
     const A = armLen(rig);
-    const S = SIZE;
+    const S = this.size;
     const down = Math.abs(((p.rot % 360) + 360) % 360 - 270) < 40 && f.grounded;
     if (stepped) this.recoil(foe);
     this.springs(t, down);

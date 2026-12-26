@@ -94,6 +94,14 @@ class Actor {
     this.ground(m);
   }
 
+  /** Free what only this fighter used. Shapes and pictures shared between fighters stay. */
+  dispose(): void {
+    this.human?.dispose();
+    this.lamp?.dispose();
+    this.blob.geometry.dispose();
+    (this.blob.material as THREE.Material).dispose();
+  }
+
   /** Remember this step's pose. */
   keep(): void {
     if (this.human?.root.visible) this.human.keep();
@@ -304,7 +312,10 @@ export class RooftopWorld {
 
   private setMatch(m: Match): void {
     this.match = m;
-    for (const a of this.actors) this.scene.remove(a.root);
+    for (const a of this.actors) {
+      this.scene.remove(a.root);
+      a.dispose();
+    }
     this.actors = m.fighters.map((f) => new Actor(f, this.blobTex));
     for (const a of this.actors) this.scene.add(a.root);
     this.fx.clear();

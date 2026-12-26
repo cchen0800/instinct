@@ -1,15 +1,21 @@
 // The menu of the lifelike maps: real page elements over the live 3D picture. It only shows what it is
 // given and reports what was chosen. The scene (src/game/scenes/lifelike.ts) decides what happens.
-import fantasy from '../assets/menu/fantasy.webp';
-import la from '../assets/menu/la.webp';
-import neon from '../assets/menu/neon.webp';
-
 export type City = 'fantasy' | 'neon' | 'la';
-export const MAPS: { id: City; name: string; picture: string }[] = [
-  { id: 'fantasy', name: 'Garden', picture: fantasy },
-  { id: 'neon', name: 'Neon city', picture: neon },
-  { id: 'la', name: 'Rooftop', picture: la },
+export const MAPS: { id: City; name: string }[] = [
+  { id: 'fantasy', name: 'Garden' },
+  { id: 'neon', name: 'Neon city' },
+  { id: 'la', name: 'Rooftop' },
 ];
+
+/** Who stands in the map pictures: your fighter on the left, the opponent on the right. */
+export type Pair = readonly [me: string, foe: string];
+
+/**
+ * One picture for each map and fighter, with that fighter on both sides (tools/rooftop/menu-pics.ts
+ * takes them). A map picture is the left side of one and the right side of another.
+ */
+const PICTURES = import.meta.glob<string>('../assets/menu/*.webp', { eager: true, import: 'default' });
+const picture = (map: City, fighter: string): string => PICTURES[`../assets/menu/${map}-${fighter}.webp`] ?? PICTURES[`../assets/menu/${map}-blaze.webp`];
 
 export interface Row {
   label: string;
@@ -19,7 +25,7 @@ export interface Row {
   step?: (d: number) => void;
   act?: () => void;
   /** The map row: three pictures to pick from. */
-  maps?: { now: City; pick: (id: City) => void };
+  maps?: { now: City; who: Pair; pick: (id: City) => void };
   /** The one large button. */
   main?: boolean;
 }
@@ -51,7 +57,10 @@ const CSS = `
 #menu { --u: min(calc(100vw / 1280), calc(100vh / 720)); --ease: cubic-bezier(0.23, 1, 0.32, 1); position: fixed; inset: 0; z-index: 5; overflow: hidden;
   font: 400 calc(16 * var(--u))/1.4 Geist, 'Helvetica Neue', Arial, sans-serif; color: #fff; user-select: none; -webkit-user-select: none; opacity: 0; visibility: hidden; transition: opacity .2s var(--ease), visibility 0s .2s; }
 #menu.on { opacity: 1; visibility: visible; transition: opacity .24s var(--ease); }
-#menu .still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .28s ease; }
+#menu .still { position: absolute; left: 50%; top: 50%; width: max(100vw, 177.78vh); aspect-ratio: 16 / 9; transform: translate(-50%, -50%); opacity: 0; transition: opacity .28s ease; }
+#menu .still img { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* The two fighters stand on either side of 68% across, where the pictures are joined. */
+#menu .right { -webkit-mask-image: linear-gradient(90deg, transparent 66%, #000 70%); mask-image: linear-gradient(90deg, transparent 66%, #000 70%); }
 #menu .still.on { opacity: 1; }
 #menu .shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(9,11,13,.9) 0%, rgba(9,11,13,.8) 28%, rgba(9,11,13,.32) 47%, rgba(9,11,13,0) 62%), linear-gradient(0deg, rgba(9,11,13,.6), rgba(9,11,13,0) 16%); }
 #menu.wide .shade { background: rgba(9,11,13,.72); }
@@ -83,7 +92,9 @@ const CSS = `
 #menu .maps:active { transform: none; }
 #menu .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(10 * var(--u)); }
 #menu .card { cursor: pointer; font-size: calc(14 * var(--u)); color: rgba(255,255,255,.78); }
-#menu .card i { display: block; aspect-ratio: 16 / 10; margin-bottom: calc(6 * var(--u)); border-radius: calc(5 * var(--u)); background: center / cover; outline: 1px solid rgba(255,255,255,.22); opacity: .72; transition: opacity .15s ease; }
+#menu .card i { position: relative; overflow: hidden; display: block; aspect-ratio: 16 / 10; margin-bottom: calc(6 * var(--u)); border-radius: calc(5 * var(--u)); outline: 1px solid rgba(255,255,255,.22); opacity: .72; transition: opacity .15s ease; }
+#menu .card i img { position: absolute; left: 50%; top: 0; height: 100%; aspect-ratio: 16 / 9; transform: translateX(-50%); }
+#menu .many .card i img { width: 100%; height: auto; left: 0; top: 50%; transform: translateY(-50%); }
 #menu .card:hover i { opacity: 1; }
 #menu .card.now { color: #fff; font-weight: 600; }
 #menu .card.now i { opacity: 1; outline: calc(2.5 * var(--u)) solid #fff; outline-offset: calc(2 * var(--u)); }
@@ -117,11 +128,20 @@ const el = (tag: string, cls = '', text = ''): HTMLElement => {
   if (text) e.textContent = text;
   return e;
 };
+/** The two layers of a map picture: the whole of the first, and the right side of the second over it. */
+const halves = (): HTMLImageElement[] => ['', 'right'].map((c) => {
+  const i = new Image();
+  i.alt = '';
+  i.className = c;
+  return i;
+});
+const dress = (sides: HTMLImageElement[], map: City, who: Pair): void => sides.forEach((i, k) => (i.src = picture(map, who[k])));
 const ARROW = (d: number) => `<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d < 0 ? 'M9 2 4 7l5 5' : 'M5 2l5 5-5 5'}"/></svg>`;
 
 export class Menu {
   private root = el('div');
-  private stills = new Map<City, HTMLImageElement>();
+  private stills = new Map<City, { box: HTMLElement; sides: HTMLImageElement[] }>();
+  private pairWas = '';
   private left = el('div', 'page');
   private right = el('div', 'side');
   private foot = el('div', 'hints');
@@ -147,12 +167,11 @@ export class Menu {
     this.root.id = 'menu';
     this.left.setAttribute('role', 'menu');
     for (const m of MAPS) {
-      const i = new Image();
-      i.src = m.picture;
-      i.alt = '';
-      i.className = 'still';
-      this.stills.set(m.id, i);
-      this.root.append(i);
+      const box = el('div', 'still');
+      const sides = halves();
+      box.append(...sides);
+      this.stills.set(m.id, { box, sides });
+      this.root.append(box);
     }
     this.root.append(el('div', 'shade'), this.left, this.right, this.foot, this.load);
     // A click must not take the keyboard away from the game.
@@ -161,9 +180,14 @@ export class Menu {
     document.body.append(this.root, this.drill);
   }
 
-  /** Cover the live picture with the still of a map, or uncover it (null). */
-  still(id: City | null): void {
-    for (const [k, i] of this.stills) i.classList.toggle('on', k === id);
+  /** Cover the live picture with the still of a map and the two fighters, or uncover it (null). */
+  still(id: City | null, who: Pair): void {
+    if (String(who) !== this.pairWas) {
+      this.pairWas = String(who);
+      // All three at once, so the next map picture is ready before it is asked for.
+      for (const [k, s] of this.stills) dress(s.sides, k, who);
+    }
+    for (const [k, s] of this.stills) s.box.classList.toggle('on', k === id);
   }
 
   loading(on: boolean): void {
@@ -192,7 +216,7 @@ export class Menu {
     }
     this.open();
     this.rows = p.rows;
-    const now = JSON.stringify([p, p.rows.map((r) => r.maps?.now)]);
+    const now = JSON.stringify([p, p.rows.map((r) => [r.maps?.now, r.maps?.who])]);
     if (now === this.was) return;
     this.was = now;
     this.root.classList.toggle('wide', !!p.table && !p.inside);
@@ -274,7 +298,9 @@ export class Menu {
       for (const m of MAPS) {
         const c = el('div', `card${m.id === r.maps.now ? ' now' : ''}`);
         const pic = el('i');
-        pic.style.backgroundImage = `url("${m.picture}")`;
+        const sides = halves();
+        dress(sides, m.id, r.maps.who);
+        pic.append(...sides);
         c.append(pic, m.name);
         c.addEventListener('click', click((q) => q.maps?.pick(m.id)));
         cards.append(c);

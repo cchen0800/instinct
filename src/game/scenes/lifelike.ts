@@ -4,7 +4,7 @@ import { audio } from '../../audio/index.ts';
 import { charById } from '../../characters/index.ts';
 import { GUIDES } from '../../characters/guides.ts';
 import { rooftop } from '../../rooftop/mode.ts';
-import { MAPS, Menu, type City, type Page, type Readout, type Row, type Table } from '../../rooftop/menu.ts';
+import { MAPS, Menu, type City, type Page, type Pair, type Readout, type Row, type Table } from '../../rooftop/menu.ts';
 import { stageById } from '../../sim/stage.ts';
 import type { App, Scene } from '../app.ts';
 import { Battle } from '../battle.ts';
@@ -37,7 +37,7 @@ type At = 'start' | 'fight' | 'pause' | 'over';
 const between = (v: unknown, lo: number, hi: number, or: number) => (typeof v === 'number' && v >= lo && v <= hi ? v : or);
 /** Lines about screens this version does not have. */
 const here = ([what]: [string, string]) => !/^(Fighter moves|Reset)/.test(what);
-const sentence = (s: string) => s[0].toUpperCase() + s.slice(1).toLowerCase();
+const sentence = (s: string) => (s[0].toUpperCase() + s.slice(1).toLowerCase()).replace('Wasd', 'WASD');
 
 export class LifelikeScene implements Scene {
   private menu = new Menu();
@@ -82,6 +82,11 @@ export class LifelikeScene implements Scene {
     this.fight = direct ? make(null, 'battle') : make(this.picks.level, 'battle', this.picks.me, this.picks.foe);
   }
 
+  /** The two fighters picked, for the map pictures. */
+  private get pair(): Pair {
+    return [this.picks.me, this.picks.foe];
+  }
+
   /** The match in play. */
   get battle(): Battle {
     return this.fight.battle;
@@ -103,8 +108,11 @@ export class LifelikeScene implements Scene {
   /** Put the picks to work for this visit only. The original game's saved settings are not written. */
   private use(app: App): void {
     const { layout, sfx, voice, shake, rumble, stocks } = this.picks;
-    Object.assign(app.settings, { layout, sfx, voice, shake, rumble, stocks });
+    // The classic game's time limit and hit circles have no switch here, so they stay off.
+    Object.assign(app.settings, { layout, sfx, voice, shake, rumble, stocks, time: 0, showHitboxes: false });
+    const boxes = app.r.showBoxes;
     app.applySettings();
+    app.r.showBoxes = boxes;
   }
 
   private save(app: App): void {
@@ -144,7 +152,7 @@ export class LifelikeScene implements Scene {
     if (!this.direct && this.picks.city !== rooftop.city) {
       // Another map means loading another world, so the page opens again, straight into the fight.
       this.save(app);
-      this.menu.still(this.picks.city);
+      this.menu.still(this.picks.city, this.pair);
       this.menu.loading(true);
       const u = new URL(location.href);
       u.searchParams.set('city', this.picks.city);
@@ -246,8 +254,8 @@ export class LifelikeScene implements Scene {
       return {
         name: 'training',
         title: 'Training',
-        rows: [{ label: 'Resume', main: true, act: () => this.resume() }, { label: 'Reset', act: () => this.begin(app) }, ...own, controls, settings, { label: 'Main menu', act: () => this.home(app) }],
-        table: { title: 'Special moves', rows: this.guide.specials.map(([k, n, what]) => [fillKeys(k), n, what]) },
+        rows: [{ label: 'Resume', main: true, act: () => this.resume(app) }, { label: 'Reset', act: () => this.reset(app) }, ...own, controls, settings, { label: 'Main menu', act: () => this.home(app) }],
+        table: { title: 'Special moves', rows: this.guide.specials.map(([k, n, what]) => [fillKeys(k), n, fillKeys(what)]) },
         hints: [...hints, back],
       };
     }
@@ -255,8 +263,8 @@ export class LifelikeScene implements Scene {
       return {
         name: 'pause',
         title: 'Paused',
-        rows: [{ label: 'Resume', main: true, act: () => this.resume() }, { label: 'Restart', act: () => this.begin(app) }, controls, settings, { label: 'Main menu', act: () => this.home(app) }],
-        table: { title: 'Special moves', rows: this.guide.specials.map(([k, n, what]) => [fillKeys(k), n, what]) },
+        rows: [{ label: 'Resume', main: true, act: () => this.resume(app) }, { label: 'Restart', act: () => this.begin(app) }, controls, settings, { label: 'Main menu', act: () => this.home(app) }],
+        table: { title: 'Special moves', rows: this.guide.specials.map(([k, n, what]) => [fillKeys(k), n, fillKeys(what)]) },
         hints: [...hints, back],
       };
     }
@@ -283,7 +291,7 @@ export class LifelikeScene implements Scene {
         { label: 'Training', act: () => this.begin(app, true) },
         pick('Fighter', 'me'),
         pick('Opponent', 'foe'),
-        { label: 'Map', maps: { now: p.city, pick: (id) => change(() => (p.city = id)) }, step: (d) => change(() => (p.city = turn(MAPS.map((m) => m.id), p.city, d))) },
+        { label: 'Map', maps: { now: p.city, who: this.pair, pick: (id) => change(() => (p.city = id)) }, step: (d) => change(() => (p.city = turn(MAPS.map((m) => m.id), p.city, d))) },
         level,
         { label: 'Lives', value: `${p.stocks}`, step: (d) => change(() => (p.stocks = limit(p.stocks + d, 1, 5))) },
         controls,
@@ -311,10 +319,17 @@ export class LifelikeScene implements Scene {
     };
   }
 
-  private resume(): void {
+  private resume(app: App): void {
     this.at = 'fight';
     rooftop.restart = false;
+    app.input.release();
     this.menu.hide();
+  }
+
+  /** Training: start over with the partner, damage and speed that are set, the same as the R key. */
+  private reset(app: App): void {
+    this.resume(app);
+    rooftop.restart = true;
   }
 
   private back(app: App): void {
@@ -323,7 +338,7 @@ export class LifelikeScene implements Scene {
       this.menu.show(this.page(app));
       this.menu.recall(this.at === 'pause' && this.training ? 'training' : this.at);
     }
-    else if (this.at === 'pause') this.resume();
+    else if (this.at === 'pause') this.resume(app);
     else if (this.at === 'over') this.home(app);
   }
 
@@ -337,7 +352,7 @@ export class LifelikeScene implements Scene {
     if (this.at === 'fight') {
       if (!this.direct && !this.ready(app)) {
         this.waited++;
-        this.menu.still(rooftop.city);
+        this.menu.still(rooftop.city, this.pair);
         this.menu.loading(true);
         return;
       }
@@ -345,6 +360,8 @@ export class LifelikeScene implements Scene {
         this.waited = 0;
         this.menu.hide();
       }
+      // R: a new match through the front door, so nothing of the old result is kept.
+      if (rooftop.restart && !this.training) this.begin(app);
       this.fight.tick(app);
       if (this.training && this.at === 'fight') this.menu.readout(this.numbers(app));
       if (this.at === 'fight' && !this.result && this.battle.m.phase === 'end') this.count(this.battle);
@@ -356,7 +373,7 @@ export class LifelikeScene implements Scene {
     this.menu.show(this.page(app));
     if (this.at === 'start' && !this.ready(app)) this.waited++;
     // The still stands in for a map that is not loaded, and lifts off when the live one is ready.
-    this.menu.still(this.at === 'start' && (this.picks.city !== rooftop.city || !this.ready(app)) ? this.picks.city : null);
+    this.menu.still(this.at === 'start' && (this.picks.city !== rooftop.city || !this.ready(app)) ? this.picks.city : null, this.pair);
     const row = this.menu.current;
     if (m.up || m.down) {
       this.menu.move(m.down ? 1 : -1);

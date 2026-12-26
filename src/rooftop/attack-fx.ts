@@ -245,13 +245,37 @@ export class RooftopAttackFx {
 
 // ---------------------------------------------------------------- custom projectiles
 
+/** The fighter whose look a shot has, by the shot's name. */
+export function shotStyle(id: string): string {
+  if (id === 'grenade' || id === 'c4' || id === 'missile' || id === 'mortar' || id === 'rotor') return 'wraith';
+  if (id === 'ray' || id === 'superRay' || id === 'top') return 'talos';
+  return id === 'magma' ? 'granite' : '';
+}
+
 export function drawCustomShot(ctx: Ctx, p: Projectile, t: number): boolean {
-  const id = p.owner.char.id;
   const d = p.def;
+  // Whose shot it is comes from the shot itself: a reflected one belongs to another fighter.
+  const id = shotStyle(d.id);
 
   // Flare: missiles, mortars, grenades, C4
   if (id === 'wraith' && (d.look === 'shell' || d.look === 'bomb')) {
     drawFlareShot(ctx, p, t);
+    return true;
+  }
+
+  // Flare: the rotor he let go of, a spinning disc of blue fire seen from the side.
+  if (d.id === 'rotor') {
+    const r = Math.max(d.r, 3);
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.globalCompositeOperation = 'lighter';
+    softPuff(ctx, 0, 0, r * 2.1, r * 0.75, 0, 'rgba(120,220,255,0.75)', 'rgba(30,110,255,0.40)', 'rgba(20,40,255,0)');
+    for (let i = 0; i < 4; i++) {
+      const a = t * 0.75 + (i * Math.PI) / 2;
+      softPuff(ctx, Math.cos(a) * r * 0.95, Math.sin(a) * r * 0.16, r * 0.8, r * 0.2, 0, 'rgba(225,248,255,0.85)', 'rgba(60,150,255,0.42)', 'rgba(255,44,148,0)');
+    }
+    softPuff(ctx, 0, -r * 0.5, r * 0.5, r * 0.9, 0, 'rgba(255,120,190,0.40)', 'rgba(80,60,255,0.22)', 'rgba(20,40,255,0)');
+    ctx.restore();
     return true;
   }
 
@@ -399,6 +423,25 @@ export function drawAttackOverlays(ctx: Ctx, m: Match, t: number): void {
   for (const f of m.fighters) {
     if (f.state !== 'attack') continue;
     const id = f.char.id;
+    // VESPER's Hush: a pale ring that grows to the edge of what it pushes away.
+    if (id === 'vesper' && f.moveId === 'dspecial' && f.mf >= 7 && f.mf <= 20) {
+      const u = (f.mf - 7) / 13;
+      const at = f.world(f.joints.chest.x, f.joints.chest.y);
+      const r = 8.4 * (0.45 + 0.55 * Math.min(1, u * 2.2));
+      const a = 1 - u * u;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const g = ctx.createRadialGradient(at.x, at.y, r * 0.55, at.x, at.y, r);
+      g.addColorStop(0, 'rgba(255,214,140,0)');
+      g.addColorStop(0.8, `rgba(255,226,170,${0.34 * a})`);
+      g.addColorStop(0.95, `rgba(255,246,224,${0.8 * a})`);
+      g.addColorStop(1, 'rgba(255,214,140,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(at.x, at.y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
     if (id !== 'wraith' && id !== 'talos' && id !== 'granite') continue;
     const mv = f.moveId;
     const mf = f.mf;

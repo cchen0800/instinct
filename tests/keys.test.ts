@@ -40,7 +40,7 @@ function table(char = ROSTER[0], stage = TRAINING_STAGE) {
   step(200);
   m.fighters[1].x = 70;
   f.facing = 1;
-  return { m, f, moves, step, press: (...k: string[]) => k.forEach((c) => fire('keydown', c)), release: (...k: string[]) => k.forEach((c) => fire('keyup', c)) };
+  return { m, f, moves, step, input, press: (...k: string[]) => k.forEach((c) => fire('keydown', c)), release: (...k: string[]) => k.forEach((c) => fire('keyup', c)) };
 }
 /** Hold these keys together from standing, and return the first move. */
 function stand(...k: string[]) {
@@ -221,5 +221,18 @@ describe('default keys', () => {
       t.step(6);
       expect(t.moves[1], k).toBe(move);
     }
+  });
+  it('a key still down from a menu does nothing until it is pressed again', () => {
+    const t = table();
+    t.press('down', 'W');
+    t.input.release();
+    t.step(20);
+    expect([t.moves, t.f.grounded]).toEqual([[], true]);
+    t.release('down', 'W');
+    t.step(5);
+    expect(t.moves).toEqual([]);
+    t.press('down');
+    t.step(5);
+    expect(t.moves).toEqual(['nspecial']);
   });
 });

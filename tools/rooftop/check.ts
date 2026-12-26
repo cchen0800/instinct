@@ -1,4 +1,4 @@
-// Checks the production build in real Chrome:   node tools/rooftop/check.ts <same|switch|pad|others|fallback|file|normal|menu|training|window|keys>
+// Checks the production build in real Chrome:   node tools/rooftop/check.ts <same|switch|pad|others|fallback|file|normal|menu|training|window|keys|swap>
 import { chrome } from './chrome.ts';
 const what = process.argv[2];
 const base = process.env.URL_BASE ?? 'http://localhost:4219/';
@@ -113,7 +113,7 @@ const lives = await p.eval<string>(`[...document.querySelectorAll('#menu tr')].f
   say('no browser errors', errs().length === 0, errs().join(' | '));
 }
 if (what === 'keys') {
-  // The default keyboard: W A S D move, arrows attack, Q grabs, E shields, Space is the special, Shift makes a smash.
+  // The default keyboard: W A S D is the stick, up is smash, down is special, left and right tilt, Q shields, E grabs.
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
   await p.goto(`${base}?city=fantasy&quality=light&char=vesper&level=1`);
   await ready();
@@ -122,16 +122,56 @@ if (what === 'keys') {
   const press = async (codes: string[]) => {
     await p.until(`app.scene.battle.m.fighters[0].state === 'idle'`);
     await p.eval(`(() => { const [a, d] = app.scene.battle.m.fighters; a.x = -20; a.facing = 1; d.x = 40; __did.clear(); })()`);
-    for (const c of codes) { await p.key(c, c, true); await wait(60); }
-    await wait(120);
+    await Promise.all(codes.map((c) => p.key(c, c, true)));
+    await wait(170);
     for (const c of codes) await p.key(c, c, false);
     await wait(80);
     return p.eval<string>('[...__did].join()');
   };
-  for (const [codes, want] of [[['KeyQ'], 'grab'], [['KeyE'], 'shield'], [['ArrowRight'], 'jab1'], [['ArrowUp'], 'utilt'], [['ArrowDown'], 'dtilt'], [['ShiftLeft', 'ArrowRight'], 'fsmash'], [['Space'], 'nspecial'], [['KeyD', 'Space'], 'sspecial'], [['KeyW'], 'jumpSquat'], [['KeyD'], 'dash']] as const) {
+  for (const [codes, want] of [[['KeyQ'], 'shield'], [['KeyE'], 'grab'], [['ArrowRight'], 'ftilt'], [['ArrowLeft'], 'ftilt'], [['KeyW', 'ArrowRight'], 'utilt'], [['KeyS', 'ArrowRight'], 'dtilt'], [['ArrowLeft', 'ArrowRight'], 'jab1'], [['ArrowUp'], 'fsmash'], [['KeyW', 'ArrowUp'], 'usmash'], [['KeyS', 'ArrowUp'], 'dsmash'], [['ArrowDown'], 'nspecial'], [['KeyD', 'ArrowDown'], 'sspecial'], [['KeyS', 'ArrowDown'], 'dspecial'], [['KeyW'], 'jumpSquat'], [['Space'], 'jumpSquat'], [['KeyD'], 'dash']] as const) {
     const did = await press([...codes]);
     say(`${codes.join(' + ')} gives ${want}`, did.split(',').includes(want), did);
   }
+  say('no browser errors', errs().length === 0, errs().join(' | '));
+}
+if (what === 'swap') {
+  // Going between menus and fights: the map pictures show the fighters picked, a menu press does nothing in the
+  // fight, a restart forgets the old result, and Training keeps its setup.
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const tap = async (c: string, n = 1) => { for (let i = 0; i < n; i++) { await p.key(c, c, true); await wait(90); await p.key(c, c, false); await wait(90); } await wait(120); };
+  const row = async (t: string) => { const e = `[...document.querySelectorAll('#menu .row')].find((e) => e.textContent.startsWith('${t}'))`; await p.until(e); await p.eval(`${e}.click()`); await wait(120); };
+  const watch = () => p.eval(`(() => { window.__did = new Set(); if (!window.__spy) { window.__spy = 1; const t = app.tick.bind(app); app.tick = () => { t(); if (app.scene.at === 'fight') { const f = app.scene.battle.m.fighters[0]; __did.add(f.state === 'attack' ? f.moveId : f.state); } }; } })()`);
+  const did = () => p.eval<string>('[...__did].join()');
+  await p.goto(`${base}?city=fantasy&quality=light`);
+  await ready(); await wait(600);
+  // Fighter to Wraith, opponent to Granite, map to Neon city.
+  for (let i = 0; i < 2; i++) await row('Fighter');
+  for (let i = 0; i < 4; i++) await row('Opponent');
+  await p.eval(`document.querySelectorAll('#menu .card')[1].click()`); await wait(700);
+  const pics = await p.eval<string[]>(`[...document.querySelectorAll('#menu .still.on img'), ...document.querySelectorAll('#menu .card.now img')].map((i) => i.src.length + ':' + i.src.slice(-40) + i.naturalWidth)`);
+  say('the map picture is made of the two fighters picked, large and small', (await p.eval('app.scene.picks.me + app.scene.picks.foe')) === 'wraithgranite' && pics.length === 4 && pics[0] !== pics[1] && pics[0] === pics[2] && pics[1] === pics[3], pics.map((x) => x.split(':')[0]).join());
+  if (process.env.PICS) await p.shot(`${process.env.PICS}/swap.jpg`);
+  await p.eval(`document.querySelectorAll('#menu .card')[0].click()`); await wait(200);
+  // Up in the list to Training, and start it with Space, which is also a jump.
+  await p.eval(`app.scene.menu.sel = 1`); await watch(); await tap('Space'); await wait(300);
+  say('the key that starts Training does nothing in it', (await p.eval('app.scene.at')) === 'fight' && !/jump|special|air/.test(await did()), await did());
+  await tap('Escape');
+  say('no code marks in the move list', !(await p.eval<string>(`document.querySelector('#menu .side').textContent`)).includes('{'));
+  for (let i = 0; i < 3; i++) await row('Opponent');
+  const boxes = () => p.eval<boolean>('app.r.showBoxes');
+  if (!(await boxes())) await row('Hit circles');
+  await row('Settings'); await row('Sound effects'); await tap('Escape');
+  say('a change in Settings leaves the hit circles on', await boxes());
+  await row('Reset'); await wait(300);
+  say('Reset keeps the partner and the hit circles', (await boxes()) && (await p.eval('app.scene.battle.cpus[1] !== null && app.scene.at === "fight" && app.scene.battle.m.frame < 60')) === true);
+  await tap('Escape'); await row('Main menu'); await wait(200); await row('Fight');
+  await p.until(`app.scene.at === 'fight' && app.scene.battle.m.phase === 'play'`);
+  // Win, restart with R before the result comes up, then lose.
+  const fall = (i: number) => p.eval(`(() => { const b = app.scene.battle; b.cpus[1] = null; const f = b.m.fighters[${i}], o = b.m.fighters[${1}-${i}]; f.stocks = 1; o.x = 0; o.y = 1; f.go('air'); f.grounded = false; f.y = 40; f.x = 900; })()`);
+  await fall(1); await wait(250); await tap('KeyR');
+  await p.until(`app.scene.at === 'fight' && app.scene.battle.m.phase === 'play'`);
+  await fall(0); await p.until(`app.scene.at === 'over'`); await wait(200);
+  say('after a restart the result is that of the new match', (await p.eval<string>(`document.querySelector('#menu h1').textContent`)) === 'You lose');
   say('no browser errors', errs().length === 0, errs().join(' | '));
 }
 if (what === 'training') {

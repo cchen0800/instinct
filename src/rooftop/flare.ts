@@ -291,13 +291,30 @@ export function flareMaterials(t: Record<string, THREE.Texture>): Record<string,
   };
 }
 
+/** The second player's colors: red and blue trade places in the finished picture of these materials. */
+export function swapColors(mats: Record<string, THREE.Material>): void {
+  for (const [name, m] of Object.entries(mats)) {
+    if (name === 'skin' || m.userData.swapped) continue;
+    m.userData.swapped = true;
+    const first = m.onBeforeCompile.bind(m);
+    const key = m.customProgramCacheKey.bind(m);
+    m.onBeforeCompile = (sh, gl) => {
+      first(sh, gl);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight = outgoingLight.bgr;\n#include <opaque_fragment>');
+    };
+    m.customProgramCacheKey = () => key() + '-swap';
+  }
+}
+
 // Keep the fire anchored to the knuckles and head. Tips rise upward even when wrists rotate.
 const glowPlane = new THREE.PlaneGeometry(1, 1);
-export function addFire(bones: Record<string, THREE.Bone>, flame: THREE.MeshStandardMaterial) {
+export function addFire(bones: Record<string, THREE.Bone>, flame: THREE.MeshStandardMaterial, swap = false) {
   for (const [part, side] of [['head', 0], ['handR', -1], ['handL', 1]] as const) {
     const material = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
+      // A fighter who faces left is drawn mirrored, which turns this card around.
+      side: THREE.DoubleSide,
       uniforms: { clock: flame.userData.clock, effort: flame.userData.effort, side: { value: side } },
       vertexShader: /* glsl */ `
         uniform float side, effort;
@@ -360,7 +377,7 @@ export function addFire(bones: Record<string, THREE.Bone>, flame: THREE.MeshStan
             opacity = min(0.95, max(color.r, max(color.g, color.b)) * 0.80);
             opacity *= 0.42 + 0.58 * smoothstep(0.10, 0.23, d);
           }
-          gl_FragColor = vec4(color, edge * opacity);
+          gl_FragColor = vec4(${swap ? 'color.bgr' : 'color'}, edge * opacity);
           #include <colorspace_fragment>
         }`,
     });
