@@ -64,6 +64,28 @@ Veil has a smooth black head, broad white sleeves and wide black trousers. The f
 
 All three models keep the 22 original joints and 11 named expression and gaze controls. The faces stay hidden. The builder's triangle totals agree with the exported index counts divided by three. Cirrus has 55,330 triangles including 8,718 hidden ones. Veil has 29,604 including 8,718 hidden ones. Five extra copies of the 2,392 trouser triangles add 11,960, bringing Veil to 32,846 visible triangles. These counts exclude shadow passes. The checks cover selected poses and matches. They do not cover every animation frame.
 
+### Hyper-realistic polish (`hyper-4`)
+
+On 2026-12-25 the owner asked to push all three custom fighters even further toward realism. Blaze remains unchanged.
+
+- **Shared PBR baking & sculpting (`tools/rooftop/bake_pbr.py`)** generates isotropic 1024×1024 normal + ORM (R=AO, G=Roughness, B=Metalness) WebP maps without periodic stripe patterns (`flare-coat-{normal,orm}.webp`, `cirrus-cloth-{normal,orm}.webp`, `veil-cloth-{normal,orm}.webp`), extracts smoothed faceless MakeHuman head/ear/neck anatomy (CC0 1.0 base) with eyelid/mouth openings sealed and 45 Taubin iterations applied to the front facial mask while preserving skull/jaw/ears, and projects smooth-min (metaball) SDF lobe unions into watertight crease-free cloud and flame meshes.
+- **Flare (`wraith`, `flare.glb`)** has 59,466 triangles (including 8,580 hidden face/eyes, 8,846 for real smoothed MakeHuman `obsidianHead`, 7,344 for lower, wider backward-sweeping SDF `flame` with `k=0.28`, and 3,648 for `flameShell1`). Coats and lapels combine baked wool twill/tension-AO maps with high-frequency `denim_fabric_04` micro-weave (CC0 1.0, colormass & Rico Cilliers). `obsidianHead` shares the flame's 3D FBM height/color ramp for a seamless cyan-to-white brow transition.
+- **Cirrus (`talos`, `cirrus.glb`)** has 49,886 triangles (including 8,718 hidden face/eyes, 9,672 for the crisp billowing SDF cumulus `cloud` with `k=0.22`, 4,536 for `cloudMist`, 1,960 for `cloudWisp`, and 3,304 for `mist`). Unpinched MakeHuman shins dissolve organically in the `skin` shader via 3D FBM alpha-discard with an incandescent magenta burn rim, paired with body-UV `cirrus-skin.webp` and `cirrus-skin-normal.webp` (MakeHuman CC0 1.0 scans + procedural pores and charcoal markings) and baked raw-linen slub PBR maps.
+- **Veil (`granite`, `veil.glb`)** has 34,256 triangles (including 8,718 hidden face/eyes and 8,380 for the real smoothed MakeHuman oval `mask`; five grainy translucent `violet` aura layers add 14,040, bringing visible drawn triangles to 39,578). Features a clean minimalist ivory-white silk kimono top (no floating collar strips), slimmed hands inside wider/longer kimono sleeves, and baked raw-silk / subtle-drape PBR maps paired with high-frequency micro-weave.
+- **Locomotion & biomechanics (`src/rooftop/motion.ts`, `src/rooftop/human.ts`)**: Flare sprints with a low-center athletic lean and tight boxer arm pump; Cirrus floats through both walks and wire-fu wind-glide sprints with swept-back balance arms; Veil uses a heavy low *suriashi* / Bajiquan charge with sweeping kimono sleeves. All three add rear-foot martial pivots on active forward strikes, cascading spine whip lag, style-authentic wrist alignment, and opponent-locked head stabilization.
+
+All three models preserve Blaze's 22 bones, bind pose, and 11 morph targets. Compare reports are in `out/wraith/hyper-4/index.html`, `out/talos/hyper-4/index.html`, and `out/granite/hyper-4/index.html`; live-match captures are in `out/live-wraith-blaze.jpg` and `out/live-talos-granite.jpg`.
+
+### Elemental attacks, particles, and move choreography
+
+On 2026-12-25 all three custom fighters received original elemental attack VFX (`src/rooftop/attack-fx.ts`), character-matched 3D rooftop particles and dynamic point lighting (`src/rooftop/particles.ts`), and precision 3D signature move choreography (`src/rooftop/human.ts`). All effects read simulation state and events only; Blaze, maps, `src/sim/`, `src/characters/`, and `tests/` remain unchanged.
+
+- **Flare (`wraith`)**: electric-cyan/cobalt/magenta fire slash ribbons, roaring forward `fsmash` plasma blast cone with expanding shockwave rings, upward `usmash` plasma column, twin downward `uspecial` jet plumes, casting-hand ignition halos, blue-cyan-magenta `blast` detonations, and double-palm thrust choreography.
+- **Cirrus (`talos`)**: sunlit-cream and rose-pink wind ribbons, helical magenta-white `ray`/`superRay` beams, spinning pink-cream `top` cloud cyclone orbs, pink-white `fsmash` lightning burst, orbiting `sspecial`/`dsmash` cyclone rings, cloud-head `nspecial` charge flash, hovering `uspecial` vortex rings, and Bagua double-palm / spinning palm choreography.
+- **Veil (`granite`)**: sumi-e ink-black and electric-violet slash arcs, billowing obsidian-violet `magma` shadow-flames, massive `fsmash`/`usmash` obsidian-violet crescent shockwaves, whirling `uspecial` shadow vortex, vertical `dspecial` plunge streak, twin-sided ground-rupturing landing shockwaves, and rooted Bajiquan coil/snap choreography.
+
+Showcase captures are in `out/atk-flare-fsmash.jpg`, `out/atk-flare-special.jpg`, `out/atk-cirrus-beam.jpg`, `out/atk-cirrus-smash.jpg`, `out/atk-veil-smash.jpg`, and `out/atk-veil-breath.jpg`.
+
 ## Roof
 
 | Part | Source | Author | License |

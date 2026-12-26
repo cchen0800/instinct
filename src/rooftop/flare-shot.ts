@@ -1,52 +1,91 @@
 import type { Projectile } from '../sim/match.ts';
 
-/** Keep the charge, fuse and flight direction visible in the same colours as Flare's hands. */
+/** Render Flare's projectiles with volumetric blue-cyan-white plasma core, magenta trailing licks, and sparks. */
 export function drawFlareShot(ctx: CanvasRenderingContext2D, p: Projectile, t: number): void {
   const missile = p.def.look === 'shell';
   const r = p.def.r;
+  const speed = Math.hypot(p.vx, p.vy);
   const angle = Math.atan2(p.vy, p.vx);
   ctx.save();
   ctx.translate(p.x, p.y);
   ctx.rotate(angle);
   ctx.scale(r, r);
-  const halo = ctx.createRadialGradient(0, 0, 0, 0, 0, 2.25);
-  halo.addColorStop(0, '#fff');
-  halo.addColorStop(.48, '#23cbffff');
-  halo.addColorStop(.69, '#3034ff88');
-  halo.addColorStop(1, '#2104ff00');
+
+  // Outer volumetric royal-blue to cyan radial bloom
+  const halo = ctx.createRadialGradient(0, 0, 0, 0, 0, 2.75);
+  halo.addColorStop(0.0, '#ffffff');
+  halo.addColorStop(0.28, '#8bf3ffff');
+  halo.addColorStop(0.52, '#1f98ffcc');
+  halo.addColorStop(0.75, '#4622ff66');
+  halo.addColorStop(1.0, '#2104ff00');
   ctx.fillStyle = halo;
-  ctx.fillRect(-2.25, -2.25, 4.5, 4.5);
-  if (missile || Math.hypot(p.vx,p.vy) > .2) {
-    const len = missile ? 5 : 2.6;
-    const tail = ctx.createLinearGradient(-len,0,0,0);
-    tail.addColorStop(0, '#ff197600');
-    tail.addColorStop(.33, '#ff407fbb');
-    tail.addColorStop(.66, '#2546ff');
-    tail.addColorStop(.89, '#61fdff');
-    tail.addColorStop(1, '#fff');
+  ctx.fillRect(-2.75, -2.75, 5.5, 5.5);
+
+  if (missile || speed > 0.2) {
+    const len = missile ? 6.2 : 3.2;
+    const tail = ctx.createLinearGradient(-len, 0, 0.2, 0);
+    tail.addColorStop(0.0, '#ff197600');
+    tail.addColorStop(0.24, '#e61c72bb');
+    tail.addColorStop(0.52, '#3a34ffdd');
+    tail.addColorStop(0.76, '#28d8ff');
+    tail.addColorStop(0.92, '#d8ffff');
+    tail.addColorStop(1.0, '#ffffff');
     ctx.fillStyle = tail;
-    for (let i=-1; i<=1; i++) {
-      const y = .46*i;
+    // Five layered turbulent flame tongues trailing behind the projectile
+    for (let i = -2; i <= 2; i++) {
+      const spread = 0.34 * i;
+      const sway = (0.36 + 0.14 * Math.abs(i)) * Math.sin(0.42 * t + 2.3 * i);
+      const tLen = len - Math.abs(i) * (missile ? 0.72 : 0.38);
+      const half = missile ? 0.42 - Math.abs(i) * 0.05 : 0.34 - Math.abs(i) * 0.04;
       ctx.beginPath();
-      ctx.moveTo(0,y-.45);
-      ctx.quadraticCurveTo(-1.6,y-.2,-len+Math.abs(i), y+.42*Math.sin(.37*t+3*i));
-      ctx.quadraticCurveTo(-1.3,y+.25,0,y+.45);
+      ctx.moveTo(0.15, spread - half);
+      ctx.quadraticCurveTo(-tLen * 0.38, spread - half * 0.55 + sway * 0.4, -tLen, spread + sway);
+      ctx.quadraticCurveTo(-tLen * 0.38, spread + half * 0.55 + sway * 0.4, 0.15, spread + half);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Bright incandescent inner core streak
+    const coreGrad = ctx.createLinearGradient(-len * 0.48, 0, 0.5, 0);
+    coreGrad.addColorStop(0, '#5ef2ff00');
+    coreGrad.addColorStop(0.5, '#a8ffffcc');
+    coreGrad.addColorStop(1, '#ffffff');
+    ctx.fillStyle = coreGrad;
+    ctx.beginPath();
+    ctx.ellipse(-len * 0.16, 0, len * 0.28, missile ? 0.26 : 0.22, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Small glowing trailing sparks
+    for (let s = 0; s < 5; s++) {
+      const u = ((t * 0.11 + s * 0.21) % 1);
+      const sx = -0.6 - u * len * 0.9;
+      const sy = Math.sin(s * 5.7 + u * 6.0) * (0.55 + 0.45 * u);
+      ctx.fillStyle = u > 0.55 ? `rgba(255,64,148,${(1 - u) * 0.9})` : `rgba(128,238,255,${(1 - u) * 0.95})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 0.12 * (1 - u * 0.5), 0, Math.PI * 2);
       ctx.fill();
     }
   }
-  ctx.fillStyle = missile ? '#ffffff' : '#100832';
-  ctx.strokeStyle = '#c4ffff';
-  ctx.lineWidth = .15;
+
+  // Projectile body
+  ctx.fillStyle = missile ? '#ffffff' : '#0b0624';
+  ctx.strokeStyle = '#c8ffff';
+  ctx.lineWidth = 0.15;
   ctx.beginPath();
-  ctx.ellipse(0,0,missile ? 1.44 : .92,missile ? .52 : .86,0,0,Math.PI*2);
+  ctx.ellipse(0, 0, missile ? 1.52 : 0.94, missile ? 0.50 : 0.88, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
+
   if (!missile) {
     ctx.rotate(-angle);
-    const blink = Math.floor(p.age/(p.life<40 ? 4 : 10))%2 === 0;
-    ctx.fillStyle = blink ? '#ff325a' : '#5993ff';
+    const blink = Math.floor(p.age / (p.life < 40 ? 4 : 10)) % 2 === 0;
+    ctx.fillStyle = blink ? '#ff2d60' : '#409cff';
     ctx.beginPath();
-    ctx.arc(0,.32,.34,0,Math.PI*2);
+    ctx.arc(0, 0.30, 0.34, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(-0.08, 0.22, 0.12, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.restore();

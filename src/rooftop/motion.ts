@@ -3,6 +3,8 @@
 // other fighter). It only reads the fighter. The fight itself still runs on the game's own skeleton.
 import type { Fighter } from '../sim/fighter.ts';
 
+export type Style = 'blaze' | 'flare' | 'cirrus' | 'veil';
+
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 
 /** One number that follows a moving target as if it had weight: it starts gently and settles gently. */
@@ -41,13 +43,14 @@ class Follow {
 }
 
 /** How quickly the body follows the game's pose in each state. Hits and dodges stay sharp. */
-function quickness(s: Fighter['state']): number {
+function quickness(s: Fighter['state'], style: Style): number {
+  const snappiness = style === 'flare' ? 1.06 : style === 'cirrus' ? 0.90 : style === 'veil' ? 0.84 : 1.0;
   switch (s) {
-    case 'attack': case 'hitstun': case 'tumble': case 'knockdown': case 'shieldStun': return 0.85;
+    case 'attack': case 'hitstun': case 'tumble': case 'knockdown': case 'shieldStun': return Math.min(0.95, 0.85 * snappiness);
     case 'spotDodge': case 'roll': case 'airDodge': case 'tech': case 'techRoll': case 'getupRoll': case 'ledgeRoll': case 'ledgeHang': case 'ledgeClimb': return 0.7;
-    case 'dash': case 'run': case 'runBrake': case 'runTurn': case 'jumpSquat': case 'shield': case 'grabHold': case 'grabbed': return 0.5;
+    case 'dash': case 'run': case 'runBrake': case 'runTurn': case 'jumpSquat': case 'shield': case 'grabHold': case 'grabbed': return 0.5 * snappiness;
     case 'air': case 'land': case 'landLag': case 'walk': case 'crouch': case 'getup': return 0.38;
-    default: return 0.19;
+    default: return style === 'veil' ? 0.14 : style === 'cirrus' ? 0.16 : 0.19;
   }
 }
 
@@ -67,9 +70,26 @@ export class Gait {
   phase = 0;
   speed = 0;
   private x = 0;
+  private style: Style;
+
+  constructor(style: Style = 'blaze') {
+    this.style = style;
+  }
 
   /** Ground covered by one full stride, and the part of it a foot spends on the ground. */
   private stride(): { len: number; ground: number } {
+    if (this.style === 'flare') {
+      const len = 7.4 + 17.0 * Math.min(2, Math.abs(this.speed));
+      return { len, ground: Math.min(0.56 * len, 6.5) };
+    }
+    if (this.style === 'cirrus') {
+      const len = 9.5 + 19.0 * Math.min(2, Math.abs(this.speed));
+      return { len, ground: Math.min(0.58 * len, 7.2) };
+    }
+    if (this.style === 'veil') {
+      const len = 8.8 + 16.5 * Math.min(2, Math.abs(this.speed));
+      return { len, ground: Math.min(0.68 * len, 7.6) };
+    }
     const len = 8 + 17.5 * Math.min(2, Math.abs(this.speed));
     return { len, ground: Math.min(0.6 * len, 6.9) };
   }
@@ -103,8 +123,10 @@ export class Gait {
     if (p < duty) {
       const u = p / duty;
       // Heel first in a walk, the whole foot in a run; then the heel rises and the toes push off.
-      const land = (1 - k) * 14 * clamp(1 - u * 4, 0, 1);
-      const push = -(26 + 14 * k) * clamp((u - 0.55) / 0.45, 0, 1) ** 2;
+      const landScale = this.style === 'veil' ? 0.35 : this.style === 'cirrus' ? 0.2 : 1.0;
+      const pushScale = this.style === 'flare' ? 1.22 : this.style === 'veil' ? 0.65 : this.style === 'cirrus' ? 0.75 : 1.0;
+      const land = (1 - k) * 14 * landScale * clamp(1 - u * 4, 0, 1);
+      const push = -(26 + 14 * k) * pushScale * clamp((u - 0.55) / 0.45, 0, 1) ** 2;
       return { x: mid + ground * (0.5 - u), y: 0, pitch: land + push };
     }
     const s = (p - duty) / (1 - duty);
@@ -112,8 +134,9 @@ export class Gait {
     const m = -0.24 * (len - ground);
     const s2 = s * s, s3 = s2 * s;
     const x = mid + (2 * s3 - 3 * s2 + 1) * (-ground / 2) + (s3 - 2 * s2 + s) * m + (3 * s2 - 2 * s3) * (ground / 2) + (s3 - s2) * m;
-    const y = (0.9 + 2.9 * k) * Math.sin(Math.PI * s ** 0.8) ** 1.15;
-    const back = -(26 + 14 * k);
+    const liftMul = this.style === 'veil' ? (0.42 + 0.20 * k) : this.style === 'cirrus' ? 0.52 : this.style === 'flare' ? 0.78 : 1.0;
+    const y = (0.9 + 2.9 * k) * liftMul * Math.sin(Math.PI * s ** 0.8) ** 1.15;
+    const back = -(26 + 14 * k) * (this.style === 'flare' ? 1.18 : this.style === 'cirrus' ? 1.3 : 1.0);
     const pitch = s < 0.35 ? back - (18 + 34 * k) * Math.sin((s / 0.35) * Math.PI * 0.5) : (back - 18 - 34 * k) * (0.5 + 0.5 * Math.cos(((s - 0.35) / 0.65) * Math.PI)) + (1 - k) * 14 * ((s - 0.35) / 0.65) ** 2;
     return { x, y, pitch };
   }
@@ -125,7 +148,10 @@ export class Gait {
   /** Rise and fall of the hips, twice a stride: lowest on the planted leg, highest between steps. */
   get bob(): number {
     const { len, ground } = this.stride();
-    return -Math.cos((this.phase - ground / len / 2) * Math.PI * 4);
+    const raw = -Math.cos((this.phase - ground / len / 2) * Math.PI * 4);
+    if (this.style === 'veil') return raw * (0.18 + 0.55 * this.run);
+    if (this.style === 'cirrus') return raw * 0.28;
+    return raw;
   }
 }
 
@@ -139,6 +165,7 @@ export class Motion {
   private was = '';
   private beat: number;
   private clock: number;
+  readonly style: Style;
   tired = 0;
   /** 0 to 1: coming down through the air; a long, helpless fall; thrown by a hard hit. */
   air = 0;
@@ -149,7 +176,13 @@ export class Motion {
   private falling = 0;
   /** 0 no strike, 1 winding up or hitting, 2 coming back from it. */
   strike = 0;
-  readonly gait = new Gait();
+  /** Combat phase signals for martial-arts kinetic chains (windup coil, active snap, recovery follow-through). */
+  windup = 0;
+  active = 0;
+  recover = 0;
+  heavy = 0;
+  moveId = '';
+  readonly gait: Gait;
   /** 0 while busy, 1 once standing at ease. */
   calm = 0;
   /** 0 with room to spare, 1 with the other fighter close: hands come up and the knees stay springy. */
@@ -157,7 +190,9 @@ export class Motion {
   /** Lungs: 0 empty, 1 full (deeper when tired, up to 1.7). */
   breath = 0;
 
-  constructor(f: Fighter) {
+  constructor(f: Fighter, style: Style = 'blaze') {
+    this.style = style;
+    this.gait = new Gait(style);
     // Two fighters never breathe or sway together.
     this.beat = f.id * 0.43;
     this.clock = f.id * 977;
@@ -172,12 +207,37 @@ export class Motion {
     const key = f.state + (f.move && f.state === 'attack' ? f.move.name : '');
     this.fresh = key !== this.was;
     this.was = key;
-    this.w = quickness(f.state);
+    this.w = quickness(f.state, this.style);
     // After the last hit of a strike the body is let go, and comes back at its own pace.
     this.strike = 0;
+    this.windup = 0;
+    this.active = 0;
+    this.recover = 0;
+    this.heavy = 0;
+    this.moveId = f.state === 'attack' ? f.moveId : '';
     let back = 0;
     if (f.state === 'attack' && f.move) {
-      const end = f.move.hit.reduce((n, h) => Math.max(n, h.f[1]), 0);
+      let start = 999;
+      let end = 0;
+      let maxDmg = 0;
+      for (const h of f.move.hit) {
+        if (h.f[0] < start) start = h.f[0];
+        if (h.f[1] > end) end = h.f[1];
+        if (h.dmg > maxDmg) maxDmg = h.dmg;
+      }
+      this.heavy = clamp((maxDmg - 6) / 14, 0, 1);
+      if (f.charging) {
+        this.windup = 1;
+        this.heavy = Math.max(this.heavy, 0.8);
+      } else if (end > 0) {
+        if (f.mf < start) {
+          this.windup = clamp(f.mf / Math.max(1, start), 0, 1);
+        } else if (f.mf <= end) {
+          this.active = 1;
+        } else {
+          this.recover = 1 - clamp((f.mf - end) / Math.max(6, f.move.len - end), 0, 1);
+        }
+      }
       this.strike = end > 0 && f.mf > end + 2 ? 2 : 1;
       if (this.strike === 2) this.w = 0.4;
       // The game holds the pose of the blow for a while. Here the body starts back to its guard at once,
@@ -208,8 +268,9 @@ export class Motion {
       const thrown = !f.grounded && (f.state === 'tumble' || f.state === 'hitstun') && !(f.hitlag > 0) ? 1 : 0;
       this.limp += clamp(thrown - this.limp, -0.14, 0.12);
       this.wheel += 0.1 + 0.11 * this.drop + 0.08 * this.limp;
-      // About 17 breaths a minute at rest and 38 when tired.
-      this.beat += (1 + 1.25 * this.tired) / 210;
+      // Breathing pace tailored slightly per fighting style
+      const pace = this.style === 'veil' ? 280 : this.style === 'cirrus' ? 245 : 210;
+      this.beat += (1 + 1.25 * this.tired) / pace;
     }
     const b = this.beat % 1;
     // In for two fifths of the time, out for the rest, with a short rest at the bottom.
@@ -256,6 +317,7 @@ export class Motion {
 
   /** A light bounce on the balls of the feet. */
   get bounce(): number {
-    return Math.sin((this.clock / 44) * Math.PI * 2);
+    const period = this.style === 'flare' ? 32 : this.style === 'cirrus' ? 68 : this.style === 'veil' ? 86 : 44;
+    return Math.sin((this.clock / period) * Math.PI * 2);
   }
 }

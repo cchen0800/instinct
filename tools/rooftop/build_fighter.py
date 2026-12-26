@@ -198,15 +198,18 @@ for s in 'LR':
     across = head[f'finger5-1.{s}'] - head[f'finger2-1.{s}']
     n = np.cross(mid, across); n /= np.linalg.norm(n)
     if n[1] > 0: n = -n
+    f_angles = ((1, 22), (2, 28), (3, 18)) if model == 'cirrus' else ((1, 30), (2, 38), (3, 24)) if model == 'veil' else ((1, 78), (2, 98), (3, 62))
+    t_angles = ((1, 14, .4), (2, 18, .8), (3, 20, 1.0)) if model == 'cirrus' else ((1, 18, .5), (2, 22, .9), (3, 24, 1.1)) if model == 'veil' else ((1, 28, .6), (2, 34, 1.3), (3, 48, 1.6))
     for f in range(2, 6):
-        for k, deg in ((1, 78), (2, 98), (3, 62)):
+        for k, deg in f_angles:
             b = f'finger{f}-{k}.{s}'; d = tail[b] - head[b]
             local[b] = rot(np.cross(d / np.linalg.norm(d), n), deg)
     ac = across / np.linalg.norm(across)
-    for k, deg, mix in ((1, 28, .6), (2, 34, 1.3), (3, 48, 1.6)):
+    for k, deg, mix in t_angles:
         b = f'finger1-{k}.{s}'; d = tail[b] - head[b]
         local[b] = rot(np.cross(d / np.linalg.norm(d), n + ac * mix), deg)
-SCALE = {'wrist.L': 1.16, 'wrist.R': 1.16, 'head': 1.05, 'foot.L': 1.05, 'foot.R': 1.05}
+hscale = 1.06 if model == 'cirrus' else 1.04 if model == 'veil' else 1.16
+SCALE = {'wrist.L': hscale, 'wrist.R': hscale, 'head': 1.05, 'foot.L': 1.05, 'foot.R': 1.05}
 M4 = {}
 def mat(b):
     if b in M4: return M4[b]

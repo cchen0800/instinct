@@ -12,7 +12,7 @@ import { World3D } from '../render3d/world.ts';
 import { drawFighterAny } from '../render3d/snapshot.ts';
 import { isAscii } from '../render3d/flat.ts';
 import { field } from './ui.ts';
-import { drawFlareShot } from '../rooftop/flare-shot.ts';
+import { RooftopAttackFx, drawAttackOverlays, drawCustomShot } from '../rooftop/attack-fx.ts';
 import { rooftop, showsRooftop } from '../rooftop/mode.ts';
 import type { RooftopWorld } from '../rooftop/world.ts';
 
@@ -26,6 +26,7 @@ export class Renderer {
   H = 720;
   cam = new Camera();
   fx = new Effects();
+  private rooftopFx = new RooftopAttackFx();
   hud = new Hud();
   showBoxes = false;
   /** Frames of white flash left (screen-wide). */
@@ -99,6 +100,7 @@ export class Renderer {
   consume(m: Match, events: readonly SimEvent[]): void {
     const roof = this.roofFor(m);
     roof?.consume(m, events);
+    if (roof) this.rooftopFx.consume(m, events);
     for (const e of events) {
       // The rooftop draws its own dust and sparks for these.
       if (roof && (e.t === 'land' || e.t === 'dash' || e.t === 'jump')) continue;
@@ -151,7 +153,7 @@ export class Renderer {
           this.fx.jumpRing(e.x, e.y, true);
           break;
         case 'blast':
-          this.fx.explosion(e.x, e.y, e.r);
+          if (!(roof && m.fighters.some((f) => f.char.id === 'wraith'))) this.fx.explosion(e.x, e.y, e.r);
           this.cam.shake(Math.min(7, 2 + e.r * 0.2), 12);
           break;
       }
@@ -166,6 +168,7 @@ export class Renderer {
     if (this.koZoom > 0) this.koZoom--;
     const roof = this.roofFor(m);
     if (roof) {
+      this.rooftopFx.tick();
       roof.tick(m);
       return;
     }
@@ -258,14 +261,16 @@ export class Renderer {
   /** Everything in the world that is not a body or the stage: respawn plates, weapon trails, shields, shots, sparks. */
   private drawWorldFx(m: Match, t: number): void {
     const ctx = this.wctx;
+    const roof = this.roofFor(m);
     for (const f of m.fighters) if (f.state === 'respawn') drawRespawnPlatform(ctx, f.x, f.y, fighterColor(m, f), t);
-    if (!this.roofFor(m)) this.drawTrails(m);
+    if (roof) drawAttackOverlays(ctx, m, t);
+    else this.drawTrails(m);
     for (const f of m.fighters) if (f.isShielding()) drawShield(ctx, f, t);
     for (const p of m.projectiles) {
-      if (this.roofFor(m) && p.owner.char.id === 'wraith' && (p.def.look === 'shell' || p.def.look === 'bomb')) {
-        drawFlareShot(ctx, p, t);
-      } else this.drawProjectile(p, t);
+      if (roof && drawCustomShot(ctx, p, t)) continue;
+      this.drawProjectile(p, t);
     }
+    if (roof) this.rooftopFx.draw(ctx);
     this.fx.draw(ctx);
   }
 

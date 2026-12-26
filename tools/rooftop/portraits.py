@@ -1,154 +1,368 @@
-"""The cloud portrait and the violet silhouette share a cloth pattern, cut to different lengths."""
+"""Hyper-realistic wind-swept cloud fighter (Cirrus) and violet-edged kimono martial artist (Veil)."""
 from math import sin, cos, pi
 import numpy as np
 from PIL import Image
+from scipy import ndimage
 from tailor import Tailor
+from bake_pbr import (
+    bake_cirrus_pbr,
+    bake_veil_pbr,
+    project_sdf_mesh,
+    smooth_faceless_head,
+    _smoothstep,
+)
+
+
+def _noise_2d(rng, size, scale):
+    o = np.zeros((size, size), 'f4')
+    for k in range(4):
+        n = max(2, int(scale * (2 ** k)))
+        layer = np.asarray(Image.fromarray(rng.random((n, n)).astype('f4')).resize((size, size), Image.BICUBIC))
+        o += layer / (2 ** k)
+    return (o - o.min()) / max(o.max() - o.min(), 1e-6)
+
+
+def _make_cirrus_skin_and_normal(skin_part, src, out):
+    """Bake 1024x1024 body-UV cirrus-skin.webp AND matching cirrus-skin-normal.webp (pores + charcoal markings)."""
+    N = 1024
+    young = np.asarray(Image.open(f'{src}/skin/young_lightskinned_male_diffuse.png').convert('RGB').resize((N, N), Image.LANCZOS)).astype('f4') / 255.0
+    mid = np.asarray(Image.open(f'{src}/skin2/middleage_lightskinned_male_diffuse.png').convert('RGB').resize((N, N), Image.LANCZOS)).astype('f4') / 255.0
+    old = np.asarray(Image.open(f'{src}/skin2/old_lightskinned_male_diffuse.png').convert('RGB').resize((N, N), Image.LANCZOS)).astype('f4') / 255.0
+
+    # Safe component-wise luminance (avoids Apple Accelerate matmul warning)
+    lum_old = old[..., 0] * 0.3 + old[..., 1] * 0.55 + old[..., 2] * 0.15
+    fine_detail = lum_old - ndimage.gaussian_filter(lum_old, 9.0)
+    base = (young * 0.65 + mid * 0.35) * (1.0 + fine_detail[..., None] * 0.9)
+
+    # Rasterize 3D rest position map over MakeHuman body UV layout
+    pm = np.zeros((N, N, 3), 'f4')
+    hit = np.zeros((N, N), bool)
+    uv = skin_part['vt'].copy()
+    uv[:, 1] = 1.0 - uv[:, 1]
+    uv = uv * N
+    verts = skin_part['v']
+    for tri, tt in zip(skin_part['f'], skin_part['ft']):
+        a, b, c = uv[tt]
+        x0 = max(0, int(np.floor(min(a[0], b[0], c[0]))) - 1)
+        y0 = max(0, int(np.floor(min(a[1], b[1], c[1]))) - 1)
+        x1 = min(N - 1, int(np.ceil(max(a[0], b[0], c[0]))) + 1)
+        y1 = min(N - 1, int(np.ceil(max(a[1], b[1], c[1]))) + 1)
+        if x1 <= x0 or y1 <= y0:
+            continue
+        X, Y = np.meshgrid(np.arange(x0, x1 + 1) + 0.5, np.arange(y0, y1 + 1) + 0.5)
+        d = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])
+        if abs(d) < 1e-9:
+            continue
+        l1 = ((X - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (Y - a[1])) / d
+        l2 = ((b[0] - a[0]) * (Y - a[1]) - (X - a[0]) * (b[1] - a[1])) / d
+        ins = (l1 >= -0.02) & (l2 >= -0.02) & (l1 + l2 <= 1.02)
+        P = verts[tri]
+        q = P[0] + l1[..., None] * (P[1] - P[0]) + l2[..., None] * (P[2] - P[0])
+        s = np.s_[y0:y1 + 1, x0:x1 + 1]
+        pm[s][ins] = q[ins]
+        hit[s] |= ins
+
+    rng = np.random.default_rng(42)
+    n1 = _noise_2d(rng, N, 14)
+    n2 = _noise_2d(rng, N, 36)
+    pores = ndimage.gaussian_filter(rng.random((N, N)).astype('f4'), 0.95)
+    pores = (pores - pores.mean()) / max(pores.std(), 1e-6)
+    charcoal_noise = n1 * 0.65 + n2 * 0.35
+
+    ax = np.abs(pm[..., 0])
+    arm_zone = _smoothstep(3.45, 4.05, ax) * _smoothstep(9.1, 10.1, pm[..., 1]) * (1.0 - _smoothstep(12.2, 13.4, pm[..., 1]))
+    patch = _smoothstep(0.49, 0.56, charcoal_noise + 0.14 * _smoothstep(4.2, 5.1, ax)) * arm_zone * hit
+    pink_rim = _smoothstep(0.44, 0.49, charcoal_noise + 0.14 * _smoothstep(4.2, 5.1, ax)) * (1.0 - patch) * arm_zone * hit
+
+    charcoal_col = np.array([0.11, 0.11, 0.13], 'f4')
+    pink_col = np.array([0.92, 0.24, 0.52], 'f4')
+    img = base * (1.0 - patch[..., None] * 0.88) + charcoal_col * (patch[..., None] * 0.88)
+    img = img * (1.0 - pink_rim[..., None] * 0.32) + pink_col * (pink_rim[..., None] * 0.32)
+
+    ix = ndimage.distance_transform_edt(~hit, return_distances=False, return_indices=True)
+    img = np.where(hit[..., None], img, base[ix[0], ix[1]])
+    Image.fromarray((np.clip(img, 0, 1) * 255).astype('u1')).save(f'{out}/cirrus-skin.webp', quality=90)
+
+    # Matching body-UV skin normal map (fine pores + subtle tendon detail + raised edge around charcoal patches)
+    hgt = fine_detail * 3.8 + pores * 0.10 - patch * 0.28 + pink_rim * 0.14
+    gx = np.gradient(hgt, axis=1)
+    gy = np.gradient(hgt, axis=0)
+    nn = np.stack([-gx * 1.4, gy * 1.4, np.ones_like(gx)], -1)
+    nn /= np.maximum(np.linalg.norm(nn, axis=-1, keepdims=True), 1e-8)
+    nn_img = np.where(hit[..., None], nn * 0.5 + 0.5, np.array([0.5, 0.5, 1.0], 'f4'))
+    Image.fromarray((np.clip(nn_img, 0, 1) * 255).astype('u1')).save(f'{out}/cirrus-skin-normal.webp', quality=88)
 
 
 def dress(parts, bones, positions, names, src, out, model):
     cloud = model == 'cirrus'
+    if cloud:
+        bake_cirrus_pbr(out)
+    else:
+        bake_veil_pbr(out)
+
     tailor = Tailor(bones, positions, names)
-    joints, blend = tailor.joints, tailor.blend
+    joints, sblend = tailor.joints, tailor.smooth_blend
     skin = parts['skin']
     v = skin['v']
     x, y, z = v.T
+
     def cut(mask):
         sel = mask[skin['f']].any(1)
         return dict(skin, f=skin['f'][sel], ft=skin['ft'][sel])
-    result = dict(hiddenFace=cut(y>15), hiddenEyes=parts['eyes'])
+
+    result = dict(hiddenFace=cut(y > 15), hiddenEyes=parts['eyes'])
     if cloud:
-        visible = cut((abs(x)>3.52) | (y<1.6) | ((y<5.1) & (y>3.32)))
+        # Keep the REAL unpinched MakeHuman anatomical forearms, hands, shins, ankles & feet!
+        # The mid-shin gap dissolves organically in the skin fragment shader via 3D FBM + magenta burn rim.
+        visible = cut((abs(x) > 3.42) | (y < 4.95))
         visible['m'] = {}
         visible['v'] = v.copy()
-        # Taper the ends into the ribbons so there is no flat cut at the ankle.
-        v2 = visible['v']
-        taper = np.interp(y,[1.06,1.72,3.24,3.96],[1,.05,.05,1])
-        legs = y<4
-        mid = np.sign(x)*(1.98-.1*(y-.9))
-        v2[legs,0] = (mid+(x-mid)*taper)[legs]
-        v2[legs,2] = (.17+(z-.17)*taper)[legs]
-        visible['v'][:,1] -= y[visible['f']].min()*np.clip(1-y/4,0,1)
         result['skin'] = visible
-        image = Image.open(f'{src}/skin/young_lightskinned_male_diffuse.png')
-        image.convert('RGB').resize((2048,2048),Image.LANCZOS).save(f'{out}/cirrus-skin.webp',quality=91)
+        _make_cirrus_skin_and_normal(visible, src, out)
     else:
-        result['boots'] = parts['shoes']
-        gloves = cut(abs(x)>4.58)
+        # Tuck Veil's boots snugly inside the wide A-line hakama hem
+        boots = dict(parts['shoes'])
+        bv = boots['v'].copy()
+        for sign in (1, -1):
+            mask = bv[:, 0] * sign > 0
+            cx = sign * 1.68
+            bv[mask, 0] = cx + (bv[mask, 0] - cx) * 0.74
+            bv[mask, 2] = 0.08 + (bv[mask, 2] - 0.08) * 0.74
+            bv[mask, 1] += 0.12
+        boots['v'] = bv
+        result['boots'] = boots
+
+        # Slightly slim/tuck hands inward so knuckles/thumbs NEVER pierce the white kimono sleeve wall
+        gloves = cut(abs(x) > 4.58)
+        gv = gloves['v'].copy()
+        for sign in (1, -1):
+            mask = gv[:, 0] * sign > 0
+            c_hand = joints['hand' + ('L' if sign > 0 else 'R')]
+            gv[mask] = c_hand + (gv[mask] - c_hand) * 0.88
+        gloves['v'] = gv
         gloves['m'] = {}
         result['gloves'] = gloves
 
     def surface(name, rows, cols, point, weight, repeat=1):
-        binding = (lambda t,u:weight(t)) if callable(weight) else weight
-        tailor.surface(name,rows,cols,point,binding,repeat)
+        binding = (lambda t, u: weight(t)) if callable(weight) else weight
+        tailor.surface(name, rows, cols, point, binding, repeat)
 
-    def band(name, profile, weight, folds=0, repeat=1, tilt=0):
+    def band(name, profile, weight, folds=0, repeat=1, tilt=0, pleats=0):
         def point(t, u):
-            x, y, z, r, d = profile[round(t*(len(profile)-1))]
-            a = 2*pi*u
-            k = 1 + folds*(.05*sin(9*a+3*t)+.022*sin(17*a-6*t)+.04*sin(5*a-7*t))
-            return [x+r*k*sin(a), y+tilt*sin(a)+folds*.07*cos(4*a+8*t), z+d*k*cos(a)]
-        surface(name, len(profile)-1, 52, point, weight, repeat)
+            px, py, pz, r, d = profile[round(t * (len(profile) - 1))]
+            a = 2 * pi * u
+            k = 1.0 + folds * (0.045 * sin(9 * a + 2.8 * t) + 0.02 * sin(17 * a - 5.5 * t) + 0.032 * sin(5 * a - 6.5 * t))
+            if pleats:
+                k += pleats * (0.055 * cos(6 * a) + 0.032 * cos(12 * a)) * (0.4 + 0.6 * (1.0 - t))
+            return [px + r * k * sin(a), py + tilt * sin(a) + folds * 0.055 * cos(4 * a + 7 * t), pz + d * k * cos(a)]
+        surface(name, len(profile) - 1, 52, point, weight, repeat)
 
     def torso(t):
-        return blend('pelvis','spine2',t*3) if t < .34 else blend('spine2','chest',(t-.34)*4)
+        return sblend('pelvis', 'spine2', t * 3.0) if t < 0.34 else sblend('spine2', 'chest', (t - 0.34) * 3.8)
 
     def wrap(name, profile, weight, *args):
-        band(name, [(0,y,.12,r,d) for y,r,d in profile], weight, *args)
+        band(name, [(0, py, 0.12, r, d) for py, r, d in profile], weight, *args)
 
-    wrap('trousers', [(8.45,1.7,.75),(8.95,2.06,1.2),(9.6,2.15,1.28),(10.4,1.76,1.09)], 'pelvis', .7, 3)
-    wrap('linen', [(10.1,1.66,1.12),(10.5,1.78,1.19),(10.75,2.08,1.39),
-        (10.99,2.15,1.38),(11.08,2,1.31),(11.33,2.08,1.36),(11.56,2,1.35),
-        (12.15,2.08,1.36),(12.9,2.36,1.46),(13.65,2.55,1.5),(14.12,2.58,1.31),
-        (14.42,2.32,1.13),(14.66,1.68,.93),(14.94,.76,.72)],torso,.85,4)
     if cloud:
-        wrap('leather', [(9.7,2.05,1.31),(9.9,2.09,1.38),(10.34,1.92,1.31),(10.51,1.82,1.24)],'pelvis',.4,2,.15)
-        wrap('sash', [(9.83,2.07,1.42),(10.06,2.13,1.49),(10.21,2.07,1.42)],'pelvis',.35,2,-.14)
-        wrap('linen',[(14.66,1,.84),(15.08,.65,.65),(15.11,.63,.58)],'neck')
+        wrap('trousers', [(8.45, 1.72, 0.78), (8.95, 2.08, 1.22), (9.60, 2.16, 1.28), (10.40, 1.78, 1.10)], 'pelvis', 0.65, 3)
+        wrap('linen', [
+            (10.10, 1.66, 1.12), (10.50, 1.78, 1.19), (10.78, 2.12, 1.40),
+            (11.02, 2.16, 1.38), (11.14, 2.00, 1.30), (11.42, 2.09, 1.35),
+            (11.78, 2.04, 1.34), (12.35, 2.14, 1.38), (13.05, 2.40, 1.45),
+            (13.72, 2.52, 1.42), (14.16, 2.48, 1.26), (14.48, 2.18, 1.10),
+            (14.74, 1.54, 0.90), (14.96, 0.78, 0.72),
+        ], torso, 0.80, 4)
+        for side, sgn in [('L', 1), ('R', -1)]:
+            def collar_flap(t, u):
+                y_c = 14.35 + t * 0.68
+                a = sgn * (0.28 + u * 1.15 - 0.14 * t)
+                r = 0.88 + 0.34 * (1.0 - t) + 0.10 * sin(pi * u)
+                d = 0.80 + 0.24 * (1.0 - t)
+                return [r * sin(a), y_c, 0.14 + d * cos(a) + 0.08 * t * (1.0 - u)]
+            surface('linen', 8, 10, collar_flap, 'chest', 1)
+
+        def placket(t, u):
+            y_p = 10.65 + t * 3.85
+            w = (u - 0.5) * 0.42
+            z_p = np.interp(y_p, [10.65, 11.4, 12.6, 13.7, 14.5], [1.46, 1.48, 1.56, 1.54, 1.22])
+            return [w, y_p, z_p + 0.06]
+        surface('linen', 14, 4, placket, torso, 1)
+
+        wrap('leather', [(9.72, 2.04, 1.30), (9.92, 2.10, 1.37), (10.32, 1.94, 1.30), (10.50, 1.82, 1.24)], 'pelvis', 0.35, 2, 0.14)
+        wrap('sash', [(9.82, 2.08, 1.41), (10.06, 2.15, 1.49), (10.24, 2.08, 1.42)], 'pelvis', 0.35, 2, -0.13)
     else:
-        wrap('linen',[(14.36,1.65,1.04),(14.92,1.1,.93),(15.56,.66,.66)],'neck')
-        wrap('linen',[(10.2,1.84,1.21),(10.97,2.32,1.53),(12.42,2.54,1.48),
-             (13.7,2.86,1.48),(14.33,2.61,1.39),(15.47,.8,.78)],torso,.35,3)
-    for side, sign in [('L',1),('R',-1)]:
-        leg, shin = 'thigh'+side, 'shin'+side
-        profile = [(3.84,.7),(3.91,.83),(4.18,.86),(4.22,1.11),(4.38,1.34),
-                   (4.67,1.39),(4.88,1.21),(5.09,1.29),(5.37,1.13),(5.68,1.31),
-                   (6.35,1.32),(7.55,1.36),(8.55,1.31),(9.32,1.17),(9.93,.91)]
-        if not cloud:
-            profile = [(.13,1.46),(.24,1.59),(.67,1.72),(1.51,1.69),(2.8,1.76),
-                       (4.1,1.74),(5.2,1.59),(6.6,1.54),(8.2,1.47),(9.4,1.25),(10.5,.94)]
-        def leg_weight(t):
-            y = profile[round(t*(len(profile)-1))][0]
-            return blend(shin,leg,(y-4.57)/1.6) if y<8 else blend(leg,'pelvis',(y-8)/1.82)
-        band('trousers', [(sign*(1.46-.1*(y-5.3)),y,.23-.06*(y-5),r,r*1.06)
-                           for y,r in profile], leg_weight,1,3)
-        a,b,c = [joints[n+side] for n in ('arm','fore','hand')]
-        def sleeve(t,u):
-            q = t*(1.52 if cloud else 2.09)
-            center = a+(b-a)*q if q<1 else b+(c-b)*(q-1)
-            angle = 2*pi*u
-            radius = np.interp(t,[0,.18,.5,.64,.78,.86,.92,.94,1],[.63,1,1.07,1.13,1.01,1.17,1.24,1.16,1.17])
-            if not cloud: radius *= 1.04+.21*t
-            r = radius*(1+.065*sin(8*angle+t*4)+.04*sin(5*angle-9*t)+.04*sin(28*t+3*angle))
-            return center + r*np.array([sign*.73*sin(angle),.67*sin(angle)-.16*t,cos(angle)])
-        def arm_weight(t):
-            if not cloud: t *= 1.37
-            return blend('clav'+side,'arm'+side,t*4+.25) if t<.4 else blend('arm'+side,'fore'+side,(t-.47)*2.72)
-        surface('linen' if cloud else 'sleeves',24,40,sleeve,arm_weight,2)
+        # Veil: pure minimalist snowy-white silk kimono top (no floating collar strips)
+        wrap('trousers', [(8.45, 1.85, 0.90), (9.15, 2.18, 1.26), (9.85, 2.26, 1.34), (10.55, 1.90, 1.15)], 'pelvis', 0.30, 3)
+        wrap('linen', [
+            (10.18, 1.90, 1.22), (10.85, 2.26, 1.44), (12.10, 2.48, 1.44),
+            (13.35, 2.74, 1.40), (14.12, 2.48, 1.26), (14.78, 1.72, 1.04),
+            (15.32, 0.98, 0.86), (15.54, 0.68, 0.68),
+        ], torso, 0.25, 3)
+
+    for side, sign in [('L', 1), ('R', -1)]:
+        leg, shin = 'thigh' + side, 'shin' + side
         if cloud:
-            def ribbon(t,u):
-                a = .19+t*1.08
-                return [sign*(2.16*sin(a)+.45*(u-.5)),10.18-1.41*t+.45*t*t+.23*u,
-                        1.62*cos(a)+.12*sin(8*t)+.22*u]
-            surface('sash',18,6,ribbon,'pelvis')
-            # The ribbons narrow into pink wisps in the gap above each foot.
-            for i in range(7):
-                def wisp(t,u):
-                    a = 2*pi*(i/7+.52*t)+.32*sin(t*8+i)
-                    r = .15+.32*t+.14*sin(i+10*t)+.12*cos(u*pi)
-                    return [sign*(1.91-.36*t)+r*cos(a),1.23+2.87*t,
-                            .18+r*sin(a)+(u-.5)*(.06+.18*sin(t*pi)**2)]
-                surface('mist',22,3,wisp,'shin'+side)
-    def oval(name, center, radii, bone, seed, rough, detail=16):
-        def point(t,u):
-            a = u*2*pi
-            b = pi*(t-.5)
-            d = np.array([sin(a)*cos(b),sin(b),cos(a)*cos(b)])
-            k = 1+rough*(.6*sin(d[0]*7+seed)*cos(d[2]*9)+.4*cos(d[1]*13+seed)*sin(d[2]*6))
-            return center+d*radii*k
-        surface(name,detail,detail*2,point,bone)
+            profile = [
+                (3.92, 1.38), (4.00, 1.42), (4.18, 1.40), (4.65, 1.38),
+                (5.40, 1.38), (6.45, 1.40), (7.55, 1.42), (8.55, 1.34),
+                (9.35, 1.18), (9.95, 0.92),
+            ]
+            def leg_weight(t):
+                py = profile[round(t * (len(profile) - 1))][0]
+                return sblend(shin, leg, (py - 4.45) / 1.7) if py < 8.0 else sblend(leg, 'pelvis', (py - 8.0) / 1.85)
+            band('trousers', [(sign * (1.46 - 0.1 * (py - 5.3)), py, 0.23 - 0.06 * (py - 5.0), r, r * 1.04)
+                              for py, r in profile], leg_weight, 0.85, 3)
+            lip_p = [(3.94, 1.12), (4.12, 1.04), (4.35, 0.98)]
+            band('trousers', [(sign * (1.46 - 0.1 * (py - 5.3)), py, 0.23 - 0.06 * (py - 5.0), r, r * 1.04)
+                              for py, r in lip_p], lambda t: tailor.weights[shin], 0.3, 1)
+        else:
+            profile = [
+                (0.08, 1.88), (0.35, 1.92), (0.95, 1.90), (2.10, 1.82),
+                (3.55, 1.76), (4.20, 1.72), (4.70, 1.69), (5.20, 1.65),
+                (5.80, 1.61), (6.55, 1.56), (8.05, 1.46), (9.35, 1.28),
+                (10.45, 0.98),
+            ]
+            def leg_weight(t):
+                py = profile[round(t * (len(profile) - 1))][0]
+                return sblend(shin, leg, (py - 2.8) / 3.8) if py < 7.8 else sblend(leg, 'pelvis', (py - 7.8) / 2.0)
+            band('trousers', [(sign * (1.36 - 0.06 * (py - 5.0)), py, 0.16 - 0.04 * (py - 5.0), r, r * 1.08)
+                              for py, r in profile], leg_weight, 0.35, 3, 0, pleats=0.28)
+
+        a, b, c = [joints[n + side] for n in ('arm', 'fore', 'hand')]
+        if cloud:
+            def sleeve(t, u):
+                q = t * 1.42
+                center = (a + (b - a) * q) if q < 1.0 else (b + (c - b) * (q - 1.0))
+                angle = 2 * pi * u
+                radius = np.interp(t, [0.0, 0.16, 0.45, 0.72, 0.84, 0.89, 0.95, 1.0],
+                                   [0.64, 0.96, 1.02, 1.00, 1.12, 1.22, 1.18, 1.04])
+                fold = 1.0 + 0.045 * sin(7 * angle + t * 3.5) + 0.025 * sin(5 * angle - 8 * t)
+                r = radius * fold
+                return center + r * np.array([sign * 0.72 * sin(angle), 0.68 * sin(angle) - 0.12 * t, cos(angle)])
+
+            def arm_w(t):
+                return sblend('clav' + side, 'arm' + side, t * 3.4 + 0.2) if t < 0.42 else sblend('arm' + side, 'fore' + side, (t - 0.45) * 2.5)
+            surface('linen', 22, 36, sleeve, arm_w, 2)
+        else:
+            # Veil: generous wide straight-draping kimono sleeves fully concealing hands/thumbs with zero poke-through
+            def sleeve(t, u):
+                q = t * 2.16
+                center = ((a + (b - a) * q) if q < 1.0 else (b + (c - b) * (q - 1.0))).copy()
+                inward = max(0.0, 1.0 - t / 0.32) ** 1.6
+                center[0] -= sign * 0.72 * inward
+                center[1] -= 0.24 * inward
+                angle = 2 * pi * u
+                top_r = np.interp(t, [0.0, 0.25, 0.65, 1.0], [0.52, 0.88, 1.10, 1.24])
+                bot_drop = np.interp(t, [0.0, 0.22, 0.60, 0.92, 1.0], [0.42, 1.18, 1.72, 1.92, 1.80])
+                depth = np.interp(t, [0.0, 0.30, 0.70, 1.0], [0.82, 1.00, 1.26, 1.44])
+                sy = sin(angle)
+                ry = top_r * sy if sy >= 0 else bot_drop * sy
+                rx = sign * 0.60 * top_r * sy
+                rz = depth * cos(angle)
+                fold = 1.0 + 0.025 * sin(5 * angle + 2.5 * t)
+                return center + np.array([rx * fold, ry * fold - 0.16 * t, rz * fold])
+
+            def arm_w(t):
+                if t < 0.32:
+                    return sblend('clav' + side, 'arm' + side, t / 0.32)
+                return sblend('arm' + side, 'fore' + side, (t - 0.32) / 0.42)
+            surface('sleeves', 24, 38, sleeve, arm_w, 2)
+
+        if cloud:
+            def ribbon(t, u):
+                ang = 0.14 + t * 1.02
+                w = (0.34 + 0.22 * t) * (u - 0.5)
+                sway = 0.10 * sin(6 * t + sign * 0.8)
+                return [sign * (1.85 * sin(ang) + w * 0.85),
+                        10.02 - 2.25 * t + 0.35 * t * t + 0.12 * u,
+                        1.56 * cos(ang) + sway + 0.16 * (1.0 - t) + 0.10 * sin(pi * u)]
+            def rib_w(t):
+                return sblend('pelvis', 'thigh' + side, max(0.0, t - 0.25) * 0.85)
+            surface('sash', 16, 8, ribbon, rib_w)
+
+            # Slender flame-like energy wisps bridging the dissolving shin gap & open trouser cuffs
+            for i in range(6):
+                def wisp(t, u, idx=i):
+                    ang = 2 * pi * (idx / 6.0 + 0.38 * t) + 0.45 * sin(t * 9.5 + idx * 1.7)
+                    r = 0.34 + 0.28 * t + 0.16 * sin(idx * 2.1 + 11.0 * t)
+                    half_w = (0.04 + 0.11 * sin(pi * t) ** 1.3) * (0.55 + 0.45 * abs(sin(idx + 5 * t)))
+                    spread = (u - 0.5) * 2.0 * half_w
+                    y_gap = 1.12 + 2.95 * t
+                    return [sign * (1.90 - 0.36 * t) + (r + spread) * cos(ang),
+                            y_gap,
+                            0.18 + (r + spread) * sin(ang)]
+                surface('mist', 20, 3, wisp, 'shin' + side)
+
+    def oval(name, center, radii, bone, seed, rough, detail=8):
+        def point(t, u):
+            a = u * 2 * pi
+            b = pi * (t - 0.5)
+            d = np.array([sin(a) * cos(b), sin(b), cos(a) * cos(b)])
+            k = 1.0 + rough * (0.58 * sin(d[0] * 6.5 + seed) * cos(d[2] * 8.2) + 0.42 * cos(d[1] * 11.5 + seed) * sin(d[2] * 5.8))
+            return np.array(center) + d * np.array(radii) * k
+        surface(name, detail, detail * 2, point, bone)
+
     if cloud:
-        oval('sash',[0,10.02,1.61],[.44,.29,.28],'pelvis',1,.18,9)
-        # Asymmetric banks of cloud rising above a pink underside.
-        lobes = [(0,16.7,.22,1.37,1.19,1.69),(-.26,17.66,.04,1.17,1.12,1.35),
-                 (.48,17.19,-1.04,.82,.86,1.26),(-.33,16.7,1.42,.84,.78,.87),
-                 (-.93,16.64,.2,.74,.81,.97),(.93,16.7,.76,.74,.81,.95),
-                 (-.21,16.03,.06,1.08,.55,1.37),(-.74,17.63,-1.08,.66,.83,.93)]
-        for i,(a,b,c,r,h,d) in enumerate(lobes):
-            oval('cloud',[a,b,c],[r,h,d],'head',i,.135,21)
-        for i in range(4):
-            def thread(t,u):
-                a = i*pi/2+t*4
-                r = .2+.53*t+.17*sin(8*t+i)
-                return [r*sin(a)+.14*u,14.97+1.24*t,.33+r*cos(a)+.12*u]
-            surface('mist',12,2,thread,'head')
-        rng = np.random.default_rng(27)
-        for i in range(18):
-            a = rng.uniform(0,2*pi)
-            r = rng.uniform(.16,.46)
-            oval('cloud',[1.35*sin(a),rng.uniform(16.22,17.85),1.82*cos(a)],
-                 [r,r*.92,r*1.47],'head',i,.13,9)
-        for i in range(22):
-            a = rng.uniform(0,2*pi)
-            oval('mist',[1.54*sin(a),rng.uniform(15.23,17.5),2.06*cos(a)],
-                 [.049,.08,.17],'head',i,.27,5)
+        oval('sash', [0, 10.02, 1.63], [0.50, 0.31, 0.30], 'pelvis', 1, 0.16, 10)
+
+        # ONE seamless SDF-sculpted crisp billowing wind-swept cumulus head (tight k=0.22 keeps puffs bold!)
+        cloud_lobes = [
+            (0.0, 16.20, 0.26, 1.58, 0.70, 1.66),
+            (-0.22, 17.08, 0.14, 1.42, 1.12, 1.54),
+            (0.38, 17.88, -0.58, 1.24, 1.22, 1.48),
+            (0.66, 18.58, -1.52, 0.94, 0.98, 1.28),
+            (-0.46, 16.96, 1.42, 0.88, 0.80, 0.94),
+            (-1.14, 16.82, 0.32, 0.86, 0.82, 1.00),
+            (1.16, 16.92, 0.74, 0.86, 0.84, 1.02),
+            (-0.68, 18.02, -1.24, 0.82, 0.88, 1.08),
+            (0.58, 16.78, -1.62, 0.76, 0.76, 1.04),
+            (0.84, 19.12, -2.26, 0.52, 0.46, 0.80),
+            (-0.22, 16.02, -0.68, 1.04, 0.58, 1.04),
+            (0.26, 17.42, 1.02, 0.84, 0.76, 0.86),
+        ]
+        cv, cuv, cf = project_sdf_mesh(cloud_lobes, k=0.22, rows=62, cols=78, expand=0.0, detail_amp=0.24, detail_freq=1.25, seed=2.4)
+        cw = np.zeros((len(cv), len(names)))
+        cw[:, names.index('head')] = 1.0
+        result['cloud'] = dict(v=cv, vt=cuv, f=cf, ft=cf, w=cw, m={})
+
+        # Matching soft outer wispy cloudMist shell
+        mv, muv, mf = project_sdf_mesh(cloud_lobes, k=0.26, rows=42, cols=54, expand=0.14, detail_amp=0.18, detail_freq=1.12, seed=2.4)
+        mw = np.zeros((len(mv), len(names)))
+        mw[:, names.index('head')] = 1.0
+        result['cloudMist'] = dict(v=mv, vt=muv, f=mf, ft=mf, w=mw, m={})
+
+        # Delicate trailing cloud wisps breaking away at the upper crest
+        rng = np.random.default_rng(31)
+        for i in range(10):
+            cy = rng.uniform(17.8, 19.35)
+            cz = rng.uniform(-2.65, -0.95)
+            cx = rng.uniform(-0.7, 1.1)
+            r = rng.uniform(0.14, 0.34)
+            oval('cloudWisp', [cx, cy, cz], [r, r * 0.82, r * 1.45], 'head', i * 1.1, 0.16, 7)
+
+        # Delicate pink energy threads at the open neck & detached shards around the dissolving shins
+        for i in range(5):
+            def thread(t, u, idx=i):
+                ang = idx * (2 * pi / 5.0) + t * 3.8
+                r = 0.22 + 0.56 * t + 0.14 * sin(9 * t + idx)
+                return [r * sin(ang) + 0.10 * (u - 0.5), 14.92 + 1.18 * t, 0.30 + r * cos(ang) + 0.09 * (u - 0.5)]
+            surface('mist', 10, 2, thread, 'head')
+
+        for i in range(26):
+            ang = rng.uniform(0, 2 * pi)
+            if i < 14:
+                side_sgn = 1 if i % 2 == 0 else -1
+                y_pos = rng.uniform(1.15, 4.35)
+                rad = rng.uniform(0.42, 0.78)
+                cx = side_sgn * (1.90 - 0.10 * (y_pos - 1.0)) + rad * cos(ang)
+                cz = 0.18 + rad * sin(ang)
+                oval('mist', [cx, y_pos, cz], [0.06, rng.uniform(0.14, 0.28), 0.11], 'shin' + ('L' if side_sgn > 0 else 'R'), i, 0.28, 4)
+            else:
+                oval('mist', [1.62 * sin(ang), rng.uniform(15.25, 18.2), 2.15 * cos(ang) - 0.45],
+                     [0.055, 0.09, 0.16], 'head', i, 0.26, 4)
     else:
-        # A smooth, angular mask with a narrow chin and no visible features.
-        profile = [(15.27,.06,.08,.92),(15.36,.28,.46,.76),(15.86,.7,.83,.49),
-                   (16.66,.82,.97,.43),(17.16,.73,.89,.39),(17.43,.53,.69,.35),(17.54,.03,.05,.34)]
-        from scipy.interpolate import PchipInterpolator
-        h,r,d,z = np.array(profile).T
-        shape = PchipInterpolator(h,np.stack([z,r,d],1))
-        band('mask',[(0,y,*shape(y)) for y in np.linspace(h.min(),h.max(),26)],'head')
-    # Round the mask and keep a narrow point at the chin.
+        # Real smoothed MakeHuman faceless head with ears softly faired into the sleek obsidian oval
+        result['mask'] = smooth_faceless_head(skin, names, y_min=14.95, trim_y=15.10, ear_smooth=10, front_iters=45)
+
     result.update(tailor.finish())
     return result
