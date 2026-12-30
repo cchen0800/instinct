@@ -7,7 +7,7 @@
 //   meets the opponent's predicted path. The best option becomes a short "plan" of inputs.
 // - Defense, recovery, ledge play, teching, DI and grab escapes are separate small controllers.
 import {
-  AIR_DODGE_DIR, AIR_DODGE_NEUTRAL, DI_MAX_DEG, FULL_HOP_BURST, GETUP, GETUP_ROLL, GRAB_RELEASE, JUMPSQUAT,
+  AIR_DODGE_DIR, AIR_DODGE_NEUTRAL, DI_MAX_DEG, FULL_HOP_BURST, GETUP, GETUP_ROLL, GRAB_RELEASE, JUMPSQUAT, PIVOT_EXTRA, PIVOT_PLANT,
   KNOCKDOWN_BOUNCE, LAUNCH_DECAY, LAUNCH_SPEED_MULT, LEDGE_ATTACK_INTAN, LEDGE_CATCH, LEDGE_CLIMB, LEDGE_HANG_MAX,
   LEDGE_ROLL, LSI_DOWN, LSI_UP, ROLL_BACK, ROLL_FWD, SHIELD_DROP, SPOT_DODGE, TECH, TECH_MAX_SPEED,
   TECH_ROLL, TOP_KO_SPEED, balloonTicks,
@@ -403,7 +403,7 @@ export class Cpu {
       case 'ledgeRoll':
         return Math.max(0, o.climbLen - sf);
       case 'jumpSquat':
-        return Math.max(0, JUMPSQUAT - sf);
+        return Math.max(0, JUMPSQUAT + 1 - sf);
       case 'dizzy':
         return Math.max(0, o.dizzyLen - sf);
       case 'shieldBreak':
@@ -602,11 +602,11 @@ export class Cpu {
         ys.push(y);
         continue;
       }
-      if (t < JUMPSQUAT) {
+      if (t <= JUMPSQUAT) {
         vx = approach(vx, 0, a.traction);
         x += vx;
       } else {
-        if (t === JUMPSQUAT) {
+        if (t === JUMPSQUAT + 1) {
           const maxJ = Math.max(a.airSpeed, a.run * 0.72);
           let v = approach(vx, 0, a.traction);
           if (drift !== 0) {
@@ -623,7 +623,7 @@ export class Cpu {
         [vx, vy, burst, after] = this.airStep(vx, vy, burst, after, drift);
         x += vx;
         y += vy;
-        if (t > JUMPSQUAT && vy < 0) {
+        if (t > JUMPSQUAT + 1 && vy < 0) {
           const gy = this.landY(m, x, py, y);
           if (gy !== null) {
             y = gy;
@@ -868,9 +868,11 @@ export class Cpu {
         let x = f.x;
         let vx = already ? Math.abs(f.vx) : a.dashInit;
         const sf0 = already ? f.sf : 0;
+        const pivot = already ? f.pivot : face !== dir;
         for (let i = 1; i <= kk; i++) {
           const sfi = sf0 + i;
-          if (sfi > a.dashFrames) vx = approach(vx, a.run, a.runAccel);
+          if (pivot && sfi <= PIVOT_PLANT) vx = 0;
+          else if (sfi > a.dashFrames + (pivot ? PIVOT_EXTRA : 0)) vx = approach(vx, a.run, a.runAccel);
           else vx = a.dashInit;
           x += dir * vx;
         }

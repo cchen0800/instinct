@@ -20,6 +20,7 @@ import hideN from '../assets/neon/leather_white-normal.webp?url';
 import hideR from '../assets/neon/leather_white-rough.webp?url';
 import { rooftop } from './mode.ts';
 import { Cloth, loadCloth } from './cloth.ts';
+import { rattle, thrown, turned } from './keys.ts';
 import { Motion, type Style } from './motion.ts';
 import { cirrusMaterials, veilMaterials, veilEdges } from './portraits.ts';
 import cirrusUrl from '../assets/rooftop/cirrus.glb?url';
@@ -718,7 +719,7 @@ export class HumanBody {
       this.lying = down ? 1 : 0;
     }
     if (t === this.lastFrame) return;
-    this.onFeet += clamp(feet - this.onFeet, -0.25, 0.34);
+    this.onFeet += clamp(feet - this.onFeet, -0.5, 0.5);
     this.lying += clamp((down ? 1 : 0) - this.lying, -0.2, 0.25);
     this.lastFrame = t;
     const f = this.f;
@@ -730,15 +731,19 @@ export class HumanBody {
       this.lastFacing = f.facing;
     }
     if (f.hitlag > 0) return;
-    this.turning = Math.max(0, this.turning - (f.state === 'attack' ? clamp(this.turning / Math.max(1, this.untilHit() - 1), 0.12, 0.34) : f.state === 'dash' ? 1 / 8 : 1 / 11));
-    if (this.wasAir && f.grounded) this.dipV += clamp(-this.fallV * 0.26, 0.1, 0.62);
+    this.turning = Math.max(0, this.turning - (f.state === 'attack' ? clamp(this.turning / Math.max(1, this.untilHit() - 1), 0.12, 0.34) : 1 / 8));
+    // The dash and the run turn on the spot in their own steps (keys.ts).
+    const spot = turned(f);
+    if (spot) this.turning = 0;
+    // The bend of the knees on landing is a pose of its own now (keys.ts). This is the small give after it.
+    if (this.wasAir && f.grounded) this.dipV += clamp(-this.fallV * 0.1, 0.05, 0.22);
     this.wasAir = !f.grounded;
     this.fallV = f.vy;
     this.dipV += -this.dip * 0.10 - this.dipV * 0.34;
     this.dip = clamp(this.dip + this.dipV, -0.2, 1.7);
     const ax = clamp((f.vx - this.lastVx) * f.facing, -0.6, 0.6);
     this.lastVx = f.vx;
-    this.swayV += -ax * 5.5 - this.sway * 0.09 - this.swayV * 0.36;
+    this.swayV += -ax * (this.motion.held ? 0 : 5.5) - this.sway * 0.09 - this.swayV * 0.36;
     this.sway = clamp(this.sway + this.swayV, -14, 14);
   }
 
@@ -801,8 +806,8 @@ export class HumanBody {
     // Cirrus levitates gracefully even while walking AND wire-fu wind-gliding during sprints!
     const float = isCirrus ? Math.max(calm * (1 - mo.ready * 0.45), go * mix(0.65, 0.42, run)) * g : 0;
     // Suppress goofy arm-wheeling during normal jumps for the three martial-arts fighters.
-    const wheelAir = isCustom ? air * smooth((mo.drop - 0.32) / 0.45) : air;
-    const poiseAir = isCustom ? air * (1 - smooth((mo.drop - 0.32) / 0.45)) * (1 - limp) : 0;
+    const wheelAir = air * smooth((mo.drop - 0.32) / 0.45);
+    const poiseAir = isCirrus ? air * (1 - smooth((mo.drop - 0.32) / 0.45)) * (1 - limp) : 0;
     // Kinetic chain signals (coil on windup, whip forward on active impact, carry through on recovery).
     const coil = isCustom ? mo.windup * (0.45 + 0.55 * mo.heavy) * (isVeil ? 1.35 : isFlare ? 1.15 : 0.9) : 0;
     const snap = isCustom ? mo.active * (0.5 + 0.5 * mo.heavy) * (isVeil ? 1.3 : isFlare ? 1.15 : 0.85) : 0;
@@ -811,8 +816,13 @@ export class HumanBody {
 
     // Halfway through a turn the body is square to the camera with both sides alike. The picture is
     // mirrored at that moment, and because both sides match, the change cannot be seen.
-    const about = smooth(this.turning) * 180;
+    const spot = turned(f);
+    const about = spot ? (spot.before ? 180 - spot.angle : spot.angle) : smooth(this.turning) * 180;
     const even = smooth(1 - Math.abs(about - 90) / 75);
+    // The bold poses of moving about. kk: how much of the body follows them.
+    const kk = mo.held ? mo.held.k : 0;
+    const key = mo.held?.pose;
+    const toward = (x: number, at: number | undefined) => (key && at !== undefined ? mix(x, at, kk) : x);
     const pair = (a: number, b: number): [number, number] => [mix(a, (a + b) / 2, even), mix(b, (a + b) / 2, even)];
 
     // ---- hips
@@ -822,16 +832,16 @@ export class HumanBody {
     // Standing at ease: taller, feet under the body, weight drifting from one leg to the other.
     const side = mo.drift(isVeil ? 540 : 410, 1);
     const readyBounce = isFlare ? 0.14 * mo.ready * mo.bounce : isCirrus ? 0.04 * mo.bounce : isVeil ? 0.015 * mo.bounce : 0.07 * mo.ready * mo.bounce;
-    const stanceY = isFlare ? mix(1.015, 0.96, mo.ready) : isCirrus ? mix(1.0, 0.98, mo.ready) : isVeil ? mix(0.955, 0.92, mo.ready) : mix(0.985, 0.955, mo.ready);
+    const stanceY = isFlare ? mix(1.015, 0.96, mo.ready) : isCirrus ? mix(1.0, 0.98, mo.ready) : isVeil ? mix(0.955, 0.92, mo.ready) : mix(0.985, 0.925, mo.ready);
     const pelvis = new V(
-      mo.to('px', mix(mix(j.hip.x, 0.35 * run, go), 0.05 + (isVeil ? 0.08 : 0.24) * mo.drift(530, 2), calm), loose ? 0.8 : 1, loose) - coil * 0.35 + snap * 0.42,
-      mo.to('py', mix(mix(j.hip.y + (legV - L) * ext, legV * mix(isVeil ? 0.935 : 0.955, isVeil ? 0.90 : 0.93, run) + mix(0.12, 0.42, run) * mo.gait.bob, go), legV * stanceY - 0.05 * Math.abs(side) + readyBounce, calm), 1) - coil * 0.45 * g,
+      mo.to('px', toward(mix(mix(j.hip.x, 0.35 * run, go), 0.05 + (isVeil ? 0.08 : 0.24) * mo.drift(530, 2), calm), key && key.px * legV), loose ? 0.8 : 1, loose) - coil * 0.35 + snap * 0.42,
+      mo.to('py', toward(mix(mix(j.hip.y + (legV - L) * ext, legV * mix(isVeil ? 0.935 : 0.955, isVeil ? 0.90 : 0.92, run) + mix(0.12, 0.42, run) * mo.gait.bob, go), legV * stanceY - 0.05 * Math.abs(side) + readyBounce, calm), key && key.py * legV), 1) - coil * 0.45 * g,
       mo.to('pz', (isVeil ? 0.14 : 0.34) * side * calm) * (1 - even),
     );
     pelvis.y -= this.dip * g;
     const stride = (j.footN.x - j.footF.x) / L;
     const baseHipYaw = isFlare ? mix(-18, -26, mo.ready) : isCirrus ? mix(-14, -22, mo.ready) : isVeil ? mix(-16, -24, mo.ready) : -14;
-    const hipYaw = (mo.to('hipYaw', mix(mix(clamp(-24 + 26 * stride, -52, 22), -8 + 9 * swing, go), baseHipYaw + (isVeil ? 1.5 : 4) * mo.drift(610, 3), calm), loose ? 0.75 : 1, loose)
+    const hipYaw = (mo.to('hipYaw', toward(mix(mix(clamp(-24 + 26 * stride, -52, 22), -8 + 9 * swing, go), baseHipYaw + (isVeil ? 1.5 : 4) * mo.drift(610, 3), calm), key?.hip), loose ? 0.75 : 1, loose)
       - coil * 14 + snap * 18) * (1 - even);
 
     // ---- chest: turns into the reach of whichever hand is ahead
@@ -841,19 +851,19 @@ export class HumanBody {
     let chestYaw = clamp(-32 + 62 * lead, -66, 40);
     const baseChestYaw = isFlare ? mix(-30, -38, mo.ready) : isCirrus ? mix(-20, -28, mo.ready) : isVeil ? mix(-22, -30, mo.ready) : -27;
     // The chest follows the hips a moment later, and the head after that, as in any real movement.
-    chestYaw = mo.to('chestYaw', mix(mix(chestYaw, -10 - mix(8, 17, run) * swing, go), baseChestYaw + (isVeil ? 1.5 : 4) * mo.drift(470, 4), calm), loose ? 0.65 : 0.85, loose) * (1 - even);
+    chestYaw = mo.to('chestYaw', toward(mix(mix(chestYaw, -10 - mix(8, 17, run) * swing, go), baseChestYaw + (isVeil ? 1.5 : 4) * mo.drift(470, 4), calm), key?.chest), loose ? 0.65 : 0.85, loose) * (1 - even);
     chestYaw += (-coil * 18 + snap * 14 + follow * 8) * (1 - even);
     chestYaw += drop * 20 * Math.sin(wheel) * (isCustom ? 0.45 : 1) + limp * 14 * Math.sin(wheel * 0.9 + 1);
     chestYaw = clamp(chestYaw, hipYaw - 48, hipYaw + 48);
     // Cascading spine whip lag across hip -> spine1 -> spine2 -> chest -> head
     const spineYaw1 = isCustom ? mo.to('sYaw1', hipYaw + (chestYaw - hipYaw) * 0.34, 0.72) : hipYaw + (chestYaw - hipYaw) * 0.33;
     const spineYaw2 = isCustom ? mo.to('sYaw2', hipYaw + (chestYaw - hipYaw) * 0.70, 0.62) : hipYaw + (chestYaw - hipYaw) * 0.68;
-    const runLean = isFlare ? 20 : isCirrus ? 14 : isVeil ? 9 : 17;
+    const runLean = isFlare ? 36 : isCirrus ? 20 : isVeil ? 18 : 36;
     const attackLean = isVeil ? flat.t * 0.45 + snap * 6 : isCirrus ? flat.t * 0.55 + snap * 3 : flat.t;
     const calmLean = isVeil ? mix(2, 4, mo.ready) : isCirrus ? mix(0, 3, mo.ready) : isFlare ? mix(1, 8, mo.ready) : mix(1, 7, mo.ready);
-    const lean = mo.to('lean', mix(mix(attackLean, mix(isVeil ? 2 : 3, runLean, run) * (mo.gait.speed < 0 ? -0.3 : 1), go), calmLean + (isVeil ? 0.5 : 1.2) * mo.drift(390, 5), calm), loose ? 0.7 : 0.9, loose)
+    const lean = mo.to('lean', toward(mix(mix(attackLean, mix(isVeil ? 2 : 3, runLean, run) * (mo.gait.speed < 0 ? -0.3 : 1), go), calmLean + (isVeil ? 0.5 : 1.2) * mo.drift(390, 5), calm), key?.lean), loose ? 0.7 : 0.9, loose)
       + this.sway * mix(0.4, 1, g) - coil * 4 + snap * 5 + follow * 3
-      + (isCustom ? poiseAir * 5 + wheelAir * (6 + clamp(f.vx * f.facing, -1, 1) * 6) : air * (6 + clamp(f.vx * f.facing, -1, 1) * 7))
+      + (isCustom ? poiseAir * 5 + wheelAir * (6 + clamp(f.vx * f.facing, -1, 1) * 6) : air * (6 + clamp(f.vx * f.facing, -1, 1) * 7) * (1 - kk * (1 - drop)))
       + drop * (4 + 11 * Math.sin(wheel * 0.62)) * (isCustom ? 0.45 : 1) + limp * 9 * Math.sin(wheel * 1.3) + this.blow;
 
     const place = (yaw: number, tilt: number) => qAxis(0, 0, 1, -tilt).multiply(qAxis(0, 1, 0, yaw)).multiply(FACE);
@@ -885,13 +895,14 @@ export class HumanBody {
       const hang = sh + (kick ? 8 : -34);
       const kickPin = this.pin(s === 'R' ? 'footN' : 'footF');
       const raw = clamp(hang * off, -88, 150);
-      let pitch = mix(mo.to('pitch' + s, raw * (1 - calm)), raw, kickPin);
+      let pitch = mix(mo.to('pitch' + s, toward(raw * (1 - calm), key && (s === 'R' ? key.footR : key.footL)[2])), raw, kickPin);
       // The two feet settle one after the other, and a foot that has to travel along the floor is picked up.
       pitch -= 39 * float * (1 - kickPin);
       const fw = calm > 0 && s === 'L' ? 0.7 : 1;
       const stance = f.char.id !== 'blaze' ? (s === 'R' ? -0.64 : 0.86) : (s === 'R' ? 1.3 : -1.4);
-      let fx = mix(mo.to('fx' + s, mix(pt.x * wide, stance, calm), fw), pt.x * wide, kickPin);
-      let fy = mix(mo.to('fy' + s, planted ? Math.max(0, pt.y) : pt.y), pt.y, kickPin);
+      const step0 = key && (s === 'R' ? key.footR : key.footL);
+      let fx = mix(mo.to('fx' + s, toward(mix(pt.x * wide, stance * (1 + 0.95 * mo.ready), calm), step0 && step0[0] * legV), fw), pt.x * wide, kickPin);
+      let fy = mix(mo.to('fy' + s, toward(planted ? Math.max(0, pt.y) : pt.y, step0 && step0[1] * legV)), pt.y, kickPin);
       // Roll the rear boot onto its toe in a kneeling pose, keeping the sole above the floor.
       if (this.mats.flame && planted && !kick && !down && f.state === 'attack') {
         const bend = clamp(sh + 28, -62, 0) * (1 - kickPin);
@@ -900,11 +911,11 @@ export class HumanBody {
       }
       if (go > 0) {
         const w = mo.gait.foot(s === 'R');
-        const k = smooth(go);
+        const k = smooth(go) * (1 - (f.state === 'run' ? 0 : kk));
         fx = mix(fx, w.x, k);
         fy = mix(fy, w.y, k);
         pitch = mix(pitch, w.pitch, k);
-        if (go === 1) {
+        if (k === 1) {
           mo.put('fx' + s, fx);
           mo.put('fy' + s, fy);
           mo.put('pitch' + s, pitch);
@@ -940,7 +951,7 @@ export class HumanBody {
         }
       }
       if (stepped) {
-        const fast = planted && f.state !== 'attack' && go < 1 ? clamp((Math.abs(fx - this.lastFoot[s]) - 0.04) * 3.2, 0, 0.75) : 0;
+        const fast = planted && f.state !== 'attack' && go < 1 && kk < 0.4 ? clamp((Math.abs(fx - this.lastFoot[s]) - 0.04) * 3.2, 0, 0.75) : 0;
         this.lift[s] += (fast - this.lift[s]) * 0.4;
         this.lastFoot[s] = fx;
       }
@@ -953,7 +964,7 @@ export class HumanBody {
     for (const s of SIDES) {
       const pivot = s === 'L' ? rearPivot : -rearPivot * 0.25;
       footQ[s] = qAxis(0, 0, 1, step[s].pitch).multiply(qAxis(0, 1, 0, (s === 'R' ? outR : outL) + pivot)).multiply(FACE);
-      const z = SGN[s] * (mix(1, 1.25, g) + 0.3 * calm) * mix(1, mix(0.7, 0.42, run), go) * S;
+      const z = SGN[s] * (mix(1, 1.25, g) + 0.3 * calm) * mix(1, mix(0.7, 0.42, run), go) * mo.to('wide', key ? mix(1, key.wide, kk) : 1) * S;
       ankles[s] = new V(step[s].x, step[s].y, z).add(new V(0, sole, 0).applyQuaternion(footQ[s]).setZ(0));
     }
     // Move the hips if a leg cannot reach its foot. Both legs get a say.
@@ -1116,8 +1127,9 @@ export class HumanBody {
       }
       const ex = mix(near ? 0.75 : 0.55, rxGuard, mo.ready) + ez;
       const ey = mix(near ? -4.75 : -4.85, ryGuard, mo.ready) + ez * 0.5;
-      const hx = base.x + mo.to('hx' + s, mix(mix(free.x - base.x, wx, go), ex, calm), loose ? 0.7 : 0.9, loose);
-      const hy = base.y + mo.to('hy' + s, mix(mix(free.y - base.y, wy, go), ey, calm), loose ? 0.7 : 0.9, loose) + breath * 0.12;
+      const reach0 = key && (near ? key.handR : key.handL);
+      const hx = base.x + mo.to('hx' + s, toward(mix(mix(free.x - base.x, wx, go), ex, calm), reach0 && reach0[0] * (upperL + foreL)), loose ? 0.7 : 0.9, loose);
+      const hy = base.y + mo.to('hy' + s, toward(mix(mix(free.y - base.y, wy, go), ey, calm), reach0 && reach0[1] * (upperL + foreL)), loose ? 0.7 : 0.9, loose) + breath * 0.12;
       let ax = hx, ay = hy, out = 0;
       if (wheelAir > 0 || limp > 0) {
         // The air pushes the arms up and away from the body. In a long fall they go round like wheels.
@@ -1141,7 +1153,7 @@ export class HumanBody {
       const y = ay + (a.hand.y - ay) * a.pin;
       const reach = clamp(Math.hypot(a.hand.x - a.sh.x, a.hand.y - a.sh.y) / A, 0, 1);
       // Hands close toward the middle line in guard and at full reach; hanging arms stay wide.
-      const z = base.z * (0.45 + 0.5 * clamp(-rise * 2, 0, 1)) * (1 - 0.35 * reach * a.pin) + SGN[s] * (0.35 + out * (1 - a.pin));
+      const z = base.z * (0.45 + 0.5 * clamp(-rise * 2, 0, 1)) * (1 - 0.35 * reach * a.pin) + SGN[s] * (0.35 + out * (1 - a.pin) + (key ? Math.max(0, key.wide - 1) * 1.5 * kk : 0));
       const relaxed = this.mats.flame ? calm * (1 - mo.ready) * (1 - a.pin) : 0;
       const hand = new V(x - relaxed * (near ? .53 : .08), y - relaxed * .42, z + SGN[s] * relaxed * .59);
       const idle = calm * (1 - mo.ready) * (1 - a.pin);
@@ -1171,8 +1183,40 @@ export class HumanBody {
         targets[q].z += SGN[q] * 0.8 * even;
       }
     }
+    // A blow lands with the limb nearly straight. The game's own points sit close to its short body, so where an
+    // arm or leg would still be bent, the hips move back from the blow instead.
+    // Not while spinning like a top: hips off the middle would wobble.
+    const back = new V();
+    let limbs = 0;
+    const spins = f.state === 'attack' && f.move?.anim.keys.some((k) => (k.p.sx ?? 1) < 0.9);
+    if (!spins) for (const s of SIDES) {
+      const kick = this.pin(s === 'R' ? 'footN' : 'footF');
+      const give = (from: V3, to: V3, len: number, k: number) => {
+        const d = new V().subVectors(to, from);
+        const short = len - d.length();
+        if (k <= 0 || d.length() < 0.5) return;
+        limbs += k;
+        if (short > 0) back.addScaledVector(d.normalize(), -short * k);
+      };
+      give(hipOf(s), ankles[s], (thigh + shin) * 0.95, kick);
+      give(shoulderAt(s), targets[s], (upperL + foreL) * 0.93, arms[s].pin);
+    }
+    if (back.lengthSq() > 0) {
+      // Two limbs in one blow share the move.
+      back.divideScalar(Math.max(1, limbs));
+      pelvis.x += clamp(back.x, -2.4, 2.4);
+      pelvis.y += clamp(back.y, -1.6, 0.6);
+      for (const s of SIDES) {
+        const kick = this.pin(s === 'R' ? 'footN' : 'footF');
+        if (kick <= 0) continue;
+        const d = new V().subVectors(ankles[s], hipOf(s));
+        const over = d.length() - (thigh + shin) * 0.99;
+        if (over > 0) pelvis.addScaledVector(d.normalize(), over * kick);
+      }
+      solveSpine();
+    }
     // A strike that is out of reach pulls the body after it.
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 6; i++) {
       for (const s of SIDES) {
         if (arms[s].pin < 0.05) continue;
         const d = new V().subVectors(targets[s], shoulderAt(s));
@@ -1255,7 +1299,7 @@ export class HumanBody {
       const h = hipOf(s);
       const fk = feet[s];
       const m2 = { x: (fk.hip.x + fk.pt.x) / 2, y: (fk.hip.y + fk.pt.y) / 2 };
-      const kp = new V(mo.to('kx' + s, (fk.knee.x - m2.x) * (1 - calm) * (1 - go)), mo.to('ky' + s, (fk.knee.y - m2.y) * (1 - calm) * (1 - go)), 0).multiplyScalar(1.2).add(new V(0.55, 0.12, SGN[s] * mix(0.24, 0.42, g)));
+      const kp = new V(mo.to('kx' + s, (fk.knee.x - m2.x) * (1 - calm) * (1 - go) * (1 - kk)), mo.to('ky' + s, (fk.knee.y - m2.y) * (1 - calm) * (1 - go) * (1 - kk)), 0).multiplyScalar(1.2).add(new V(0.55, 0.12, SGN[s] * mix(0.24, 0.42, g)));
       const lk = reachIK(h, ankles[s], thigh, shin, kp);
       const t0 = new V().subVectors(r0['shin' + s], r0['thigh' + s]);
       const s0 = new V().subVectors(r0['foot' + s], r0['shin' + s]);
@@ -1292,7 +1336,9 @@ export class HumanBody {
       py = mo.to('pivotY', py);
     }
     this.spin.position.set(px, py, 0);
-    const tilt = -(mo.roll(p.rot, f.state === 'attack', f.state === 'hitstun') + drop * 9 * Math.sin(wheel * 0.45 + 0.6)) * DEG;
+    // A hard launch tips the body flat within a few steps. The game's own tumble takes over from there.
+    const fly = thrown(f);
+    const tilt = -(mo.roll(fly ?? p.rot, f.state === 'attack', (f.state === 'hitstun' || f.state === 'tumble') && fly === null, fly !== null || (f.state === 'attack' && this.untilHit() < 3) ? 1.8 : f.state === 'hitstun' && f.tumbling ? 0.13 : 0) + drop * 9 * Math.sin(wheel * 0.45 + 0.6)) * DEG;
     // The drawings show a spin by squeezing the picture from its full width to its mirror image. Here the body
     // really turns: the width is the cosine of the angle, so the fists stay on the game's hit points.
     const cos = clamp(p.sx, -1, 1);
@@ -1302,7 +1348,7 @@ export class HumanBody {
     this.spin.rotation.set(0, this.half * Math.acos(cos), tilt);
     this.model.position.set(-px, -py + float * (1.53 + .15 * mo.drift(150, 8)), 0);
     this.spin.position.y = mix(py, Math.max(py - 0.55, 1.25), flatOut);
-    this.root.position.set(f.x, f.y, 0);
+    this.root.position.set(f.x + rattle(f), f.y, 0);
     // The game flips a fighter in one step. Here they turn around: from the old side, past the camera, to the new one.
     this.root.scale.set(facing, 1, 1);
     this.root.rotation.set(0, -(about > 90 ? 180 - about : about) * DEG * facing, 0);

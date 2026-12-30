@@ -2,7 +2,7 @@
 import {
   AIR_DODGE_DIR, AIR_DODGE_DIR_LANDING, AIR_DODGE_LANDING, AIR_DODGE_NEUTRAL, BUFFER_FRAMES, DI_MAX_DEG, DODGE_STALE_BACK,
   DODGE_STALE_MAX, DODGE_STALE_RESET, DODGE_STALE_STEP, DOWN_WAIT_MAX, FLICK_FRAMES, FULL_HOP_BURST, GETUP, GETUP_ROLL,
-  GRAB_MASH_BUTTON, GRAB_MASH_STICK, GRAB_MIN_HOLD, GRAB_RELEASE, HARD_LAND_FALL_FRAMES, HARD_LAND_LAG, JUMPSQUAT, KNOCKDOWN_BOUNCE,
+  GRAB_MASH_BUTTON, GRAB_MASH_STICK, GRAB_MIN_HOLD, GRAB_RELEASE, HARD_LAND_FALL_FRAMES, HARD_LAND_LAG, JUMPSQUAT, KNOCKDOWN_BOUNCE, PIVOT_EXTRA, PIVOT_PLANT, PIVOT_SLIDE,
   LAUNCH_DECAY, LAUNCH_SPEED_MULT, LEDGE_ATTACK_INTAN, LEDGE_CATCH, LEDGE_CLIMB, LEDGE_GRAB_X, LEDGE_HANG_MAX,
   LEDGE_JUMP_INTAN, LEDGE_MAX_GRABS, LEDGE_REGRAB_COOLDOWN, LEDGE_ROLL, LSI_DOWN, LSI_UP, RESPAWN_INVINCIBLE,
   RESPAWN_INVINCIBLE_MIN, RESPAWN_PLATFORM_MAX, ROLL_BACK, ROLL_FWD, SDI_DIST, SDI_GAP, SHIELD_BREAK_RESET,
@@ -123,6 +123,8 @@ export class Fighter {
   chargeDone = false;
   chargeFrames = 0;
   landLen = 0;
+  /** This dash began by turning around. */
+  pivot = false;
   stunLen = 0;
   helplessLand = 20;
   /** Direction of the current roll / tech roll in world space. */
@@ -769,9 +771,11 @@ export class Fighter {
   }
 
   private startDash(m: Match, dir: Facing): void {
+    // Dashing the other way plants the feet for three steps before setting off, and lasts two steps longer.
+    this.pivot = dir !== this.facing;
     this.facing = dir;
     this.go('dash');
-    this.vx = dir * this.attrs.dashInit;
+    this.vx = this.pivot ? this.vx * PIVOT_SLIDE : dir * this.attrs.dashInit;
     m.emit({ t: 'dash', v: this.id, x: this.x, y: this.y, dir });
   }
 
@@ -798,8 +802,8 @@ export class Fighter {
     if (this.flickAgeX <= 1 && this.flickDirX === -dir && Math.abs(inp.x) >= STICK_FLICK) {
       return this.startDash(m, -dir as Facing);
     }
-    this.vx = dir * this.attrs.dashInit;
-    if (this.sf >= this.attrs.dashFrames) {
+    this.vx = this.pivot && this.sf <= PIVOT_PLANT ? this.vx * PIVOT_SLIDE : dir * this.attrs.dashInit;
+    if (this.sf > this.attrs.dashFrames + (this.pivot ? PIVOT_EXTRA : 0)) {
       if (inp.x * dir >= 0.6) this.go('run');
       else this.go('idle');
     }
@@ -909,7 +913,8 @@ export class Fighter {
       this.forceShortHop = true;
       this.queuedDir = this.input.direct || (this.input.stick && this.input.aim) ? this.aimedAir() : null;
     }
-    if (this.sf >= JUMPSQUAT) this.takeoff(m);
+    // Three steps are spent crouched, as in Ultimate. The feet leave the ground on the fourth.
+    if (this.sf > JUMPSQUAT) this.takeoff(m);
   }
 
   private takeoff(m: Match): void {

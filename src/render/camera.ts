@@ -36,6 +36,8 @@ export class Camera {
   private vx = 0;
   private vy = 0;
   private vz = 0;
+  /** 0 to 1: a fighter is leaving the picture, so the camera hurries, as Smash's does after a hard launch. */
+  private rush = 0;
   /** True during the close-ups before the bell. */
   portrait = false;
   /** A fixed view, `high` units tall, for the menu of the lifelike maps. */
@@ -125,9 +127,12 @@ export class Camera {
         const e = at - to, b = v + w * e, q = Math.exp(-w);
         return [to + (e + b) * q, (v - w * b) * q];
       };
-      [this.x, this.vx] = ease(this.x, this.vx, cx, 0.15);
-      [this.y, this.vy] = ease(this.y, this.vy, cy, 0.14);
-      const [z, vz] = ease(Math.log(this.zoom), this.vz, Math.log(zoom), 0.1);
+      const out = Math.max((maxX - this.x) * this.zoom / w, (this.x - minX) * this.zoom / w, (maxY - this.y) * this.zoom / h, (this.y - minY) * this.zoom / h);
+      this.rush += (clamp((out - 0.34) / 0.12, 0, 1) - this.rush) * 0.3;
+      const r = this.rush;
+      [this.x, this.vx] = ease(this.x, this.vx, cx, 0.15 + 0.13 * r);
+      [this.y, this.vy] = ease(this.y, this.vy, cy, 0.14 + 0.13 * r);
+      const [z, vz] = ease(Math.log(this.zoom), this.vz, Math.log(zoom), 0.1 + 0.16 * r);
       this.zoom = Math.exp(z);
       this.vz = vz;
     } else {

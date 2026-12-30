@@ -94,13 +94,13 @@ export class Particles {
     this.light.intensity = Math.max(this.light.intensity, power);
   }
 
-  private dust(x: number, y: number, n: number, speed: number, size: number, a: number, dir = 0): void {
+  private dust(x: number, y: number, n: number, speed: number, size: number, a: number, dir = 0, pale = 1): void {
     for (let i = 0; i < n * this.amount; i++) {
       const d = dir || (i % 2 ? 1 : -1);
       const k = 0.4 + this.rnd() * 0.8;
       this.add(0, x + d * this.rnd() * 1.6, y + 0.3 + this.rnd() * 0.5, {
         z: 3 - this.rnd() * 9, vx: d * speed * k, vy: 0.03 + this.rnd() * 0.07 * speed * 2, life: 20 + this.rnd() * 22, size: size * (0.6 + this.rnd() * 0.7), grow: 0.10 + speed * 0.07,
-        r: 0.24, g: 0.18, b: 0.165, a: a * (0.6 + this.rnd() * 0.5), drag: 0.90, fall: -0.002,
+        r: 0.24 * pale, g: 0.18 * (pale * 1.18 - 0.18), b: 0.165 * (pale * 1.25 - 0.25), a: a * (0.6 + this.rnd() * 0.5), drag: 0.90, fall: -0.002,
       });
     }
   }
@@ -196,14 +196,17 @@ export class Particles {
         }
         case 'land': {
           const f = m.fighters[e.v];
-          this.dust(e.x, e.y, e.hard ? 22 : 9, e.hard ? 1.25 : 0.6, e.hard ? 2.9 : 1.9, e.hard ? 0.62 : 0.4);
+          this.dust(e.x, e.y, e.hard ? 22 : 13, e.hard ? 1.25 : 0.85, e.hard ? 2.9 : 2.2, e.hard ? 0.62 : 0.5, 0, 2);
           // The dust sheet under a hard landing: low, wide, quick.
           if (e.hard) for (const d of [-1, 1]) this.add(0, e.x + d * 2, e.y + 0.6, { z: 3, vx: d * 0.9, life: 16, size: 5, grow: 0.35, r: 0.26, g: 0.2, b: 0.18, a: 0.55, drag: 0.88 });
           if (e.hard && f.y === e.y) this.chips(e.x, e.y + 0.3, 4, 0.55, e.y);
           break;
         }
-        case 'dash': this.dust(e.x, e.y, 6, 0.6, 1.9, 0.38, -e.dir); break;
-        case 'jump': if (!e.air) this.dust(e.x, e.y, 6, 0.42, 1.7, 0.34); else this.dust(e.x, e.y, 4, 0.3, 1.5, 0.16); break;
+        case 'dash':
+          // The push-off kicks up a burst behind the foot that opens within a few pictures, as in Smash.
+          this.dust(e.x - e.dir * 3, e.y, 14, 1.0, 2.4, 0.62, -e.dir, 2.4);
+          break;
+        case 'jump': if (!e.air) this.dust(e.x, e.y, 10, 0.7, 2.0, 0.5, 0, 2.2); else this.dust(e.x, e.y, 4, 0.3, 1.5, 0.16); break;
         case 'blast':
           if (m.fighters.some((f) => f.char.id === 'wraith')) {
             this.add(3, e.x, e.y, { z: 6, life: 14, size: 12.5, grow: 1.0, r: 0.5, g: 2.1, b: 3.4, a: 0.92, drag: 1 });

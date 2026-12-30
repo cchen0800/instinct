@@ -53,6 +53,14 @@ export const FLICK_FRAMES = 3;
 export const STICK_DEAD = 0.25;
 export const STICK_FLICK = 0.75;
 export const JUMPSQUAT = 3;
+/**
+ * A dash the other way. The feet stay planted for 3 steps while the body turns (timed in tournament footage,
+ * docs/smash-motion.md), and the dash lasts 2 steps longer (SmashWiki: Mario 10 and 12). SLIDE is the share of
+ * the old speed left after each planted step: a guess, as the footage only shows a short skid.
+ */
+export const PIVOT_PLANT = 3;
+export const PIVOT_EXTRA = 2;
+export const PIVOT_SLIDE = 0.3;
 /** Extra frames after takeoff where letting go of jump still turns it into a short hop. */
 export const SHORT_HOP_GRACE = 2;
 /** The same for a keyboard key: 3 frames after takeoff, so a tap of up to 5 frames (83 ms) is a short hop. Later than that, the full hop is already above a short hop's top. */

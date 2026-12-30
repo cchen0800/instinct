@@ -28,6 +28,41 @@ const air = (f: Match['fighters'][number], x: number, y: number) => {
 };
 
 describe('fight rules', () => {
+  it('a jump spends three steps crouched and leaves the ground on the fourth, as in Ultimate', () => {
+    for (const id of ['blaze', 'wraith', 'granite']) {
+      const { m, f } = ready(id);
+      const seen: string[] = [];
+      for (let i = 0; i < 5; i++) {
+        m.step([{ ...N, jump: true }, N]);
+        seen.push(f.state);
+      }
+      expect(seen, id).toEqual(['jumpSquat', 'jumpSquat', 'jumpSquat', 'air', 'air']);
+    }
+  });
+
+  it('a dash lasts its full length, and a dash the other way plants the feet for three steps first', () => {
+    const run = (x: number) => {
+      const { m, f } = ready();
+      f.x = 0;
+      m.fighters[1].x = 60;
+      const moved: number[] = [];
+      for (let i = 0; i < 30; i++) {
+        const was = f.x;
+        m.step([{ ...N, x }, N]);
+        if (f.state !== 'dash') break;
+        moved.push(Math.abs(f.x - was));
+      }
+      return moved;
+    };
+    const ahead = run(1);
+    expect(ahead.length).toBe(10);
+    expect(ahead[0]).toBeGreaterThan(1.5);
+    const about = run(-1);
+    expect(about.length).toBe(12);
+    expect(Math.max(...about.slice(0, 3))).toBeLessThan(0.1);
+    expect(about[3]).toBeGreaterThan(1.5);
+  });
+
   it('a held fighter can escape while being pummeled', () => {
     const { m, f, t } = ready();
     f.x = 0;

@@ -12,6 +12,7 @@ import { type Joints, computeJoints } from '../sim/rig.ts';
 import type { SimEvent } from '../sim/types.ts';
 import { type City, buildCity, buildSky } from './city.ts';
 import { HumanBody, humanState, loadHuman, modelIds } from './human.ts';
+import { rattle } from './keys.ts';
 import { type Rig, sunset } from './light.ts';
 import { PRESETS, type Preset, rooftop } from './mode.ts';
 import { Fantasy } from './fantasy/fantasy.ts';
@@ -92,6 +93,7 @@ class Actor {
       this.lamp.root.visible = seen;
       this.lamp.pulse = safe ? 0.5 + 0.5 * Math.sin(t * 0.16) : 0;
       if (seen) this.lamp.update(computeJoints(f.char.rig, f.ahead()), f.hitlag > 0 && f.pending ? WHITE : f.state === 'attack' && f.charging ? CHARGE : null, t);
+      if (seen) this.lamp.root.position.x += rattle(f);
     }
     if (this.human) {
       this.human.root.visible = seen;

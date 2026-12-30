@@ -2,6 +2,7 @@
 // the small things a standing person never stops doing (breathing, shifting weight, watching the
 // other fighter). It only reads the fighter. The fight itself still runs on the game's own skeleton.
 import type { Fighter } from '../sim/fighter.ts';
+import { type Held, keyPose } from './keys.ts';
 
 export type Style = 'blaze' | 'flare' | 'cirrus' | 'veil';
 
@@ -48,10 +49,10 @@ class Follow {
  * then follow with more weight. tools/rooftop/response.ts measures it.
  */
 function quickness(s: Fighter['state'], style: Style, since: number): number {
-  const quick = PROMPT.has(s) ? 2.6 * Math.max(0, 1 - (since - 1) / 5) : 0;
+  const quick = PROMPT.has(s) ? 3.2 * Math.max(0, 1 - (since - 1) / 5) : 0;
   return Math.max(quick, weight(s, style));
 }
-const PROMPT = new Set<Fighter['state']>(['attack', 'jumpSquat', 'dash', 'shield', 'spotDodge', 'roll', 'airDodge']);
+const PROMPT = new Set<Fighter['state']>(['attack', 'jumpSquat', 'dash', 'shield', 'spotDodge', 'roll', 'airDodge', 'runTurn', 'runBrake', 'land', 'landLag', 'hitstun', 'crouch', 'tech', 'techRoll']);
 function weight(s: Fighter['state'], style: Style): number {
   const snappiness = style === 'flare' ? 1.06 : style === 'cirrus' ? 0.90 : style === 'veil' ? 0.84 : 1.0;
   switch (s) {
@@ -114,11 +115,12 @@ export class Gait {
     }
     if (steps === 0) return;
     const v = clamp(dx / steps, -2.2, 2.2);
-    const going = f.grounded && /^(walk|dash|run|idle|land|landLag|shieldDrop)$/.test(f.state) && Math.abs(v) > 0.07;
+    const going = f.grounded && /^(walk|run|idle|land|landLag|shieldDrop)$/.test(f.state) && Math.abs(v) > 0.07;
     // From a standing start the first stride begins with the near foot pushing off and the far one stepping out.
-    if (going && this.on === 0) this.phase = v > 0 ? 0.2 : 0.8;
+    // Out of a dash the long stride comes down on the near foot, so the run begins there.
+    if (going && this.on === 0) this.phase = f.state === 'run' ? 0.96 : v > 0 ? 0.2 : 0.8;
     for (let i = 0; i < steps; i++) {
-      this.on = clamp(this.on + (going ? 0.2 : -0.14), 0, 1);
+      this.on = clamp(this.on + (going ? 0.2 : PROMPT.has(f.state) ? -0.5 : -0.14), 0, 1);
       this.run += (clamp((Math.abs(v) - 0.45) / 1.0, 0, 1) - this.run) * 0.3;
     }
     if (going) this.speed = v;
@@ -196,6 +198,13 @@ export class Motion {
   heavy = 0;
   moveId = '';
   readonly gait: Gait;
+  /** The bold pose of this step, if there is one (keys.ts), and how much of the body follows it. */
+  held: Held | null = null;
+  /** Steps since the feet touched down, and how fast the fall was, 0 to 1. */
+  private landed = 99;
+  private hard = 0;
+  private fell = 0;
+  private up = false;
   /** 0 while busy, 1 once standing at ease. */
   calm = 0;
   /** 0 with room to spare, 1 with the other fighter close: hands come up and the knees stay springy. */
@@ -227,6 +236,16 @@ export class Motion {
     this.was = key;
     this.since = this.fresh ? 1 : this.since + this.steps;
     this.w = quickness(f.state, this.style, this.since);
+    // The first steps off the ground are part of the jump: the stretch must show at once.
+    if (f.state === 'air' && f.jumpFrame <= 9) this.w = Math.max(this.w, f.jumpFrame <= 3 ? 2 : 0.7);
+    if (this.snap) this.landed = 99;
+    else if (this.steps > 0) {
+      this.landed = this.up && f.grounded ? 1 : this.landed + this.steps;
+      if (this.landed === 1) this.hard = clamp((this.fell - 0.5) / 1.3, 0, 1);
+      if (f.state === 'attack' || f.state === 'jumpSquat' || f.state === 'dash') this.landed = 99;
+    }
+    this.up = !f.grounded;
+    if (this.up) this.fell = -f.vy;
     // After the last hit of a strike the body is let go, and comes back at its own pace.
     this.strike = 0;
     this.windup = 0;
@@ -264,14 +283,16 @@ export class Motion {
       if (f.grounded && end > 0) back = clamp((f.mf - end - 2) / Math.max(6, f.move.len - end - 2), 0, 1);
     }
     this.gait.step(f, this.snap, this.steps);
+    this.held = keyPose(f, this.style, this.landed, this.hard, this.gait.on);
     const still = f.state === 'idle' || f.state === 'entrance' || f.state === 'respawn';
-    const near = foe && foe.state !== 'dead' ? 1 - clamp((Math.hypot(foe.x - f.x, foe.y - f.y) - 24) / 22, 0, 1) : 0;
+    // In a fight nobody stands at ease. With the other fighter far off the guard only drops a little.
+    const near = foe && foe.state !== 'dead' && !/^(entrance|respawn|victory)$/.test(f.state) ? 1 - 0.2 * clamp((Math.hypot(foe.x - f.x, foe.y - f.y) - 24) / 40, 0, 1) : 0;
     if (this.snap) {
       this.calm = still ? 1 : 0;
       this.ready = near;
     }
     for (let i = 0; i < this.steps; i++) {
-      this.calm = clamp(this.calm + (still ? 1 / 26 : -1 / 7), 0, 1);
+      this.calm = clamp(this.calm + (still ? 1 / 16 : PROMPT.has(f.state) ? -1 / 2 : -1 / 7), 0, 1);
       if (back > 0) this.calm = Math.max(this.calm, 0.9 * back ** 0.75);
       this.ready += ((f.state === 'attack' ? 1 : near) - this.ready) * (f.state === 'attack' ? 0.2 : 0.045);
       const work = /^(attack|run|dash|roll|jumpSquat)$/.test(f.state) ? 0.0035 : -0.0012;
@@ -281,7 +302,7 @@ export class Motion {
       this.falling = down ? this.falling + (f.state === 'helpless' ? 2 : 1) : Math.max(0, this.falling * 0.8 - 1);
       const busy = f.state === 'attack' || f.grounded ? 0.3 : 0.12;
       const air = down ? clamp(this.falling / 7, 0, 1) : 0;
-      const drop = down ? clamp((this.falling - 12) / 20, 0, 1) : 0;
+      const drop = down ? clamp((this.falling - 32) / 22, 0, 1) : 0;
       this.air += clamp(air - this.air, -busy, 0.12);
       this.drop += clamp(drop - this.drop, -busy, 0.06);
       const thrown = !f.grounded && (f.state === 'tumble' || f.state === 'hitstun') && !(f.hitlag > 0) ? 1 : 0;
@@ -322,7 +343,7 @@ export class Motion {
    * A strike always ends up at the game's angle. A body just knocked away (thrown) tips over gradually. The angle is
    * the body's own (forward or back), so it carries straight through the mirroring in the middle of a turn.
    */
-  roll(rot: number, strike: boolean, thrown = false): number {
+  roll(rot: number, strike: boolean, thrown = false, quick = 0): number {
     if (this.steps === 0 && !this.snap) return rot + this.late;
     const turn = (a: number) => ((((a % 360) + 540) % 360) - 180);
     if (this.snap) this.late = this.lateV = 0;
@@ -332,7 +353,7 @@ export class Motion {
         this.late = turn(this.late + jump);
         this.lateV = 0;
       }
-      const w = strike ? 1.1 : 0.34;
+      const w = quick || (strike ? 1.1 : 0.34);
       for (let i = 0; i < this.steps; i++) {
         const c = this.lateV + w * this.late, k = Math.exp(-w);
         this.late = (this.late + c) * k;
