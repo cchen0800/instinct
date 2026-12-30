@@ -34,6 +34,7 @@ export class Fantasy {
     this.post.lite = on;
     for (const g of this.fields) (g.geometry as THREE.InstancedBufferGeometry).instanceCount = Math.round(g.userData.all * (on ? 0.5 : 1));
   }
+  bodies: THREE.Object3D[] = [];
   readonly post = new Post(4, { exposure: 1.62, bloom: 0.035, vignette: 0.3, color: 1.09, blur: 0.5, edge: 0.14 });
   private far = new THREE.Group();
   private slabs: THREE.Group[] = [];

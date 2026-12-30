@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { pores, skinLight } from './skin.ts';
 
 type Textures = Record<string, THREE.Texture>;
 
@@ -172,11 +173,13 @@ export function cirrusMaterials(t: Textures): Record<string, THREE.MeshStandardM
     side: THREE.DoubleSide,
   });
   skin.userData.clock = skinClock;
-  skin.customProgramCacheKey = () => 'cirrus-skin-dissolve-v3';
+  skin.customProgramCacheKey = () => 'cirrus-skin-dissolve-v4';
   skin.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = skinClock;
+    sh.uniforms.uPore = { value: pores() };
+    skinLight(sh);
     sh.vertexShader = 'varying vec3 vBody;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvBody = position;');
-    sh.fragmentShader = 'varying vec3 vBody; uniform float uTime;\n' + NOISE_GLSL + sh.fragmentShader
+    sh.fragmentShader = 'varying vec3 vBody; uniform float uTime; uniform sampler2D uPore;\n' + NOISE_GLSL + sh.fragmentShader
       .replace('#include <map_fragment>', `#include <map_fragment>
         float dissolveGlow = 0.0;
         if (vBody.y > 0.85 && vBody.y < 4.55 && abs(vBody.x) < 3.1) {
@@ -186,16 +189,9 @@ export function cirrusMaterials(t: Textures): Record<string, THREE.MeshStandardM
           if (gap < 1.05) discard;
           dissolveGlow = 1.0 - smoothstep(1.05, 1.48, gap);
         }`)
-      .replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace(
-        'reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );',
-        `{
-          float nl = dot(geometryNormal, directLight.direction);
-          vec3 w = vec3(0.42, 0.17, 0.10);
-          vec3 soft = clamp((vec3(nl) + w) / (1.0 + w), 0.0, 1.0);
-          soft = soft * soft * (1.0 + 0.5 * w);
-          reflectedLight.directDiffuse += mix(vec3(clamp(nl, 0.0, 1.0)), soft, 0.85) * directLight.color * BRDF_Lambert(material.diffuseColor);
-        }`,
-      ))
+      .replace('#include <normal_fragment_maps>', `gSmooth = normal;
+        #include <normal_fragment_maps>
+        { vec2 a = texture2D(uPore, vMapUv * 23.0).xy - 0.5, b = texture2D(uPore, vMapUv.yx * vec2(7.3, -7.3) + 0.37).yx - 0.5; normal = normalize(normal + tbn * vec3(a * 0.6 + vec2(b.x, -b.y) * 0.4, 0.0)); }`)
       .replace('#include <opaque_fragment>', `
         outgoingLight += diffuseColor.rgb * vec3(0.045, 0.014, 0.010);
         if (dissolveGlow > 0.001) {

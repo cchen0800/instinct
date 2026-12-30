@@ -10,6 +10,8 @@ import floorN from '../assets/rooftop/concrete_floor_worn-nor_gl.webp?url';
 import floorR from '../assets/rooftop/concrete_floor_worn-rough.webp?url';
 import wallD from '../assets/rooftop/concrete_wall-diffuse.webp?url';
 import wallN from '../assets/rooftop/concrete_wall-nor_gl.webp?url';
+import { MIRROR, SceneMirror, mirror } from './mirror.ts';
+import { NOISE } from './neon/air.ts';
 import { type Block, GROUND, towerMaterial, towers } from './city.ts';
 
 /** The roof runs from just in front of the fighters to far behind them. */
@@ -18,6 +20,8 @@ const BACK = -66;
 
 export interface Roof {
   root: THREE.Group;
+  /** Draw what the puddles mirror. Call it before the main picture. */
+  reflect(gl: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.PerspectiveCamera, hide: THREE.Object3D[]): void;
   update(m: Match, t: number, cam: THREE.Vector3): void;
 }
 
@@ -246,13 +250,31 @@ export function buildRoof(def: StageDef): Roof {
   const paint = roofPaint(x1, x2);
   const nor = load(floorN, false, W / 40, D / 40);
   const fine = load(floorD, true, W / 40, D / 40);
+  const picture = new SceneMirror();
   const floorMat = std({ map: paint.map, roughnessMap: paint.rough, roughness: 1, normalMap: nor, normalScale: new THREE.Vector2(1.7, 1.7) });
   // Fine scratches and pores from the photo, multiplied over the painted picture.
   floorMat.onBeforeCompile = (sh) => {
     sh.uniforms.uFine = { value: fine };
+    Object.assign(sh.uniforms, mirror, { uMirror: picture.uMirror, uRes: picture.uRes });
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D uFine;')
-      .replace('#include <map_fragment>', `#include <map_fragment>\n{ vec3 f = texture2D(uFine, vMapUv * vec2(${(W / 40).toFixed(2)}, ${(D / 40).toFixed(2)})).rgb; diffuseColor.rgb *= clamp(dot(f, vec3(0.333)) * 9.6, 0.45, 1.6); }`);
+      .replace('#include <common>', `#include <common>\nuniform sampler2D uFine, uMirror; uniform vec2 uRes; varying vec3 vP; float pool = 0.0;\n${NOISE}${MIRROR}`)
+      // Rain has just passed: water stands in the painted damp patches and along the front, where the fight is. The rest of the concrete is only damp.
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(min(roughnessFactor, 0.55), 0.07, pool);')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, normalize(vNormal), pool * 0.9));')
+      // In water the picture of the roof itself takes the place of the plain sky.
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectSpecular *= 1.0 - pool;')
+      .replace('#include <opaque_fragment>', `{ vec3 up = inverseTransformDirection(normal, viewMatrix);
+          vec2 uv = gl_FragCoord.xy / uRes; uv.y = abs(1.0 - uv.y + up.z * 0.05); uv.x += up.x * 0.03;
+          float low = pow(1.0 - max(dot(up, normalize(cameraPosition - vP)), 0.0), 4.0);
+          vec3 r = (textureLod(uMirror, uv, 1.0).rgb * 2.0 + textureLod(uMirror, uv + vec2(0.0, 0.006), 2.0).rgb + textureLod(uMirror, uv - vec2(0.0, 0.006), 2.0).rgb) * 0.25;
+          outgoingLight += min(r, vec3(6.0)) * pool * (0.20 + 0.75 * low);
+          vec4 who = bodies(up.xz * vec2(0.07, 0.12), mix(0.60, 0.07, pool)) * mix(0.45, 0.95, pool);
+          outgoingLight = outgoingLight * (1.0 - who.a) + who.rgb; }
+        #include <opaque_fragment>`)
+      .replace('#include <map_fragment>', `#include <map_fragment>\n{ vec3 f = texture2D(uFine, vMapUv * vec2(${(W / 40).toFixed(2)}, ${(D / 40).toFixed(2)})).rgb; diffuseColor.rgb *= clamp(dot(f, vec3(0.333)) * 9.6, 0.45, 1.6);
+        float n = fbm(vP.xz * vec2(0.055, 0.10) + 5.3); pool = max(1.0 - smoothstep(0.10, 0.46, texture2D(roughnessMap, vRoughnessMapUv).g), max(smoothstep(0.53, 0.58, n), smoothstep(-9.0, -1.0, vP.z) * smoothstep(0.34, 0.42, n)));
+        diffuseColor.rgb *= mix(0.72, 0.26, pool); }`);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vP;').replace('#include <project_vertex>', '#include <project_vertex>\nvP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
   };
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D).rotateX(-Math.PI / 2), floorMat);
   floor.position.set(mid, s.top, cz);
@@ -430,8 +452,16 @@ export function buildRoof(def: StageDef): Roof {
     jib.build(mats, root, false);
   }
 
+  const size = new THREE.Vector2();
+  let turn = 0;
   return {
     root,
+    reflect(gl, scene, c, hide) {
+      // Every third picture is enough for things that stand still.
+      if (turn++ % 3) return;
+      gl.getDrawingBufferSize(size);
+      picture.draw(gl, scene, c, s.top, size.x, size.y, 0.3, [floor, ...hide]);
+    },
     update(m, t, c) {
       cam.value.copy(c);
       m.stage.plats.forEach((p, i) => plats[i]?.position.set((p.x1 + p.x2) / 2, p.y, 0));

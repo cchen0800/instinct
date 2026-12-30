@@ -2,6 +2,7 @@
 // front of the fight is cut along the line of sight, so it never hides a fighter who is off the edge.
 import * as THREE from 'three';
 import { NOISE } from '../neon/air.ts';
+import { MIRROR, mirror } from '../mirror.ts';
 
 export const FRONT = 40;
 export const NEAR_BACK = -46;
@@ -65,15 +66,27 @@ export const LAND_END = -330;
 export function groundMaterial(cobbleC: THREE.Texture, cobbleN: THREE.Texture, grassC: THREE.Texture): THREE.MeshStandardMaterial {
   return land(new THREE.MeshStandardMaterial({ map: cobbleC, normalMap: cobbleN, roughness: 0.92, normalScale: new THREE.Vector2(1.5, 1.5) }), (s) => {
     s.uniforms.tGrass = { value: grassC };
-    s.fragmentShader = `uniform sampler2D tGrass;\n${s.fragmentShader}`.replace('#include <map_fragment>', `
+    Object.assign(s.uniforms, mirror);
+    s.fragmentShader = `uniform sampler2D tGrass;\n${MIRROR}${s.fragmentShader}`.replace('#include <map_fragment>', `
       float road = smoothstep(13.0, 5.0, abs(vW.z + 1.0) + (fbm(vW.xz * 0.11) - 0.5) * 17.0);
       { vec3 stone = texture2D(map, vMapUv).rgb * (0.62 + 0.75 * fbm(vW.xz * 0.05 + 9.0));
         vec3 a = texture2D(tGrass, vW.xz / 21.0).rgb, b = texture2D(tGrass, vW.zx / 57.0 + 0.3).rgb;
         vec3 turf = (a * 0.6 + b * 0.4) * vec3(0.36, 0.56, 0.17) * (0.55 + 0.8 * fbm(vW.xz * 0.045));
         float moss = smoothstep(0.50, 0.72, fbm(vW.xz * 0.23 + 3.0));
         stone = mix(stone, stone * vec3(0.50, 0.68, 0.28), moss * 0.85);
-        diffuseColor.rgb = mix(turf, stone, road); }`)
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normalize(vNormal), normal, 0.25 + 0.75 * road));');
+        diffuseColor.rgb = mix(turf, stone, road); }
+      // Last night's rain: shallow puddles in the worn middle of the road, damp stone around them.
+      float worn = smoothstep(10.0, 5.0, abs(vW.z - 1.0)) * mix(0.55, 1.0, road);
+      // Water lies between the stones first, and only the highest stones stand out of it.
+      float dip = fbm(vW.xz * vec2(0.060, 0.13) + 31.0) + 0.16 * (0.5 - smoothstep(0.03, 0.22, dot(texture2D(map, vMapUv).rgb, vec3(0.333))));
+      float damp = worn * smoothstep(0.24, 0.38, dip), pool = smoothstep(0.45, 0.70, worn) * smoothstep(0.405, 0.455, dip);
+      diffuseColor.rgb *= mix(1.0, 0.50, damp) * mix(1.0, 0.40, pool);`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(roughnessFactor, 0.42, damp * 0.8), 0.06, pool);')
+      .replace('#include <opaque_fragment>', `{ vec3 up = inverseTransformDirection(normal, viewMatrix); vec3 toC = normalize(cameraPosition - vW); float f = 0.45 + 0.55 * pow(1.0 - max(toC.y, 0.0), 4.0);
+          vec4 who = bodies(up.xz * vec2(0.06, 0.10), mix(0.62, 0.06, pool)) * mix(0.20 * road + 0.45 * damp, 0.95, pool) * f;
+          outgoingLight = outgoingLight * (1.0 - who.a) + who.rgb; }
+        #include <opaque_fragment>`)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normalize(vNormal), normal, 0.25 + 0.75 * road));\nnormal = normalize(mix(normal, normalize((viewMatrix * vec4(0.02 * sin(uTime * 1.3 + vW.x * 1.7), 1.0, 0.03 * sin(uTime * 1.7 + vW.z * 2.3 + vW.x), 0.0)).xyz), pool * 0.94));');
   }, 'ground');
 }
 
