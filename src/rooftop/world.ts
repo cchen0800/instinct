@@ -13,6 +13,7 @@ import type { SimEvent } from '../sim/types.ts';
 import { type City, buildCity, buildSky } from './city.ts';
 import { HumanBody, humanState, loadHuman, modelIds } from './human.ts';
 import { type Rig, sunset } from './light.ts';
+import { BodyMirror, mirror } from './mirror.ts';
 import { PRESETS, type Preset, rooftop } from './mode.ts';
 import { Fantasy } from './fantasy/fantasy.ts';
 import { Neon } from './neon/neon.ts';
@@ -29,6 +30,10 @@ const BACKDROP: Record<typeof rooftop.city, Backdrop> = {
 };
 /** Levels VESPER's light beam with each map's exposure. */
 const LAMP_BOOST: Record<typeof rooftop.city, number> = { fantasy: 0.8, neon: 0.8, la: 1 };
+/** How far the reflection of a fighter is pressed together in height, so that it fits on the ground in front of the feet, and how far behind the feet it starts (mirror.ts). */
+const PRESS: Record<typeof rooftop.city, [number, number]> = { fantasy: [3.6, 7], neon: [4.4, 7], la: [5, 11] };
+/** Height of the ground the fight happens on. */
+const GROUND = stageById('skyline').solids[0].top;
 const LIMBS = ['handN', 'handF', 'footN', 'footF'] as const;
 const WHITE = new THREE.Color('#ffffff');
 const CHARGE = new THREE.Color('#ffb060');
@@ -194,6 +199,7 @@ export class RooftopWorld {
       this.scene.add(this.roof.root, this.sky, this.city.root);
     }
     this.lens = new LensView(this.scene, BACKDROP[rooftop.city]);
+    this.mirror = new BodyMirror(this.scene, ...PRESS[rooftop.city]);
     const c = document.createElement('canvas');
     c.width = c.height = 64;
     const g = c.getContext('2d') as CanvasRenderingContext2D;
@@ -358,6 +364,7 @@ export class RooftopWorld {
       if (o.frustumCulled) { cut.push(o); o.frustumCulled = false; }
     });
     this.gl.compile(this.scene, this.cam);
+    this.reflect(60);
     if (this.neon) this.neon.render(this.cam, 100, 0, true);
     else this.gl.render(this.scene, this.cam);
     if (this.actors[0]) this.lens.draw(this.gl, this.scene, this.actors[0].root, 0, 0, { i: 0, x: -9, y: -9, r: 0.01, k: 0 }, 1);
@@ -384,6 +391,15 @@ export class RooftopWorld {
   /** Windows on fighters who are out of the picture. The 2D renderer sets them and draws their rings. */
   lenses: Lens[] = [];
   private lens!: LensView;
+  private mirror!: BodyMirror;
+  /** The fighters in the ground, drawn from the pose this picture shows. A Mac that is too busy goes without. */
+  private reflect(vh: number): void {
+    const all = [...this.actors.map((a) => a.root), this.fx.mesh];
+    if (this.neon) this.neon.bodies = this.lite ? [] : all;
+    if (this.lite) mirror.uGround.value.w = 0;
+    else this.mirror.draw(this.gl, this.scene, this.cam, GROUND, vh, all);
+    this.roof?.reflect(this.gl, this.scene, this.cam, this.lite ? [] : all);
+  }
   /** The same for the bodies, which creep on while a finishing blow holds everything else still. */
   bodyPart = 1;
   /** Where the picture is between two ticks of the screen's own clock, from -1 to 0. Grass and rain keep real time. */
@@ -478,7 +494,7 @@ export class RooftopWorld {
     const cx = cam.x - cam.sx / cam.zoom;
     const cy = cam.y + cam.sy / cam.zoom;
     const dist = vh / 2 / Math.tan((FOV * Math.PI) / 360);
-    const rise = rooftop.city === 'fantasy' ? vh * 0.045 : Math.min(5, vh * 0.1) + vh * 0.075;
+    const rise = rooftop.city === 'fantasy' ? vh * 0.045 : Math.min(5, vh * 0.1) + vh * (rooftop.city === 'la' ? 0.125 : 0.1); // high enough to see the wet ground before the feet
     const c = this.cam;
     c.position.set(cx, cy + rise, dist);
     c.near = Math.max(1, dist * 0.35);
@@ -506,6 +522,7 @@ export class RooftopWorld {
     this.smear(vh);
     this.warmUp();
     this.fx.draw(k === null ? 0 : 1 - k);
+    this.reflect(vh);
     if (this.neon) this.neon.render(c, dist, t);
     else this.gl.render(this.scene, c);
     for (const l of this.lenses) {

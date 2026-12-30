@@ -175,8 +175,39 @@ The hologram uses the fighter's MakeHuman body. The labels on the shop goods are
 
 The sky photo shows the Golden Gate Highlands in South Africa. Grass, the floating slab, its carved marks and the drifting dust are original and made in code. Nothing comes from another game. Rebuild with `tools/rooftop/build_fantasy.py`.
 
+## Closer faces and wet ground (2026-12-29)
+
+Chris asked for "faces hyper-realistic, even more realistic with shading textures" and "reflections kind of on the ground". Before and after: `docs/rooftop/faces2-*.jpg` (before on the left) and `docs/rooftop/mirror-*.jpg` (before on top).
+
+**Faces.** `tools/rooftop/skin_detail.py` is a second step after `build_fighter.py`. It reads the finished body and the first skin pictures, and draws everything new itself. Run `python3 tools/rooftop/skin_detail.py src/assets/rooftop` (about 40 seconds). `src/rooftop/skin.ts` holds how skin and eyes take light.
+- **Color:** redder nose, cheeks and ears, freckles and a few moles, cooler skin under the eyes, short beard hairs drawn one by one, a soft hairline, and hair-by-hair eyebrows. A patch of the wrong color on the neck is gone.
+- **Light:** the shine has two layers, a dull one and a thin oily one. Shade starts softly with a red edge. Light passes through the ears and nostrils. Lips and lid rims are wet.
+- **Folds:** the forehead, the frown, the lines beside the mouth and the corners of the eyes fold with each expression. The shader reads the expression from the body's own face shapes, so `HumanBody` did not change.
+- **Eyes:** new irises that lie behind a clear wet dome.
+- **A fault found on the way:** the older "light enters skin" code had no effect. Three.js had reworded the line it replaced, so the swap silently did nothing. `swap()` in `skin.ts` now warns in the browser console when a line is missing. In a shout, the inside of the cheek also came through the skin beside the mouth. It no longer does.
+- **Cirrus** has the same skin light and pores on his arms and feet. Flare, Veil and VESPER did not change.
+
+**Ground.** `src/rooftop/mirror.ts` draws the fighters and their sparks a second time from below the ground, right before the main picture and from the same pose. The Garden road has puddles, the Neon deck is wetter in front, and the Rooftop has standing water that also mirrors the machines and the sky.
+- **Not a true mirror:** the lens is low, so a true mirror shows only shoes before the ground ends. The reflection is pressed to between a third and a fifth of its height and starts just behind the heels (`PRESS` in `world.ts`).
+- **The lens sits slightly higher** on the Neon and Rooftop maps, so more ground shows. Nothing on the fight's own plane moves.
+- **Not in the reflection:** slashes, shields and other effects drawn on the 2D canvas, and the finest hair.
+- **Off on a busy Mac:** the separate fighter reflection stops when the game goes into its lighter mode.
+
+**Tried and rejected:** a true-height reflection (only shoes showed), stronger red in cheeks and lids (looked like a rash), deeper frown lines (looked carved), and painted damp patches on the Rooftop (looked like pale stains until they mirrored the machines).
+
+**Speed**, at the default quality with no frame limit, old and new builds in turn on this MacBook, pictures a second:
+
+| Map | Before | After | Change |
+|---|---|---|---|
+| Garden (3 runs each) | 77 | 74 | 4% slower |
+| Neon city (3 runs each) | 71 | 67 | 5% slower |
+| Rooftop (2 runs each) | 222 and 169 | 185 and 181 | up to 17% slower, about 1 ms a picture |
+
+With the normal limit all three maps held 60 a second before and after, with no late pictures in 6 seconds. The last color changes came after these runs.
+
 ## Rebuild the fighter
 
 1. Put the source files in `assets/models/mh/` (git ignores this folder). The copies used on 2026-12-24 are there on this Mac.
 2. Make a Python environment with `numpy`, `scipy` and `Pillow`.
 3. Run `python tools/rooftop/build_fighter.py assets/models/mh src/assets/rooftop`. It takes about 15 seconds.
+4. Run `python3 tools/rooftop/skin_detail.py src/assets/rooftop` to draw the face pictures again from the new body.

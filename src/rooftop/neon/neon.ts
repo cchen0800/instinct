@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import type { Match } from '../../sim/match.ts';
 import type { StageDef } from '../../sim/stage.ts';
 import type { Preset } from '../mode.ts';
+import { mirror } from '../mirror.ts';
 import { nightSky, rain } from './air.ts';
 import { type Canyon, buildCanyon } from './canyon.ts';
 import { type Deck, buildDeck } from './deck.ts';
@@ -21,6 +22,8 @@ export class Neon {
     this.post.lite = on;
   }
   readonly post: Post;
+  /** What the fighters' own reflection already shows (mirror.ts). */
+  bodies: THREE.Object3D[] = [];
   private cube = { value: null as THREE.CubeTexture | null };
   private mirrored = false;
   private turn = false;
@@ -93,11 +96,18 @@ export class Neon {
   render(cam: THREE.PerspectiveCamera, focus: number, t: number, first = false): void {
     const gl = this.gl;
     gl.info.reset();
-    if (!this.mirrored && first) this.surroundings();
+    if (!this.mirrored && first) {
+      // The fighters' reflection only fits the main lens, so it stays out of the photograph.
+      const on = mirror.uGround.value.w;
+      mirror.uGround.value.w = 0;
+      this.surroundings();
+      mirror.uGround.value.w = on;
+    }
     const s = gl.getDrawingBufferSize(new THREE.Vector2());
     this.post.resize(s.x, s.y, gl.getPixelRatio() > 1.5);
     // The floor's mirror picture is drawn for every second picture. It is blurred and rippled, so nobody sees it wait.
-    if (first || (this.turn = !this.turn)) this.deck.floor.reflect(gl, this.scene, cam, s.x, s.y, 0.4, t / 60, [this.deck.below, this.deck.fine, this.wet.mesh]);
+    // The fighters are left out of it: theirs is drawn for every picture, so it never trails behind them.
+    if (first || (this.turn = !this.turn)) this.deck.floor.reflect(gl, this.scene, cam, s.x, s.y, 0.4, t / 60, [this.deck.below, this.deck.fine, this.wet.mesh, ...this.bodies]);
     gl.setRenderTarget(this.post.main);
     gl.clear();
     gl.render(this.scene, cam);
