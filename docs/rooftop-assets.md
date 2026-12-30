@@ -211,6 +211,12 @@ OPAL has no model or picture files. The body is built in code (`src/render3d/opa
 
 `docs/rooftop/opal.jpg` shows OPAL standing, rolling and striking on the three maps. In 24 CPU games at level 9 against each fighter, OPAL won 11 against BLAZE, 15 against WRAITH, GRANITE and VESPER, 6 against KESTREL, 22 against HARRIER and 23 against TALOS.
 
+## TANGO
+
+TANGO has no model or picture files either. The body is built in code (`src/render3d/tango-body.ts`). Its look follows the second picture Chris pasted on 2026-12-29: an orange enamel box with a dark screen, a lens on each side, teardrop arms with black hose hands, a white canister, an antenna, a red heart light and red boots. The picture names no artist. Check who made it before showing the game in public.
+
+`docs/rooftop/tango.jpg` shows TANGO standing and in four moves on the three maps. In 24 CPU games at level 9 against each fighter, TANGO won 13 against BLAZE, GRANITE and VESPER, 19 against WRAITH, 17 against OPAL, 4 against KESTREL, 23 against HARRIER and 24 against TALOS.
+
 ## Rebuild the fighter
 
 1. Put the source files in `assets/models/mh/` (git ignores this folder). The copies used on 2026-12-24 are there on this Mac.

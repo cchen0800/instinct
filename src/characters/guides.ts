@@ -82,6 +82,20 @@ export const GUIDES: Record<string, Guide> = {
       'Forward smash is slow and strong. Save it for a missed attack.',
     ],
   },
+  tango: {
+    style: 'Slow and sturdy. Keep opponents at the end of your hoses, and finish with something heavy.',
+    specials: [
+      ['{special}', 'Broadcast', 'Sends a radio wave forward from the screen. One at a time.'],
+      ['A or D + {special}', 'Long Reach', 'The hose arm shoots out. It hits hardest at full length.'],
+      ['W + {special}', 'Canister', 'The canister burns and lifts you. Steer with A and D. You cannot act again until you land.'],
+      ['S + {special}', 'Reboot', 'Pulls everything in and switches off. Most hits do not move you. Then it starts up with a shock around you.'],
+    ],
+    tips: [
+      'Long Reach hits from far away, but it is slow to come back. Do not throw it out up close.',
+      'Use Reboot when you expect one hit. A grab still gets through.',
+      'Forward smash falls on its face. It is your strongest move and your slowest.',
+    ],
+  },
   opal: {
     style: 'Small, light and quick. Get in close, hit twice, and leave before the answer.',
     specials: [

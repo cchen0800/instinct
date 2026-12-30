@@ -27,7 +27,7 @@ await run(5);
 console.log(`four pictures drawn in ${Date.now() - t0} ms`);
 // JPEG: a PNG of the garden is too large for the browser connection, and the picture never arrives.
 const tmp = join(mkdtempSync(join(tmpdir(), 'instinct-pics-')), 'p.jpg');
-for (const id of process.argv[3]?.split(',') ?? ['blaze', 'vesper', 'wraith', 'talos', 'granite', 'opal']) {
+for (const id of process.argv[3]?.split(',') ?? ['blaze', 'vesper', 'wraith', 'talos', 'granite', 'opal', 'tango']) {
   await p.eval(`(() => { const s = app.scene; s.picks.me = s.picks.foe = '${id}'; s.stand(-1); })()`);
   await run(70);
   await wait(150);

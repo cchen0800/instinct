@@ -590,6 +590,24 @@ export class Renderer {
         ctx.stroke();
         break;
       }
+      case 'signal': {
+        // A radio wave: three arcs that open out as they travel, brightest in front.
+        const pal = p.owner.palette, ux = Math.sign(p.vx) || 1;
+        const fade = Math.min(1, p.age / 4, (d.life - p.age) / 14), turn = ux > 0 ? 0 : Math.PI;
+        ctx.lineCap = 'round';
+        for (let i = 0; i < 3; i++) {
+          const r = d.r * (0.62 + i * 0.5), open = 0.62 + 0.1 * Math.sin(p.age * 0.35 - i);
+          for (const [color, width, alpha] of [[pal.glow, 0.95, 0.28], [pal.light, 0.42, 0.95]] as const) {
+            ctx.globalAlpha = fade * alpha * (0.5 + i * 0.25);
+            ctx.strokeStyle = color;
+            ctx.lineWidth = d.r * width * 0.6;
+            ctx.beginPath();
+            ctx.arc(p.x - ux * d.r * 1.1, p.y, r, turn - open, turn + open);
+            ctx.stroke();
+          }
+        }
+        break;
+      }
       case 'pearl': {
         // A glazed ball: lit from above, warm in the shade, with one sharp highlight and a faint glow.
         const pal = p.owner.palette;

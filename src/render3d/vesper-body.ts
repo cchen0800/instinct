@@ -53,7 +53,7 @@ function metal(stops: Stops, y0: number, y1: number, rough: number, shine: numbe
 }
 
 /** Collects shapes for one moving part and joins those of one material into a single mesh. */
-class Kit {
+export class Kit {
   private bins = new Map<THREE.Material, THREE.BufferGeometry[]>();
   add(m: THREE.Material, g: THREE.BufferGeometry, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0): this {
     const q = g.index ? g.toNonIndexed() : g;
@@ -77,11 +77,11 @@ class Kit {
 }
 
 /** A turned part with crisp edges, from [radius, height] points listed from the bottom up. */
-const turned = (pts: [number, number][], n = 56) => toCreasedNormals(new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), n), 0.5);
-const rod = (r: number, len: number, r2 = r, n = 24) => new THREE.CylinderGeometry(r2, r, len, n);
-const box = (x: number, y: number, z: number, r = 0.08) => new RoundedBoxGeometry(x, y, z, 3, r);
+export const turned = (pts: [number, number][], n = 56) => toCreasedNormals(new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), n), 0.5);
+export const rod = (r: number, len: number, r2 = r, n = 24) => new THREE.CylinderGeometry(r2, r, len, n);
+export const box = (x: number, y: number, z: number, r = 0.08) => new RoundedBoxGeometry(x, y, z, 3, r);
 /** A round hub lying across the body, as at an elbow. */
-const HUB = Math.PI / 2;
+export const HUB = Math.PI / 2;
 
 export class VesperBody {
   readonly root = new THREE.Group();

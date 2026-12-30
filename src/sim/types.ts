@@ -201,7 +201,7 @@ export interface ProjectileDef {
   hit: Omit<HitboxDef, 'f' | 'bone' | 'along' | 'x' | 'y' | 'r'>;
   /** Hits before vanishing (default 1). */
   pierce?: number;
-  look: 'fireball' | 'laser' | 'rock' | 'wave' | 'spark' | 'blade' | 'bomb' | 'shell' | 'hoop' | 'pearl';
+  look: 'fireball' | 'laser' | 'rock' | 'wave' | 'spark' | 'blade' | 'bomb' | 'shell' | 'hoop' | 'pearl' | 'signal';
   color: string;
   /** Touching a fighter does nothing (bombs that only hurt when they explode). */
   noHit?: boolean;

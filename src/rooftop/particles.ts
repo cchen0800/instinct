@@ -1,5 +1,6 @@
 // Dust, sparks, chips and embers for the rooftop. One pool of flat squares drawn in one call and used
 // again and again. They only decorate: every one starts from an event the game already sent.
+import { BURN } from '../characters/tango.ts';
 import { shotStyle } from './attack-fx.ts';
 import * as THREE from 'three';
 import type { Match } from '../sim/match.ts';
@@ -287,6 +288,12 @@ export class Particles {
         // Cloth has no fire in it: a small pale puff of air behind the sleeve.
         const p = tr[tr.length - 1];
         this.add(0, p.x + (this.rnd() - 0.5) * 1.6, p.y + (this.rnd() - 0.5) * 1.6, { z: 2, vx: (this.rnd() - 0.5) * 0.2, vy: 0.03 + this.rnd() * 0.06, life: 9 + this.rnd() * 7, size: 1.5 + this.rnd(), grow: 0.12, r: 0.95, g: 0.88, b: 0.78, a: 0.3, drag: 0.9 });
+      } else if (cid === 'tango' && f.moveId === 'uspecial' && f.state === 'attack' && f.mf >= BURN[0] && f.mf <= BURN[1]) {
+        // The canister's exhaust: sparks and thin smoke straight down.
+        const x = f.x - f.facing * 3, y = f.y + 3;
+        this.add(3, x + (this.rnd() - 0.5) * 1.4, y - 2, { z: 1, vx: (this.rnd() - 0.5) * 0.3, vy: -0.5 - this.rnd() * 0.5, life: 9 + this.rnd() * 8, size: 1.1 + this.rnd(), r: 2.6, g: 1.0, b: 0.25, a: 0.7, drag: 0.92 });
+        this.add(0, x + (this.rnd() - 0.5) * 2, y - 3, { z: 0, vx: (this.rnd() - 0.5) * 0.25, vy: -0.25, life: 18 + this.rnd() * 14, size: 2 + this.rnd(), grow: 0.13, r: 0.75, g: 0.72, b: 0.68, a: 0.26, drag: 0.92 });
+        if (this.light.intensity < 150) this.flash(x, y, 150);
       } else if (cid !== 'opal' && tr.length > 1 && f.move?.trail) {
         const p = tr[tr.length - 1];
         for (let i = 0; i < 2; i++) this.add(3, p.x + (this.rnd() - 0.5) * 1.2, p.y + (this.rnd() - 0.5) * 1.2, { z: 3, vx: (this.rnd() - 0.5) * 0.25, vy: 0.06 + this.rnd() * 0.14, life: 9 + this.rnd() * 11, size: 1.1 + this.rnd() * 1.7, r: 2.1, g: 0.66, b: 0.13, a: 0.75, drag: 0.92 });

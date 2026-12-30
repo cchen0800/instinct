@@ -195,7 +195,10 @@ if (what === 'training') {
   // A spinning strike must never turn the body upside down.
   const low = await p.eval<number>(`(() => { const b = app.scene.battle, V = __rooftop.fx.light.position.constructor, [f] = b.m.fighters, h = __rooftop.actors[0].human; b.speed = 1; app.tick(); let low = 99, spins = 0; for (let j = 0; j < 6; j++) { f.x = 0; f.y = 45; f.vy = 0; f.go('air'); f.grounded = false; f.startMove('dair', b.m); for (let i = 0; i < 30; i++) { app.tick(); app.draw(); if (f.state === 'attack') { spins++; low = Math.min(low, h.bone.head.getWorldPosition(new V()).y - h.bone.pelvis.getWorldPosition(new V()).y); } } } return spins ? low : -99; })()`);
   say('a spinning strike stays upright', low > 2, `head at least ${low.toFixed(1)} above the hips`);
-  await tap('Escape'); await tap('ArrowUp', 2); await tap('Enter'); await wait(300);
+  // Move until the row is chosen: on a busy Mac a press can fall between two pictures.
+  await tap('Escape');
+  for (let i = 0; i < 9 && (await p.eval(`document.querySelector('#menu .sel')?.textContent`)) !== 'Main menu'; i++) await tap('ArrowUp');
+  await tap('Enter'); await wait(300);
   say('back to the main menu, with the panel gone', (await p.eval(`app.scene.at === 'start' && !document.querySelector('#drill').classList.contains('on') && !app.r.showBoxes`)) === true);
   await tap('Enter'); await wait(300);
   say('a normal fight still has a countdown and lives', (await p.eval(`!app.scene.training && app.scene.battle.m.phase === 'countdown' && app.scene.battle.m.fighters[0].stocks === 3`)) === true);

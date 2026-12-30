@@ -5,7 +5,9 @@ import { pace } from '../game/pace.ts';
 import * as THREE from 'three';
 import type { Camera } from '../render/camera.ts';
 import { FighterView } from '../render3d/fighter-view.ts';
+import { Figure } from '../render3d/figure.ts';
 import { OpalBody } from '../render3d/opal-body.ts';
+import { TangoBody } from '../render3d/tango-body.ts';
 import { VesperBody } from '../render3d/vesper-body.ts';
 import type { Fighter } from '../sim/fighter.ts';
 import type { Match } from '../sim/match.ts';
@@ -55,8 +57,8 @@ class Actor {
   readonly root = new THREE.Group();
   private human: HumanBody | null = null;
   private old: FighterView | null = null;
-  /** A body built in code, for VESPER and OPAL. */
-  private lamp: VesperBody | OpalBody | null = null;
+  /** A body built in code, for VESPER, OPAL and TANGO. */
+  private lamp: VesperBody | Figure | null = null;
   private blob: THREE.Mesh;
   readonly f: Fighter;
   lite = false;
@@ -72,12 +74,12 @@ class Actor {
 
   update(m: Match, t: number): void {
     const f = this.f;
-    // Blaze and the three custom fighters wear the new body once loaded. VESPER and OPAL have bodies of their own, built in code. Anyone else, or a failed load, keeps the original.
+    // Blaze and the three custom fighters wear the new body once loaded. VESPER, OPAL and TANGO have bodies of their own, built in code. Anyone else, or a failed load, keeps the original.
     if (f.char.id === 'vesper') {
       if (!this.lamp) this.root.add((this.lamp = new VesperBody(f, LAMP_BOOST[rooftop.city])).root);
-    } else if (f.char.id === 'opal') {
-      if (!this.lamp) this.root.add((this.lamp = new OpalBody(f)).root);
-      if (this.lamp instanceof OpalBody) this.lamp.live = true;
+    } else if (f.char.id === 'opal' || f.char.id === 'tango') {
+      if (!this.lamp) this.root.add((this.lamp = f.char.id === 'opal' ? new OpalBody(f) : new TangoBody(f)).root);
+      if (this.lamp instanceof Figure) this.lamp.live = true;
     } else {
       const state = humanState(f.char.id);
       if (state === 'ready') {
@@ -103,7 +105,7 @@ class Actor {
     if (this.old) this.old.update(t);
     if (this.lamp) {
       this.lamp.root.visible = seen;
-      if (this.lamp instanceof OpalBody) this.lamp.view = Math.atan2(this.lens[0] - f.x, this.lens[1]);
+      if (this.lamp instanceof Figure) this.lamp.view = Math.atan2(this.lens[0] - f.x, this.lens[1]);
       this.lamp.pulse = safe ? 0.5 + 0.5 * Math.sin(t * 0.16) : 0;
       if (seen) this.lamp.update(computeJoints(f.char.rig, f.ahead()), f.hitlag > 0 && f.pending ? WHITE : f.state === 'attack' && f.charging ? CHARGE : null, t);
       if (seen) this.lamp.root.position.x += rattle(f);
