@@ -35,21 +35,22 @@ import veilClothOrm from '../assets/rooftop/veil-cloth-orm.webp?url';
 import flareUrl from '../assets/rooftop/flare.glb?url';
 import { addFire, flareMaterials, swapColors } from './flare.ts';
 import glbUrl from '../assets/rooftop/blaze.glb?url';
-import browsUrl from '../assets/rooftop/brows.webp?url';
-import eyeUrl from '../assets/rooftop/eye.webp?url';
+import { faceSkin, wetEye } from './skin.ts';
+import browsUrl from '../assets/rooftop/brows-fine.webp?url';
+import eyeUrl from '../assets/rooftop/iris-a.webp?url';
 import gloveAUrl from '../assets/rooftop/gloves-ember.webp?url';
 import gloveBUrl from '../assets/rooftop/gloves-tide.webp?url';
 import hairAUrl from '../assets/rooftop/hair-ember.webp?url';
 import hairBUrl from '../assets/rooftop/hair-tide.webp?url';
 import shoeAUrl from '../assets/rooftop/shoes-ember.webp?url';
 import shoeBUrl from '../assets/rooftop/shoes-tide.webp?url';
-import skinAUrl from '../assets/rooftop/skin-a.webp?url';
-import skinBUrl from '../assets/rooftop/skin-b.webp?url';
-import skinNUrl from '../assets/rooftop/skin-normal.webp?url';
-import skinMUrl from '../assets/rooftop/skin-mask.webp?url';
+import skinAUrl from '../assets/rooftop/face-a.webp?url';
+import skinBUrl from '../assets/rooftop/face-b.webp?url';
+import skinNUrl from '../assets/rooftop/face-normal.webp?url';
+import skinMUrl from '../assets/rooftop/face-mask.webp?url';
 import lashUrl from '../assets/rooftop/lashes.webp?url';
 import teethUrl from '../assets/rooftop/teeth.webp?url';
-import eyeBUrl from '../assets/rooftop/eye-b.webp?url';
+import eyeBUrl from '../assets/rooftop/iris-b.webp?url';
 import suitAUrl from '../assets/rooftop/suit-ember.webp?url';
 import suitNUrl from '../assets/rooftop/suit-normal.webp?url';
 import suitOrmUrl from '../assets/rooftop/suit-orm.webp?url';
@@ -246,21 +247,15 @@ function materials(o: 'A' | 'B', plain = false): Record<string, THREE.MeshStanda
         outgoingLight += edge * ${rooftop.city === 'fantasy' ? 'mix(vec3(0.16, 0.15, 0.11), vec3(0.07, 0.10, 0.14), smoothstep(-0.35, 0.35, normal.x))' : city ? 'mix(vec3(0.04, 0.22, 0.29), vec3(0.32, 0.08, 0.15), smoothstep(-0.35, 0.35, normal.x))' : 'mix(vec3(0.95, 0.46, 0.20), vec3(0.30, 0.44, 0.80), smoothstep(-0.5, 0.35, normal.x))'} * (0.55 + 0.45 * max(normal.y, 0.0));
         ${rooftop.city === 'fantasy' ? '// Fill light for the fighters alone, so a face in the shade can still be read.\n        outgoingLight += diffuseColor.rgb * vec3(0.27, 0.25, 0.23) * (0.55 + 0.45 * clamp(dot(normal, normalize(vec3(-0.35, 0.35, 0.87))), 0.0, 1.0));' : ''}
         #include <opaque_fragment>`);
-      if (kind === 'eye') {
-        // The lids shade the ball: darkest at the rim and under the upper lid. The white is never pure white.
-        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vEye;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvEye = objectNormal;');
-        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vEye;')
-          .replace('#include <map_fragment>', `#include <map_fragment>
-            { vec3 e = normalize(vEye); float rim = smoothstep(0.98, 0.55, e.z); float lid = smoothstep(0.05, 0.42, e.y);
-              diffuseColor.rgb *= mix(vec3(1.0), vec3(0.40, 0.27, 0.24), max(rim * 0.8, lid * 0.75)); }`);
-      }
-      if (!city || kind === 'plain' || kind === 'eye') return;
+      if (kind === 'eye') wetEye(sh, rooftop.city === 'fantasy' ? 0.55 : 0.4);
+      if (kind === 'skin') faceSkin(sh, t.skinM);
+      if (!city || kind !== 'cloth') return;
       Object.assign(sh.uniforms, { uWeaveN: { value: fabric(denimN) }, uWeaveC: { value: fabric(denimC) }, uHideN: { value: fabric(hideN) } });
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
         uniform sampler2D uWeaveN, uWeaveC, uHideN; float gCav = 1.0;
         float hs(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
         float ns(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hs(i), hs(i + vec2(1, 0)), f.x), mix(hs(i + vec2(0, 1)), hs(i + vec2(1, 1)), f.x), f.y); }`);
-      if (kind === 'cloth') sh.fragmentShader = sh.fragmentShader
+      sh.fragmentShader = sh.fragmentShader
         // Jeans take the weave of scanned denim, the jacket the grain of scanned leather. Folds hold dirt and shadow.
         .replace('#include <map_fragment>', `#include <map_fragment>
           float jean = step(0.556, vMapUv.y) * step(vMapUv.x, 0.603);
@@ -271,20 +266,6 @@ function materials(o: 'A' | 'B', plain = false): Record<string, THREE.MeshStanda
           { vec3 d = mix(texture2D(uHideN, vNormalMapUv * 17.0).xyz, texture2D(uWeaveN, vNormalMapUv * 13.0).xyz, jean) * 2.0 - 1.0; normal = normalize(normal + tbn * vec3(d.xy * mix(0.75, 1.1, jean), 0.0)); }`)
         // Rain has soaked in: shoulders and the tops of folds shine.
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor * mix(1.18, 1.05, jean) - 0.15 * smoothstep(0.45, 0.75, ns(vMapUv * 26.0)) * (1.0 - jean), 0.36, 1.0);');
-      if (kind === 'skin') {
-        sh.uniforms.uMask = { value: t.skinM };
-        sh.fragmentShader = sh.fragmentShader
-          .replace('#include <common>', '#include <common>\nuniform sampler2D uMask; vec3 gMask; vec3 gSmooth;')
-          .replace('#include <normal_fragment_maps>', 'gSmooth = normal;\n#include <normal_fragment_maps>')
-          .replace('#include <map_fragment>', '#include <map_fragment>\ngMask = texture2D(uMask, vMapUv).rgb;')
-          .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(gMask.r, 0.2, 0.9);')
-          // Light enters skin and comes out nearby: shade begins softly, and its edge is red.
-          .replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );', `
-            { vec3 L0 = directLight.direction; float na = dot(gSmooth, L0), nb = dot(geometryNormal, L0); vec3 nl = vec3(mix(nb, na, 0.92), mix(nb, na, 0.62), mix(nb, na, 0.45)); vec3 w = vec3(0.48, 0.19, 0.11); vec3 soft = clamp((nl + w) / (1.0 + w), 0.0, 1.0); soft = soft * soft * (1.0 + 0.5 * w) ;
-              reflectedLight.directDiffuse += mix(clamp(nl, 0.0, 1.0), soft, 0.9) * directLight.color * BRDF_Lambert(material.diffuseColor); }`))
-          // Thin parts (ears, nostrils) glow a little when lit from behind.
-          .replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * vec3(0.050, 0.014, 0.008);\n#include <opaque_fragment>');
-      }
     };
     m.customProgramCacheKey = () => kind + plain;
     return m;
@@ -306,11 +287,15 @@ function materials(o: 'A' | 'B', plain = false): Record<string, THREE.MeshStanda
         uniform vec3 uRoot, uTip; varying float vLay, vLen; float hh(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }`)
       .replace('#include <map_fragment>', `
         { vec2 q = vMapUv * vec2(330.0, 470.0); vec2 id = floor(q); float r = hh(id), r2 = hh(id + 31.7); vec2 c = vec2(hh(id + 5.1), hh(id + 9.4)) * 0.5 + 0.25; float w = max(fwidth(q.x), fwidth(q.y));
-          float lock = hh(floor(q / 13.0 + 0.8 * vec2(sin(q.y * 0.11), sin(q.x * 0.09)))); float tuft = 0.5 + 0.5 * mix(hh(floor(q / 6.0)), lock, 0.6); float tall = (0.55 + 0.45 * r) * tuft * smoothstep(0.02, 0.25, vLen - 0.15 * r2); float rad = 0.46 * (1.0 - 0.65 * vLay / max(tall, 0.01));
+          float lock = hh(floor(q / 13.0 + 0.8 * vec2(sin(q.y * 0.11), sin(q.x * 0.09)))); float tuft = 0.5 + 0.5 * mix(hh(floor(q / 6.0)), lock, 0.6); float tall = (0.55 + 0.45 * r) * tuft * smoothstep(0.08, 0.40, vLen - 0.18 * r2); float rad = 0.46 * (1.0 - 0.65 * vLay / max(tall, 0.01));
           float hard = step(vLay, tall) * (1.0 - smoothstep(rad - w * 0.5, rad + w * 0.5, length(fract(q) - c)));
-          float far = 1.0 - smoothstep(0.55 * tuft, 0.95 * tuft, vLay); far *= smoothstep(0.12, 0.5, vLen) * 0.8 + 0.2; float a = mix(hard, far, smoothstep(0.55, 1.4, w)); if (a < 0.04) discard;
+          float far = 1.0 - smoothstep(0.55 * tuft, 0.95 * tuft, vLay); far *= smoothstep(0.12, 0.5, vLen) * 0.8 + 0.2; float a = mix(hard, far, smoothstep(0.55, 1.4, w));
+          // Seen edge-on, the layers would show as stripes. The outer ones thin out there.
+          a *= mix(1.0, smoothstep(0.02, 0.42, abs(dot(normalize(vNormal), normalize(vViewPosition)))), smoothstep(0.15, 0.6, vLay)); if (a < 0.04) discard;
           float clump = hh(floor(q / 9.0)); diffuseColor = vec4(mix(uRoot, uTip, vLay * vLay * (0.55 + 0.6 * r2)) * (0.45 + 0.6 * clump + 0.55 * lock) * mix(0.35, 1.15, vLay), a); }`)
-      .replace('#include <opaque_fragment>', `${rooftop.city === 'fantasy' ? `outgoingLight += diffuseColor.rgb * vec3(${o === 'A' ? '0.30, 0.28, 0.26' : '0.62, 0.56, 0.48'});` : ''}\n#include <opaque_fragment>`);
+      // Hair is too fine to flash white along the hairline.
+      .replace('#include <opaque_fragment>', `outgoingLight -= totalSpecular * ${o === 'A' ? '0.6' : '0.3'};
+        ${rooftop.city === 'fantasy' ? `outgoingLight += diffuseColor.rgb * vec3(${o === 'A' ? '0.30, 0.28, 0.26' : '0.62, 0.56, 0.48'});` : ''}\n#include <opaque_fragment>`);
   };
   scalp.customProgramCacheKey = () => 'scalp' + o;
   const hair = M({ map: t['hair' + o], roughness: 0.5, alphaTest: 0.3, alphaToCoverage: true, side: THREE.DoubleSide });
@@ -323,11 +308,11 @@ function materials(o: 'A' | 'B', plain = false): Record<string, THREE.MeshStanda
     shoes: M({ map: t['shoe' + o], roughness: 0.6 }),
     skin: M({ map: t['skin' + o], normalMap: t.skinN, normalScale: new THREE.Vector2(0.65, 0.65), roughness: 0.52 }, 'skin'),
     // Wet eyes: almost a mirror, a little dark, so the signs show in them as small bright points.
-    eyes: Object.assign(M({ map: t['eye' + o], color: rooftop.city === 'fantasy' ? 0xf4ebe4 : 0xb8b0ac, roughness: rooftop.city === 'fantasy' ? 0.12 : 0.04, envMapIntensity: rooftop.city === 'fantasy' ? 0.8 : 1.6 }, 'eye'), {}),
+    eyes: M({ map: t['eye' + o], color: rooftop.city === 'fantasy' ? 0xf4ebe4 : 0xb8b0ac, roughness: rooftop.city === 'fantasy' ? 0.10 : 0.05, envMapIntensity: rooftop.city === 'fantasy' ? 0.4 : rooftop.city === 'la' ? 0.7 : 1.2 }, 'eye'),
     lashes: M({ map: t.lashes, roughness: 0.7, alphaTest: 0.25, alphaToCoverage: true, side: THREE.DoubleSide }),
     teeth: M({ map: t.teeth, color: 0xd8c8b0, roughness: 0.55, envMapIntensity: 0.45 }),
     scalp,
-    brows: M({ map: t.brows, roughness: 0.8, transparent: true, depthWrite: false }),
+    brows: M({ map: t.brows, color: o === 'A' ? 0x3a271c : 0xd6ae78, roughness: 0.8, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }),
     hairA: hair,
     hairB: hair,
   };
