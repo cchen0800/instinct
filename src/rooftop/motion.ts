@@ -66,6 +66,13 @@ function weight(s: Fighter['state'], style: Style): number {
   }
 }
 
+/** How much wider than its footprints the open stride of a run is, at each end. The last two glide. */
+const OPEN: Record<Style, number> = { blaze: 2, flare: 1.8, cirrus: 1.1, veil: 0.8 };
+/** How quickly the body follows in the steps around a hit. */
+const SWING = 1.5;
+/** A missed grab keeps its clutch until this part of the move is over. */
+const GRAB_HELD = 0.78;
+
 export interface Foot { x: number; y: number; pitch: number }
 
 /**
@@ -95,7 +102,7 @@ export class Gait {
       return { len, ground: Math.min(0.56 * len, 6.5) };
     }
     if (this.style === 'cirrus') {
-      const len = 9.5 + 19.0 * Math.min(2, Math.abs(this.speed));
+      const len = 10 + 22 * Math.min(2, Math.abs(this.speed)); // 28 pictures for two steps, as Snake
       return { len, ground: Math.min(0.58 * len, 7.2) };
     }
     if (this.style === 'veil') {
@@ -146,7 +153,13 @@ export class Gait {
     // The foot trails for a moment after it leaves the ground, and reaches a little past where it will land.
     const m = -0.24 * (len - ground);
     const s2 = s * s, s3 = s2 * s;
-    const x = mid + (2 * s3 - 3 * s2 + 1) * (-ground / 2) + (s3 - 2 * s2 + s) * m + (3 * s2 - 2 * s3) * (ground / 2) + (s3 - s2) * m;
+    const easy = mid + (2 * s3 - 3 * s2 + 1) * (-ground / 2) + (s3 - 2 * s2 + s) * m + (3 * s2 - 2 * s3) * (ground / 2) + (s3 - s2) * m;
+    // In a run the legs snap past each other while one foot is down, then hold a wide open stride in the air:
+    // about 7 of the 11 or 12 pictures of each step in Smash Ultimate (docs/smash-motion.md).
+    const pass = clamp((s - 0.28) / 0.44, 0, 1);
+    const open = clamp(Math.min(s, 1 - s) / 0.24, 0, 1);
+    const wide = OPEN[this.style] * open * open * (3 - 2 * open);
+    const x = easy + (mid + (2 * pass * pass * (3 - 2 * pass) - 1) * (ground / 2 + wide) - easy) * k;
     const liftMul = this.style === 'veil' ? (0.42 + 0.20 * k) : this.style === 'cirrus' ? 0.52 : this.style === 'flare' ? 0.78 : 1.0;
     const y = (0.9 + 2.9 * k) * liftMul * Math.sin(Math.PI * s ** 0.8) ** 1.15;
     const back = -(26 + 14 * k) * (this.style === 'flare' ? 1.18 : this.style === 'cirrus' ? 1.3 : 1.0);
@@ -156,7 +169,9 @@ export class Gait {
 
   /** Arms and shoulders go against the legs: 1 = the near leg is forward, -1 = the far one is. */
   get swing(): number {
-    return Math.cos((this.phase - 0.04) * Math.PI * 2);
+    const c = Math.cos((this.phase - 0.04) * Math.PI * 2);
+    // Running arms are held at each end of the swing, as the legs are.
+    return c + (c * (1.5 - 0.5 * c * c) - c) * this.run;
   }
   /** Rise and fall of the hips, twice a stride: lowest on the planted leg, highest between steps. */
   get bob(): number {
@@ -278,9 +293,17 @@ export class Motion {
       }
       this.strike = end > 0 && f.mf > end + 2 ? 2 : 1;
       if (this.strike === 2) this.w = 0.4;
-      // The game holds the pose of the blow for a while. Here the body starts back to its guard at once,
-      // and arrives as the move ends.
-      if (f.grounded && end > 0) back = clamp((f.mf - end - 2) / Math.max(6, f.move.len - end - 2), 0, 1);
+      // The swing itself takes about three steps, and the whole body is there on the step that hits.
+      if (!f.charging && f.move.hit.some((h) => f.mf >= h.f[0] - 3 && f.mf <= h.f[0] + 2)) this.w = Math.max(this.w, SWING);
+      // The finished blow is held, then the body comes back to its guard and arrives as the move ends.
+      if (f.grounded && end > 0) {
+        const len = f.move.len;
+        const grab = /[gG]rab$/.test(f.moveId);
+        // The hands snap shut within three steps, whether they caught anything or not.
+        if (grab && f.mf > end && f.mf < end + 8) this.w = 1.1;
+        const from = grab ? len * GRAB_HELD : end + 2;
+        back = clamp(((grab ? f.mf : f.heldFrame()) - from) / Math.max(4, len - from), 0, 1);
+      }
     }
     this.gait.step(f, this.snap, this.steps);
     this.held = keyPose(f, this.style, this.landed, this.hard, this.gait.on);

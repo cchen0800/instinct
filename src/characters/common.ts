@@ -111,14 +111,19 @@ export function standardGrabs(r: RigDef, t: GrabTiming = { grab: [6, 35], dash: 
   const b = body(r);
   const reachK = t.reach ?? 1;
   const st = stancePose(r);
+  // One arm swings back, both snap out on the frame that grabs, then the hands close on the chest and stay there,
+  // feet wide, for most of the miss. Timed against Smash Ultimate (docs/smash-motion.md).
   const grabAnim = (lean: number, hipX: number, len: number, start: number): AnimDef => {
     const hip: [number, number] = [hipX, b.hs * 0.84];
+    const sh = b.sh(b.hs * 0.88);
     return {
       keys: [
         { f: 0, p: st },
-        { f: start - 3, p: { hip: [0.2, b.hs * 0.88], torso: lean * 0.5, armN: [b.A * 0.4, b.sh(b.hs) - b.A * 0.5], armF: [b.A * 0.3, b.sh(b.hs) - b.A * 0.4], legN: [b.L * 0.4, 0], legF: [-b.L * 0.32, 0] }, e: 'out' },
+        { f: Math.max(2, start - 4), p: { hip: [-0.3, b.hs * 0.86], torso: lean * 0.2, armN: [-b.A * 0.5, sh + b.A * 0.2], armF: [b.A * 0.3, sh - b.A * 0.45], legN: [b.L * 0.4, 0], legF: [-b.L * 0.34, 0], face: 'focus' }, e: 'out' },
         { f: start, p: { hip, torso: lean, armN: reach(r, hip, lean, -lean * 0.6, 1.06 * reachK), armF: reach(r, hip, lean, -lean * 0.6 + 6, 1.04 * reachK, 'F'), legN: [b.L * 0.58, 0], legF: [-b.L * 0.36, 0], face: 'focus' }, e: 'out' },
-        { f: start + 7, p: { face: 'focus' } },
+        { f: start + 2, p: { face: 'focus' } },
+        { f: start + 4, p: { torso: lean * 0.75, armN: [b.A * 0.5, sh - b.A * 0.42], armF: [b.A * 0.42, sh - b.A * 0.3] }, e: 'out' },
+        { f: Math.round(len * 0.78), p: { torso: lean * 0.7, face: 'focus' } },
         { f: len, p: st, e: 'inOut' },
       ],
     };

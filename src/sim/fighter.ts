@@ -37,6 +37,8 @@ type Btn = 'attack' | 'special' | 'jump' | 'shield' | 'grab' | 'taunt' | 'smash'
 const LATE_AIM = 3;
 /** How far ahead of the fight a wind-up is drawn on the lifelike maps, in frames. */
 const LEAD = 2.5;
+/** The part of the way back from a finished blow in which it is still held, on the lifelike maps. */
+const BLOW_HELD = 0.36;
 const BUTTONS: readonly Btn[] = ['attack', 'special', 'jump', 'shield', 'grab', 'taunt'];
 
 export type StickDir = 'neutral' | 'up' | 'down' | 'fwd' | 'back';
@@ -2374,14 +2376,32 @@ export class Fighter {
   /**
    * For drawing only: the pose to show while a move winds up, up to LEAD frames ahead, so that a key press shows
    * at once. The lead shrinks to nothing by the first hit or the charge, so hits still land where they are drawn.
+   * After the last hit of a blow on the ground the finished pose is held (heldFrame).
    */
   ahead(): PoseN {
     const mv = this.move;
     if (this.state !== 'attack' || !mv || this.charging || this.hitlag > 0) return this.display;
+    const held = this.heldFrame();
+    if (held !== this.mf) return sampleAnim(this.compiled(mv.anim), held);
     const end = Math.min(8, mv.charge?.f ?? 8, ...mv.hit.map((h) => h.f[0]));
     if (this.mf >= end) return this.display;
     const pose = sampleAnim(this.compiled(mv.anim), this.mf + LEAD * (1 - this.mf / end));
     return this.blendFrom && this.blendT < this.blendLen ? blendPose(this.blendFrom, pose, ease('out', this.blendT / this.blendLen), false) : pose;
+  }
+
+  /**
+   * For drawing only: the frame of the move to show. In Smash a finished blow is held, almost still, for about
+   * a third of the way back or longer, and only then does the body return (docs/smash-motion.md). So the frame waits
+   * just after the last hit, then runs faster to arrive as the move ends.
+   */
+  heldFrame(): number {
+    const mv = this.move;
+    if (!mv || mv.air || !this.grounded || !/^(jab|[fud]tilt|[fud]smash)/.test(this.moveId) || !mv.hit.length) return this.mf;
+    // A sound late in the move marks a blow without a hit circle of its own, such as WRAITH's mortar.
+    const last = Math.max(...mv.hit.map((h) => h.f[1]), ...(mv.sfx ?? []).map((x) => x[0])) + 1;
+    if (this.mf <= last || this.mf >= mv.len) return this.mf;
+    const until = last + (mv.len - last) * BLOW_HELD;
+    return this.mf <= until ? last : last + ((this.mf - until) * (mv.len - last)) / (mv.len - until);
   }
 
   // ------------------------------------------------------------ hitboxes and hurtboxes

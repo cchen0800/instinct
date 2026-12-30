@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { chrome } from './chrome.ts';
 const [out, only = '', char = 'blaze', extra = ''] = process.argv.slice(2);
 /** [step, key, down?] from standing. Steps before 0 are not drawn. */
-const ACTIONS: Record<string, { keys: [number, string, boolean][]; n: number; every?: number; near?: number }> = {
+const ACTIONS: Record<string, { keys: [number, string, boolean][]; n: number; every?: number; near?: number; x?: number }> = {
   dash: { keys: [[2, 'KeyD', true]], n: 35 },
   turn: { keys: [[-5, 'KeyD', true], [2, 'KeyD', false], [2, 'KeyA', true]], n: 35 },
   runturn: { keys: [[-40, 'KeyD', true], [2, 'KeyD', false], [2, 'KeyA', true]], n: 35 },
@@ -17,6 +17,10 @@ const ACTIONS: Record<string, { keys: [number, string, boolean][]; n: number; ev
   jab: { keys: [[2, 'ArrowRight', true], [2, 'ArrowLeft', true], [4, 'ArrowRight', false], [4, 'ArrowLeft', false]], n: 30 },
   smash: { keys: [[2, 'ArrowUp', true], [4, 'ArrowUp', false]], n: 60 },
   upsmash: { keys: [[2, 'KeyW', true], [2, 'ArrowUp', true], [4, 'ArrowUp', false], [4, 'KeyW', false]], n: 50 },
+  downsmash: { keys: [[2, 'KeyS', true], [2, 'ArrowUp', true], [4, 'ArrowUp', false], [4, 'KeyS', false]], n: 50 },
+  grab: { keys: [[2, 'KeyE', true], [4, 'KeyE', false]], n: 42 },
+  dashgrab: { keys: [[-14, 'KeyD', true], [2, 'KeyE', true], [4, 'KeyE', false], [4, 'KeyD', false]], n: 49 },
+  run: { keys: [[-28, 'KeyD', true]], n: 35, x: -58 },
   hit: { keys: [[2, 'ArrowUp', true], [4, 'ArrowUp', false]], n: 63, near: 11 },
   lighthit: { keys: [[2, 'ArrowRight', true], [4, 'ArrowRight', false]], n: 35, near: 10 },
   nair: { keys: [[-8, 'Space', true], [2, 'ArrowUp', true], [4, 'ArrowUp', false]], n: 50 },
@@ -32,7 +36,7 @@ for (const name of only ? only.split(',') : Object.keys(ACTIONS)) {
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   const from = Math.min(0, ...a.keys.map((k) => k[0]));
-  await p.eval(`(() => { const [f, foe] = app.scene.battle.m.fighters; let g = 0; while ((f.state !== 'idle' || g < 70) && g++ < 400) { f.x = -30; foe.x = ${a.near ? -30 + a.near : 40}; foe.percent = ${a.near ? 40 : 0}; f.percent = 0; f.facing = 1; app.tick(); app.draw(); } })()`);
+  await p.eval(`(() => { const [f, foe] = app.scene.battle.m.fighters; let g = 0; while ((f.state !== 'idle' || g < 70) && g++ < 400) { f.x = ${a.x ?? -30}; foe.x = ${a.near ? -30 + a.near : -64}; foe.percent = ${a.near ? 40 : 0}; f.percent = 0; f.facing = 1; app.tick(); app.draw(); } })()`);
   let n = 0;
   const log: string[] = [];
   for (let i = from; i < a.n; i++) {
@@ -41,7 +45,7 @@ for (const name of only ? only.split(',') : Object.keys(ACTIONS)) {
     if (i < 0 || i % (a.every ?? 1)) continue;
     log.push(`${i}:${at.st}`);
     const h = 26 * at.s, w = (h * 4) / 3;
-    const r = await p.send('Page.captureScreenshot', { format: 'jpeg', quality: 85, clip: { x: Math.max(0, Math.min(1280 - w, at.x - w / 2)), y: Math.max(0, Math.min(720 - h, at.y - h * 0.82)), width: w, height: h, scale: 280 / w } });
+    const r = await p.send('Page.captureScreenshot', { format: 'jpeg', quality: 85, clip: { x: Math.max(0, Math.min(1280 - w, at.x - w * 0.5)), y: Math.max(0, Math.min(720 - h, at.y - h * 0.82)), width: w, height: h, scale: 280 / w } });
     (await import('node:fs')).writeFileSync(`${dir}/${String(n++).padStart(3, '0')}.jpg`, Buffer.from(r.data, 'base64'));
   }
   for (const [, code] of a.keys) await p.eval(`window.dispatchEvent(new KeyboardEvent('keyup', { code: '${code}' }))`);
