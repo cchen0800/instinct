@@ -54,10 +54,10 @@ export class TitleScene implements Scene {
     // The feet reach a little under the point a fighter stands on, so the line sits under them.
     const line = Math.round(floor + px * 1.4);
     rule(ctx, x0, line, W - m, line);
-    // A small number and name under each fighter.
+    // The name under each fighter.
     ROSTER.forEach((c, i) => {
       const x = x0 + gap * (i + 0.5);
-      label(ctx, `${num(i + 1)}  ${c.name}`, x, line + 22 * s, L, UI.faint, 'center');
+      label(ctx, c.name, x, line + 22 * s, L, UI.faint, 'center');
     });
 
     // The words: a modest block in the lower left.

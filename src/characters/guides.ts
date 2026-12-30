@@ -82,6 +82,20 @@ export const GUIDES: Record<string, Guide> = {
       'Forward smash is slow and strong. Save it for a missed attack.',
     ],
   },
+  opal: {
+    style: 'Small, light and quick. Get in close, hit twice, and leave before the answer.',
+    specials: [
+      ['{special}', 'Pearl', 'A slow pearl that drifts forward and stays in the way. One at a time.'],
+      ['A or D + {special}', 'Tumbleball', 'Rolls forward as a ball. In the air it carries you back to the stage.'],
+      ['W + {special}', 'Jack-in-the-Box', 'Squashes down, then springs up head first. Steer with A and D.'],
+      ['S + {special}', 'Shy', 'Hides in the hood. If a hit comes in that moment, OPAL springs open and hits back harder.'],
+    ],
+    tips: [
+      'You are the lightest fighter, so you fly far. Move more than you block.',
+      'Throw a pearl, then follow it in.',
+      'Forward smash is a headbutt. It is strong but short, so step in first.',
+    ],
+  },
   kestrel: {
     style: 'A swordswoman. Long reach, and the tip of the blade hits hardest.',
     specials: [

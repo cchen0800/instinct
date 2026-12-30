@@ -283,7 +283,11 @@ export class Particles {
         this.add(0, p.x + (this.rnd() - 0.5) * 1.8, p.y + (this.rnd() - 0.5) * 1.8, { z: 2, vx: (this.rnd() - 0.5) * 0.2, vy: 0.04 + this.rnd() * 0.1, life: 16 + this.rnd() * 14, size: 2.4 + this.rnd() * 1.8, grow: 0.1, r: 0.05, g: 0.02, b: 0.1, a: 0.65, drag: 0.92 });
         this.add(3, p.x + (this.rnd() - 0.5) * 1.5, p.y + (this.rnd() - 0.5) * 1.5, { z: 3, vx: (this.rnd() - 0.5) * 0.3, vy: 0.08 + this.rnd() * 0.14, life: 9 + this.rnd() * 10, size: 1.0 + this.rnd() * 1.3, r: 1.7, g: 0.38, b: 3.4, a: 0.72, drag: 0.92 });
         if (this.light.intensity < 150) this.flash(p.x, p.y, 150, 0.56, 0.16, 1.0);
-      } else if (tr.length > 1 && f.move?.trail) {
+      } else if (cid === 'opal' && f.state === 'attack' && tr.length > 1 && f.mf <= (f.move?.trail?.f[1] ?? 0) + 2) {
+        // Cloth has no fire in it: a small pale puff of air behind the sleeve.
+        const p = tr[tr.length - 1];
+        this.add(0, p.x + (this.rnd() - 0.5) * 1.6, p.y + (this.rnd() - 0.5) * 1.6, { z: 2, vx: (this.rnd() - 0.5) * 0.2, vy: 0.03 + this.rnd() * 0.06, life: 9 + this.rnd() * 7, size: 1.5 + this.rnd(), grow: 0.12, r: 0.95, g: 0.88, b: 0.78, a: 0.3, drag: 0.9 });
+      } else if (cid !== 'opal' && tr.length > 1 && f.move?.trail) {
         const p = tr[tr.length - 1];
         for (let i = 0; i < 2; i++) this.add(3, p.x + (this.rnd() - 0.5) * 1.2, p.y + (this.rnd() - 0.5) * 1.2, { z: 3, vx: (this.rnd() - 0.5) * 0.25, vy: 0.06 + this.rnd() * 0.14, life: 9 + this.rnd() * 11, size: 1.1 + this.rnd() * 1.7, r: 2.1, g: 0.66, b: 0.13, a: 0.75, drag: 0.92 });
         if (this.light.intensity < 130) this.flash(p.x, p.y, 130);

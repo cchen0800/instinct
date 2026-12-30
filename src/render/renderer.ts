@@ -590,6 +590,33 @@ export class Renderer {
         ctx.stroke();
         break;
       }
+      case 'pearl': {
+        // A glazed ball: lit from above, warm in the shade, with one sharp highlight and a faint glow.
+        const pal = p.owner.palette;
+        const fade = Math.min(1, (d.life - p.age) / 12);
+        ctx.globalAlpha = fade;
+        const halo = ctx.createRadialGradient(p.x, p.y, d.r * 0.7, p.x, p.y, d.r * 2);
+        halo.addColorStop(0, `${pal.glow}66`);
+        halo.addColorStop(1, `${pal.glow}00`);
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, d.r * 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalCompositeOperation = 'source-over';
+        const g = ctx.createRadialGradient(p.x - d.r * 0.35, p.y + d.r * 0.45, d.r * 0.1, p.x, p.y, d.r);
+        g.addColorStop(0, pal.light);
+        g.addColorStop(0.55, pal.main);
+        g.addColorStop(1, pal.accent);
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, d.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.85)';
+        ctx.beginPath();
+        ctx.ellipse(p.x - d.r * 0.36, p.y + d.r * 0.46, d.r * 0.2, d.r * 0.13, -0.6, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
       case 'rock': {
         ctx.globalCompositeOperation = 'source-over';
         ctx.fillStyle = d.color;

@@ -3,7 +3,7 @@ import type { Match } from '../sim/match.ts';
 import { clamp, lerp } from '../sim/math.ts';
 
 /** The close-ups before the bell: how high the middle of the picture is, and how much height it shows. */
-const FACE: Record<string, [number, number]> = { blaze: [10.9, 8.2], vesper: [12, 9.4], wraith: [14.2, 10.6], talos: [13.4, 10], granite: [13.2, 9] };
+const FACE: Record<string, [number, number]> = { blaze: [10.9, 8.2], vesper: [12, 9.4], opal: [9.6, 8.6], wraith: [14.2, 10.6], talos: [13.4, 10], granite: [13.2, 9] };
 
 export class Camera {
   x = 0;

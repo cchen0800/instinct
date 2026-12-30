@@ -205,6 +205,12 @@ Chris asked for "faces hyper-realistic, even more realistic with shading texture
 
 With the normal limit all three maps held 60 a second before and after, with no late pictures in 6 seconds. The last color changes came after these runs.
 
+## OPAL
+
+OPAL has no model or picture files. The body is built in code (`src/render3d/opal-body.ts`). Its look follows a picture Chris pasted on 2026-12-29: a round cream hood with a smile-shaped opening, a peach face with two black eyes, a bell gown and bell sleeves. The picture carried an "AI modified" label and no artist's name. Check who made it before showing the game in public.
+
+`docs/rooftop/opal.jpg` shows OPAL standing, rolling and striking on the three maps. In 24 CPU games at level 9 against each fighter, OPAL won 11 against BLAZE, 15 against WRAITH, GRANITE and VESPER, 6 against KESTREL, 22 against HARRIER and 23 against TALOS.
+
 ## Rebuild the fighter
 
 1. Put the source files in `assets/models/mh/` (git ignores this folder). The copies used on 2026-12-24 are there on this Mac.

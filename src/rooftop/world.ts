@@ -5,6 +5,7 @@ import { pace } from '../game/pace.ts';
 import * as THREE from 'three';
 import type { Camera } from '../render/camera.ts';
 import { FighterView } from '../render3d/fighter-view.ts';
+import { OpalBody } from '../render3d/opal-body.ts';
 import { VesperBody } from '../render3d/vesper-body.ts';
 import type { Fighter } from '../sim/fighter.ts';
 import type { Match } from '../sim/match.ts';
@@ -54,10 +55,13 @@ class Actor {
   readonly root = new THREE.Group();
   private human: HumanBody | null = null;
   private old: FighterView | null = null;
-  private lamp: VesperBody | null = null;
+  /** A body built in code, for VESPER and OPAL. */
+  private lamp: VesperBody | OpalBody | null = null;
   private blob: THREE.Mesh;
   readonly f: Fighter;
   lite = false;
+  /** Where the lens is: across, and how far away. */
+  lens: [number, number] = [0, 100];
 
   constructor(f: Fighter, blobTex: THREE.Texture) {
     this.f = f;
@@ -68,9 +72,11 @@ class Actor {
 
   update(m: Match, t: number): void {
     const f = this.f;
-    // Blaze and the three custom fighters wear the new body once loaded. Vesper has its own lamp body. Anyone else, or a failed load, keeps the original.
+    // Blaze and the three custom fighters wear the new body once loaded. VESPER and OPAL have bodies of their own, built in code. Anyone else, or a failed load, keeps the original.
     if (f.char.id === 'vesper') {
       if (!this.lamp) this.root.add((this.lamp = new VesperBody(f, LAMP_BOOST[rooftop.city])).root);
+    } else if (f.char.id === 'opal') {
+      if (!this.lamp) this.root.add((this.lamp = new OpalBody(f)).root);
     } else {
       const state = humanState(f.char.id);
       if (state === 'ready') {
@@ -96,6 +102,7 @@ class Actor {
     if (this.old) this.old.update(t);
     if (this.lamp) {
       this.lamp.root.visible = seen;
+      if (this.lamp instanceof OpalBody) this.lamp.view = Math.atan2(this.lens[0] - f.x, this.lens[1]);
       this.lamp.pulse = safe ? 0.5 + 0.5 * Math.sin(t * 0.16) : 0;
       if (seen) this.lamp.update(computeJoints(f.char.rig, f.ahead()), f.hitlag > 0 && f.pending ? WHITE : f.state === 'attack' && f.charging ? CHARGE : null, t);
       if (seen) this.lamp.root.position.x += rattle(f);
@@ -411,6 +418,7 @@ export class RooftopWorld {
     if (this.match !== m) this.setMatch(m);
     for (const a of this.actors) {
       a.lite = this.lite;
+      a.lens = [this.cam.position.x, this.cam.position.z];
       a.update(m, t);
       a.keep();
     }
@@ -514,6 +522,7 @@ export class RooftopWorld {
     this.neon?.update(m, t, c);
     for (const a of this.actors) {
       a.lite = this.lite;
+      a.lens = [this.cam.position.x, this.cam.position.z];
       if (k === null) {
         a.update(m, t);
         a.drape();
