@@ -18,7 +18,7 @@ class Follow {
     this.v = v;
   }
   /** w: how quickly it follows. 0.2 settles in about 20 steps, 0.9 in about 4. fresh: a new motion has just begun. */
-  step(to: number, w: number, fresh: boolean, swing = false): void {
+  step(to: number, w: number, fresh: boolean, swing = false, steady = false): void {
     if (swing) {
       // Loose: it goes a little past the target and swings back, as a body does after a hard punch.
       const z = 0.5;
@@ -35,7 +35,9 @@ class Follow {
     const tv = fresh ? 0 : (to - this.last) * 0.6;
     this.last = to;
     const e = this.x - to + tv;
-    const v = this.v - tv;
+    let v = this.v - tv;
+    // Steady: speed left over from a quicker motion must not carry it past the target, or far away from it.
+    if (steady) v = e > 0 ? clamp(v, -w * e, 0.5 * w * e) : clamp(v, 0.5 * w * e, -w * e);
     const k = Math.exp(-w);
     const c = v + w * e;
     this.x = to + (e + c) * k;
@@ -213,6 +215,8 @@ export class Motion {
   heavy = 0;
   moveId = '';
   readonly gait: Gait;
+  /** No part may overshoot (OPAL's sleeves, which have no elbow to stop them). */
+  steady = false;
   /** The bold pose of this step, if there is one (keys.ts), and how much of the body follows it. */
   held: Held | null = null;
   /** Steps since the feet touched down, and how fast the fall was, 0 to 1. */
@@ -353,7 +357,7 @@ export class Motion {
     let a = this.all.get(name);
     if (!a) this.all.set(name, (a = new Follow()));
     if (this.snap) a.set(target);
-    for (let i = 0; i < this.steps; i++) a.step(target, this.w * scale, this.fresh && i === 0, swing);
+    for (let i = 0; i < this.steps; i++) a.step(target, this.w * scale, this.fresh && i === 0, swing, this.steady);
     return a.x;
   }
 

@@ -77,6 +77,7 @@ class Actor {
       if (!this.lamp) this.root.add((this.lamp = new VesperBody(f, LAMP_BOOST[rooftop.city])).root);
     } else if (f.char.id === 'opal') {
       if (!this.lamp) this.root.add((this.lamp = new OpalBody(f)).root);
+      if (this.lamp instanceof OpalBody) this.lamp.live = true;
     } else {
       const state = humanState(f.char.id);
       if (state === 'ready') {

@@ -1,13 +1,19 @@
 // OPAL's body, in both looks of the game: a small figure in one smooth piece, like a glazed clay toy. A round
 // hood with a smile-shaped opening, a peach face set back in its shade, a bell gown, two long bell sleeves
 // and stub feet. The gown and the sleeves are soft: they bend and swing behind the movement.
+//
+// Nothing here copies the game's skeleton directly. Every part follows it with weight (Motion, the same as the
+// lifelike bodies), because a direct copy shook. tools/rooftop/shake.ts measures that.
 import * as THREE from 'three';
+import { thrown } from '../rooftop/keys.ts';
+import { Motion } from '../rooftop/motion.ts';
 import type { Fighter } from '../sim/fighter.ts';
-import type { Joints, Pt } from '../sim/rig.ts';
+import { type Joints, type PoseN, computeJoints } from '../sim/rig.ts';
 
 const mix = THREE.MathUtils.lerp;
 const clamp = THREE.MathUtils.clamp;
 const step = THREE.MathUtils.smoothstep;
+const DEG = Math.PI / 180;
 /** Radius of the hood, and the length from hip to neck, as in the fighter's skeleton. */
 const R = 3.1;
 const TORSO = 5;
@@ -121,7 +127,16 @@ interface Soft { mesh: THREE.Mesh; at: Float32Array; normal: Float32Array }
 export class OpalBody {
   readonly root = new THREE.Group();
   f: Fighter;
+  /** Turns left and right. Inside it, `tip` flips the body over and `figure` holds the parts. */
   private yaw = new THREE.Group();
+  private tip = new THREE.Group();
+  private figure = new THREE.Group();
+  private mo: Motion;
+  private flat: PoseN = {} as PoseN;
+  private j = {} as Joints;
+  /** Set by whoever draws a moving fighter. A single picture of a pose takes the pose as it is. */
+  live = false;
+  private stills = 0;
   private head = new THREE.Group();
   private body = new THREE.Group();
   private eyes: THREE.Group[] = [];
@@ -134,8 +149,14 @@ export class OpalBody {
   private bends: THREE.Object3D[][] = [0, 1].map(() => [0, 1, 2].map(() => new THREE.Object3D()));
   private mats: THREE.MeshPhysicalMaterial[] = [];
   private texture: THREE.Texture;
-  private placed = false;
   private turn = 0;
+  private turnV = 0;
+  private outV = 0;
+  /** Place in the stride, 0 to 1, driven by the ground really covered. */
+  private stride = 0;
+  private half = 1;
+  private lastWide = 1;
+  private eye = 0;
   private out = AT_EASE;
   /** 0 to 1: gown, sleeves and feet drawn into the hood, which rolls along as a ball. */
   private ball = 0;
@@ -154,6 +175,8 @@ export class OpalBody {
 
   constructor(f: Fighter) {
     this.f = f;
+    this.mo = new Motion(f);
+    this.mo.steady = true;
     const p = f.palette;
     const glaze = (color: string, side: THREE.Side = THREE.FrontSide) => {
       const m = new THREE.MeshPhysicalMaterial({ color, roughness: 0.52, metalness: 0, clearcoat: 0.22, clearcoatRoughness: 0.42, sheen: 0.35, sheenRoughness: 0.6, sheenColor: new THREE.Color(p.light), vertexColors: true, side });
@@ -172,6 +195,8 @@ export class OpalBody {
       return x;
     };
     this.root.add(this.yaw);
+    this.yaw.add(this.tip);
+    this.tip.add(this.figure);
 
     // ---------------------------------------------------------------- the hood and the face in its shade
     const edge = opening(220);
@@ -224,7 +249,7 @@ export class OpalBody {
       const s = this.soft(mesh(g, soft));
       s.mesh.frustumCulled = false;
       this.sleeves.push(s);
-      this.yaw.add(s.mesh);
+      this.figure.add(s.mesh);
     }
 
     // ---------------------------------------------------------------- stub feet
@@ -233,10 +258,10 @@ export class OpalBody {
       const x = mesh(i ? foot.clone() : foot, cream);
       x.scale.x = 1.12;
       this.feet.push(x);
-      this.yaw.add(x);
+      this.figure.add(x);
     }
-    this.yaw.add(this.body, this.head);
-    this.parts = [this.root, this.yaw, this.body, this.head, ...this.eyes, ...this.feet, this.swing, ...this.bends.flat()];
+    this.figure.add(this.body, this.head);
+    this.parts = [this.root, this.yaw, this.tip, this.figure, this.body, this.head, ...this.eyes, ...this.feet, this.swing, ...this.bends.flat()];
   }
 
   private soft(mesh: THREE.Mesh): Soft {
@@ -255,94 +280,141 @@ export class OpalBody {
     return this.head.getWorldPosition(out);
   }
 
-  update(j: Joints, tint: THREE.Color | null, t: number): void {
-    const f = this.f;
-    this.root.position.set(f.x, f.y, 0);
-    // It turns around on the spot instead of flipping. The pieces are placed facing right, and the turn does the rest.
-    const want = f.facing > 0 ? 0 : Math.PI;
-    const first = !this.placed;
-    if (first) this.turn = want;
-    this.placed = true;
+  update(_: Joints, tint: THREE.Color | null, t: number): void {
+    const f = this.f, rig = f.char.rig, mo = this.mo;
+    const pose = this.live ? f.ahead() : f.display;
+    mo.begin(f, this.live ? t : (this.stills += 100), null);
+    const steps = Math.max(0, mo.advance), first = mo.advance < 0;
+    // The pose with no flip and no squash. Those are put on the whole body below.
+    const j = computeJoints(rig, Object.assign(this.flat, pose, { rot: 0, sx: 1, sy: 1 }), this.j);
     const mv = f.state === 'attack' ? f.moveId : '';
+    this.root.position.set(f.x, f.y, 0);
+
+    // ---- turning. It turns around on the spot. A spring carries it, so a change of mind half way shows no jump.
+    const want = f.facing > 0 ? 0 : Math.PI;
+    if (first) { this.turn = want; this.turnV = 0; }
+    const spring = (x: number, v: number, to: number, w: number): [number, number] => {
+      const k = Math.exp(-w), c = v + w * (x - to);
+      return [to + (x - to + c) * k, (v - c * w) * k];
+    };
+    // At ease it stands turned to the viewer, face in full view. In a strike it turns side-on, so sleeve and head
+    // are drawn where they hit. It comes back slowly: turning in and out on every step looked like shaking.
+    const ease = mv ? STRIKING : /^(run|dash)$/.test(f.state) ? 0.86 : AT_EASE;
+    if (first) { this.out = ease; this.outV = 0; }
+    for (let i = 0; i < steps; i++) {
+      [this.turn, this.turnV] = spring(this.turn, this.turnV, want, mv ? 0.9 : 0.42);
+      [this.out, this.outV] = spring(this.out, this.outV, ease, mv ? 0.6 : 0.085);
+      this.eye += (this.view - this.eye) * 0.05;
+    }
+    if (first) this.eye = this.view;
+    const side = Math.cos(this.turn);
+    const eased = clamp((this.out - STRIKING) / (AT_EASE - STRIKING), 0, 1);
     // Turning moves whirl the whole body a full number of times, so it ends where it began.
     const whirl = mv === 'nair' ? [4, 24, 2] : mv === 'dsmash' ? [8, 25, 2] : mv === 'dspecialHit' ? [2, 16, 1] : null;
     const k = whirl ? clamp((f.mf - whirl[0]) / (whirl[1] - whirl[0]), 0, 1) : 0;
-    this.turn = mv ? want : mix(this.turn, want, 0.42);
-    if (Math.abs(this.turn - want) < 0.01) this.turn = want;
-    // At ease it stands turned to the viewer, face in full view. In a strike it turns side-on, so sleeve and head
-    // are drawn where they hit.
-    const rolling = Math.abs(((j.rot % 360) + 360) % 360) > 4;
-    const ease = mv || rolling ? STRIKING : /^(run|dash|runBrake|air|hitstun|tumble|roll)$/.test(f.state) ? 0.62 : AT_EASE;
-    this.out = first ? ease : mix(this.out, ease, mv ? 0.6 : 0.22);
-    const side = Math.cos(this.turn);
-    const eased = clamp((this.out - STRIKING) / (AT_EASE - STRIKING), 0, 1);
-    this.yaw.rotation.y = this.turn - this.out * side + this.view * eased + (whirl ? k * whirl[2] * Math.PI * 2 : 0);
+    // The drawings show a spin by squeezing the picture to its mirror image. Here the body really turns.
+    const cos = clamp(pose.sx, -1, 1);
+    if (Math.abs(cos - this.lastWide) > 0.01) this.half = cos < this.lastWide ? 1 : -1;
+    this.lastWide = cos;
+    // The short way round, past the camera: from -out to out - 180 degrees. Here and below all three angles are set
+    // each time: show() may have left the same pose written in another way, and one stale angle flips the body over.
+    this.yaw.rotation.set(0, -this.turn - this.out * side + this.eye * eased + (whirl ? k * whirl[2] * Math.PI * 2 : 0) + this.half * Math.acos(cos), 0);
+    const sq = mo.to('squash', clamp(pose.sy, 0.7, 1.3));
+    this.yaw.scale.set(1 / Math.sqrt(sq), sq, 1 / Math.sqrt(sq));
 
-    const dx = j.neck.x - j.hip.x, dy = j.neck.y - j.hip.y;
-    const lean = -Math.atan2(dx, dy);
-    this.body.position.set(j.hip.x, j.hip.y, 0);
-    this.body.rotation.set(0, 0, lean);
-    this.body.scale.y = Math.hypot(dx, dy) / TORSO;
-    const sq = clamp(f.display.sy ?? 1, 0.7, 1.3);
-    this.head.position.set(j.head.x, j.head.y, 0);
-    // The face stays further round to the viewer than the body, so its eyes can be read.
-    const show = 0.8 + eased * 0.5;
-    this.head.rotation.set(0, (this.out - show) * side, (-j.headAng * Math.PI) / 180);
-    this.head.scale.set(1 / Math.sqrt(sq), sq, 1 / Math.sqrt(sq));
-
-    const curl = mv === 'sspecial' && f.mf >= 8 && f.mf <= 31 ? 1 : 0;
-    this.ball = first ? curl : mix(this.ball, curl, curl ? 0.55 : 0.4);
-    if (this.ball < 0.01) this.ball = 0;
-    if (this.ball) {
-      this.head.position.lerp(new THREE.Vector3(j.chest.x * 0.3, R, 0), this.ball);
-      this.body.position.lerp(this.head.position, this.ball);
-      this.body.scale.set(1 - 0.62 * this.ball, this.body.scale.y * (1 - 0.62 * this.ball), 1 - 0.62 * this.ball);
-      // The gown's middle, not its hem, belongs in the middle of the hood.
-      this.body.position.y -= 0.9 * this.ball;
-    } else this.body.scale.x = this.body.scale.z = 1;
-
-    // ---- the gown swings behind the movement and opens when it falls
-    const vx = first ? 0 : clamp((f.x - this.lastX) * f.facing, -4, 4), vy = first ? 0 : clamp(f.y - this.lastY, -4, 4);
+    // ---- the stride: smooth waves driven by the ground covered, not poses with a halt at each
+    const vx = first || f.hitlag > 0 ? 0 : clamp((f.x - this.lastX) * f.facing, -4, 4), vy = first || f.hitlag > 0 ? 0 : clamp(f.y - this.lastY, -4, 4);
     this.lastX = f.x;
     this.lastY = f.y;
+    const go = step(mo.gait.on, 0, 1), run = mo.gait.run;
+    this.stride = (this.stride + (go > 0 ? vx / mix(30, 46, run) : 0) + 1) % 1;
+    const a = this.stride * Math.PI * 2, wave = Math.sin(a), lift = Math.cos(a), bob = -Math.cos(a * 2);
+    const go1 = (x: number, y: number) => mix(x, y, go);
+
+    // ---- body and head
+    const hs = (rig.thigh + rig.shin) * 0.92;
+    const hipX = mo.to('hipX', go1(j.hip.x, 0.35 * run));
+    const hipY = mo.to('hipY', go1(j.hip.y, hs + mix(0.05, 0.1, run) * bob));
+    const lean = mo.to('lean', go1(pose.t, mix(4, 24, run)), mv ? 1.7 : 0.9);
+    const tilt = mo.to('tilt', go1(pose.t + pose.h, mix(0, 11, run) + 1.2 * wave * (1 - run)), mv ? 1.7 : 0.75);
+    const ux = Math.sin(lean * DEG), uy = Math.cos(lean * DEG);
+    const neckX = hipX + ux * TORSO, neckY = hipY + uy * TORSO, up = rig.neck + rig.headR;
+    this.body.position.set(hipX, hipY, 0);
+    this.body.rotation.set(0, 0, -lean * DEG);
+    this.body.scale.set(1, 1, 1);
+    this.head.position.set(neckX + Math.sin(tilt * DEG) * up, neckY + Math.cos(tilt * DEG) * up, 0);
+    // The face stays further round to the viewer than the body, so its eyes can be read.
+    this.head.rotation.set(0, (this.out - 0.8 - eased * 0.5) * side, -tilt * DEG);
+
+    // ---- the whole body tips over around its middle
+    let px = hipX, py = hipY + TORSO * 0.35;
+    const curl = mv === 'sspecial' && f.mf >= 8 && f.mf <= 31 ? 1 : 0;
+    for (let i = 0; i < steps; i++) this.ball = mix(this.ball, curl, curl ? 0.55 : 0.3);
+    if (first) this.ball = curl;
+    if (this.ball < 0.01) this.ball = 0;
+    const fly = thrown(f);
+    // A roll along the ground turns too fast to be followed. It is taken as it is.
+    const rot = mo.roll(fly ?? pose.rot, !!mv, (f.state === 'hitstun' || f.state === 'tumble') && fly === null, mv === 'sspecial' ? 9 : fly !== null ? 1.8 : 0);
+    if (this.ball) {
+      const mid = new THREE.Vector3(px, py, 0);
+      this.head.position.lerp(mid, this.ball);
+      this.body.position.lerp(mid, this.ball);
+      // The gown's middle, not its hem, belongs in the middle of the hood.
+      this.body.position.y -= 0.9 * this.ball;
+      this.body.scale.setScalar(1 - 0.62 * this.ball);
+    }
+    this.tip.position.set(px, mix(py, R, this.ball), 0);
+    this.tip.rotation.set(0, 0, -rot * DEG);
+    this.figure.position.set(-px, -py, 0);
+
+    // ---- the gown swings behind the movement and opens when it falls. It settles after one small swing.
     const pull = (key: 'x' | 'y' | 'z', to: number) => {
       const s = this.swing.position;
-      this.v[key] += (to - s[key]) * 0.16 - this.v[key] * 0.3;
-      s[key] += this.v[key];
+      if (first) { s[key] = to; this.v[key] = 0; }
+      for (let i = 0; i < steps; i++) {
+        this.v[key] += (to - s[key]) * 0.085 - this.v[key] * 0.46;
+        s[key] += this.v[key];
+      }
     };
     pull('x', clamp(-vx * 0.62, -1.3, 1.3) + 0.04 * Math.sin(t * 0.05 + f.id));
     pull('y', whirl && k < 1 ? 0.42 : f.grounded ? Math.abs(vx) * 0.03 : clamp(-vy * 0.17, -0.16, 0.4));
     pull('z', 0.05 * Math.sin(t * 0.037 + f.id * 2));
 
-    // ---- sleeves
-    const arm = (i: number, s: Pt, e: Pt, h: Pt) => {
-      const z = i ? -1 : 1;
-      const [a, b, c] = this.bends[i];
+    // ---- sleeves. The cuff is carried to its place; the cloth between hangs in a soft curve, with no elbow to flip.
+    const long = rig.upperArm + rig.forearm;
+    for (const i of [0, 1]) {
+      const z = i ? -1 : 1, name = i ? 'F' : 'N';
+      const sh = i ? j.shoulderF : j.shoulderN, hand = i ? j.handF : j.handN;
+      const at = i ? -0.12 * TORSO : 0.07 * TORSO;
+      const sx = hipX + ux * TORSO * 0.86 + uy * at, sy = hipY + uy * TORSO * 0.86 - ux * at;
+      // Walking, the sleeves swing against the feet. Running, they stream out behind.
+      const swing = (i ? wave : -wave) * (1 - run);
+      const gx = mix(1.1 * swing + 0.1, -0.95 * long, run), gy = mix(-0.97 * long, -0.3 * long + 0.14 * lift * z, run);
+      const free = mv ? 1.7 : 0.72;
+      const hx = sx + mo.to(`hx${name}`, go1(hand.x - sh.x, gx), free), hy = sy + mo.to(`hy${name}`, go1(hand.y - sh.y, gy), free);
+      const [o, b, c] = this.bends[i];
       // A sleeve that reaches forward or up comes in to the middle. One that hangs stays outside the gown.
-      const far = clamp(Math.hypot(h.x - s.x, Math.max(0, h.y - s.y + 1.5)) / 4.5, 0, 1);
-      a.position.set(s.x, s.y, z * 1.0);
-      c.position.set(h.x, h.y, z * mix(2.6, 1.35, far));
-      b.position.set(e.x * 2 - (s.x + h.x) / 2, e.y * 2 - (s.y + h.y) / 2, z * mix(2.75, 1.3, far));
-      c.position.x += this.swing.position.x * 0.35 * (1 - far);
-      if (this.ball) for (const [o, d] of [[a, 0.1], [b, 0], [c, -0.6]] as const) o.position.lerp(new THREE.Vector3(this.head.position.x + d, this.head.position.y + d, z * 0.4), this.ball);
-    };
-    arm(0, j.shoulderN, j.elbowN, j.handN);
-    arm(1, j.shoulderF, j.elbowF, j.handF);
+      const far = mo.to(`far${name}`, clamp(Math.hypot(hx - sx, Math.max(0, hy - sy + 1.5)) / 4.5, 0, 1));
+      const sag = Math.max(0, long - Math.hypot(hx - sx, hy - sy)) * 0.75;
+      o.position.set(sx, sy, z);
+      c.position.set(hx + this.swing.position.x * 0.35 * (1 - far), hy, z * mix(2.6, 1.35, far));
+      b.position.set((sx + hx) / 2, (sy + hy) / 2 - sag, z * mix(2.75, 1.3, far));
+      if (this.ball) for (const [q, d] of [[o, 0.1], [b, 0], [c, -0.6]] as const) q.position.lerp(new THREE.Vector3(px + d, py + d, z * 0.4), this.ball);
 
-    // ---- feet
-    const leg = (i: number, knee: Pt, ft: Pt) => {
-      const o = this.feet[i];
-      o.position.set(ft.x, ft.y, i ? -0.86 : 0.86);
-      if (this.ball) o.position.lerp(this.head.position, this.ball);
-      o.rotation.z = -Math.atan2(knee.x - ft.x, knee.y - ft.y) * (f.grounded && ft.y < 0.2 ? 0.15 : 0.8);
-    };
-    leg(0, j.kneeN, j.footN);
-    leg(1, j.kneeF, j.footF);
+      // ---- feet
+      const ft = i ? j.footF : j.footN, w = i ? -wave : wave, l = i ? -lift : lift;
+      const foot = this.feet[i];
+      const fx = mo.to(`fx${name}`, go1(ft.x, mix(0.9, 1.5, run) * w)), fy = mo.to(`fy${name}`, go1(ft.y, mix(0.45, 0.85, run) * ((1 + l) / 2) ** 1.6));
+      foot.position.set(fx, f.grounded ? Math.max(0, fy) : fy, z * 0.86);
+      foot.rotation.set(0, 0, -Math.atan2(hipX - fx, Math.max(1, hipY - fy)) * mo.to(`toe${name}`, f.grounded ? 0.5 * go : 0.8));
+      if (this.ball) foot.position.lerp(new THREE.Vector3(px, py, 0), this.ball);
+    }
 
     // ---- the eyes are its whole face: they narrow, shut, or go wide
     const mood = f.display.face;
     const open = mood === 'closed' ? 0.1 : mood === 'hurt' ? 0.2 : mood === 'focus' ? 0.78 : mood === 'shout' ? 1.12 : mood === 'dizzy' ? 0.55 + 0.4 * Math.sin(t * 0.5) : (t + f.id * 90) % 210 < 6 ? 0.08 : 1;
-    this.wide = first ? open : mix(this.wide, open, 0.5);
+    if (first) this.wide = open;
+    for (let i = 0; i < steps; i++) this.wide = mix(this.wide, open, 0.5);
     for (const e of this.eyes) e.scale.set(1, this.wide, 1 + (1 - Math.min(1, this.wide)) * 0.35);
 
     if (tint) this.tint.copy(tint);

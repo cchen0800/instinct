@@ -30,6 +30,8 @@ export class FighterView {
   readonly root = new THREE.Group();
   private body: Body;
   f: Fighter;
+  /** Drawn step after step in a match, so soft bodies may lag behind the pose. */
+  live = false;
 
   constructor(f: Fighter) {
     this.f = f;
@@ -57,6 +59,7 @@ export class FighterView {
     if (f.hitlag > 0 && f.pending && f.hitlag % 4 < 2) tint = WHITE;
     if (f.state === 'attack' && f.charging && t % 6 < 3) tint = CHARGE;
     if (tintOverride) tint = new THREE.Color(tintOverride);
+    if (this.body instanceof OpalBody) this.body.live = this.live;
     this.body.update(computeJoints(f.char.rig, f.display, tmpJ), tint, t);
   }
 }

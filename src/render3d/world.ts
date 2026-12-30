@@ -170,7 +170,7 @@ export class World3D {
       this.tint.set(moodOf(m.stage.def.theme).rim);
       this.seed = [...m.stage.def.id].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 97;
     }
-    this.views = m.fighters.map((f) => new FighterView(f));
+    this.views = m.fighters.map((f) => Object.assign(new FighterView(f), { live: true }));
     for (const v of this.views) this.scene.add(v.root);
     if (isReal()) {
       blobTex ??= softDot(64, 0.15);
